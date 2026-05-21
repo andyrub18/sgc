@@ -1,17 +1,150 @@
-
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap");
 @import "tailwindcss";
 
-* {
-  box-sizing: border-box;
+/* ── Dark mode: use .dark class instead of data attribute ───────────────── */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Optional: wire up JetBrains Mono to the font-mono utility */
+@theme {
+  --font-mono: "JetBrains Mono", monospace;
 }
 
-html,
-body,
-#app {
-  min-height: 100%;
+@layer base {
+  /* ── Reset ───────────────────────────────────────────────────────────── */
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html,
+  body {
+    font-family: "Plus Jakarta Sans", sans-serif;
+  }
+
+  input,
+  textarea,
+  select,
+  button {
+    font-family: "Plus Jakarta Sans", sans-serif;
+  }
+
+  /* ── Light theme ─────────────────────────────────────────────────────── */
+  :root {
+    --bg: #eef2fa;
+    --surf: #fff;
+    --surf2: #f4f7fd;
+    --border: #dde3f0;
+    --text: #0f172a;
+    --muted: #5a6b8a;
+    --subtle: #64748b;
+    --accent: #1d4ed8;
+    --accentL: #eff6ff;
+    --accentT: #1d4ed8;
+    --sidebar: #fff;
+    --sbBorder: #e2e8f4;
+    --sbActive: #eff6ff;
+    --sbActiveT: #1d4ed8;
+    --green: #059669;
+    --greenL: #d1fae5;
+    --greenT: #065f46;
+    --amber: #d97706;
+    --amberL: #fef3c7;
+    --amberT: #92400e;
+    --red: #dc2626;
+    --redL: #fee2e2;
+    --redT: #991b1b;
+    --violet: #7c3aed;
+    --violetL: #ede9fe;
+    --violetT: #5b21b6;
+  }
+
+  /* ── Dark theme ──────────────────────────────────────────────────────── */
+  .dark {
+    --bg: #060b16;
+    --surf: #0c1525;
+    --surf2: #111e33;
+    --border: #172033;
+    --text: #e0eaff;
+    --muted: #6b85aa;
+    --subtle: #667fa6;
+    --accent: #3b82f6;
+    --accentL: #0f1e3a;
+    --accentT: #60a5fa;
+    --sidebar: #080e1c;
+    --sbBorder: #141f35;
+    --sbActive: #0f1e3a;
+    --sbActiveT: #60a5fa;
+    --green: #34d399;
+    --greenL: #052e1c;
+    --greenT: #6ee7b7;
+    --amber: #fbbf24;
+    --amberL: #2a1d00;
+    --amberT: #fde68a;
+    --red: #f87171;
+    --redL: #2a0a0a;
+    --redT: #fca5a5;
+    --violet: #a78bfa;
+    --violetL: #1e0a40;
+    --violetT: #c4b5fd;
+  }
+
+  /* ── Scrollbar ───────────────────────────────────────────────────────── */
+  ::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 4px;
+  }
+
+  /* ── Focus visibility ────────────────────────────────────────────────── */
+  :focus-visible {
+    outline: 2px solid var(--accent) !important;
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  /* ── Transitions (targeted, not on *) ────────────────────────────────── */
+  button,
+  a,
+  [role="button"] {
+    transition:
+      background-color 0.18s,
+      border-color 0.18s,
+      color 0.12s;
+  }
+
+  /* ── Mobile input font size (prevents iOS zoom) ──────────────────────── */
+  @media (max-width: 639px) {
+    input,
+    textarea,
+    select {
+      font-size: 1rem !important; /* 16px minimum */
+    }
+  }
+
+  /* ── Root container ──────────────────────────────────────────────────── */
+  #root {
+    width: 100%;
+    height: 100vh;
+    overflow: hidden;
+  }
 }
 
-body {
-  margin: 0;
+/* ── Animations ────────────────────────────────────────────────────────── */
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
 }
-

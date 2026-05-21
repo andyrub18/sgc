@@ -30,6 +30,7 @@
 - Avoid using `var`.
 - Types must be explicit, avoid implicit any.
 - Avoid unnecessary abstractions early
+- Prefer typescript types and use interfaces only when it's necessary
 
 ## When implementing features
 

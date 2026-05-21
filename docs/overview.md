@@ -42,11 +42,11 @@ The site per se will provide those 3 languages in the UI strings via Translation
 
 ## What we'll use
 
-This project is a web project so we'll use TypeScript (obviously) with React and Tanstack Start.
-For the text editor, we'll use TipTap
-For the authentication layer, we'll use better auth with social media login
-For the workflow, we'll use @xyflow/react
-For the database we'll use drizzle orm with PostgreSQL
-For the Intl API, we'll use react-i18next
-For the search, we'll use Meilisearch
-For email sending, we'll use Resend (SaaS) / configurable SMTP (self-hosted)
+- This project is a web project so we'll use TypeScript (obviously) with React and Tanstack Start.
+- For the text editor, we'll use TipTap
+- For the authentication layer, we'll use better auth with social media login
+- For the workflow, we'll use @xyflow/react
+- For the database we'll use drizzle orm with PostgreSQL
+- For the Intl API, we'll use react-i18next
+- For the search, we'll use Meilisearch
+- For email sending, we'll use Resend (SaaS) / configurable SMTP (self-hosted)
