@@ -17,7 +17,8 @@
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",
     "db:pull": "drizzle-kit pull",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "machine-translate": "inlang machine translate --project project.inlang"
   },
   "dependencies": {
     "@faker-js/faker": "^10.4.0",
@@ -39,7 +40,7 @@
     "@xyflow/react": "^12.10.2",
     "better-auth": "^1.6.11",
     "better-auth-credentials-plugin": "^0.5.2",
-    "drizzle-kit": "^0.18.1",
+    "drizzle-kit": "^0.31.10",
     "drizzle-orm": "^0.45.2",
     "i18next": "^26.1.0",
     "lucide-react": "^1.14.0",
@@ -68,7 +69,9 @@
     "tsx": "^4.21.0",
     "typescript": "^6.0.3",
     "vite": "^8.0.12",
-    "vitest": "^4.1.6"
+    "vitest": "^4.1.6",
+    "@inlang/paraglide-js": "^2.18.0",
+    "@inlang/cli": "^3.0.0"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

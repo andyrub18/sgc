@@ -1,0 +1,14 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "login_title": "Sign In",
+  "login_email": "Email Address",
+  "login_password": "Password",
+  "login_submit": "Sign In",
+  "login_forgot": "Forgot Password?",
+  "login_subtitle": "Access your knowledge space",
+  "login_description": "Centralize, structure, and protect your organization's procedures for better efficiency and collaboration.",
+  "login_car1": "Procedures and policies accessible to your entire team",
+  "login_car2": "Approval workflow and complete traceability",
+  "login_car3": "Designed for Haitian and Caribbean organizations",
+  "login_changeLanguage": "Change Language to {lang}"
+}
