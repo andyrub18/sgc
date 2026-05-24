@@ -1,12 +1,19 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { CheckCircle, MapPin, Shield } from "lucide-react";
 import { useState } from "react";
 import { LanguageSwitcher } from "#/components/language-switcher";
 import { ModeToggle } from "#/components/mode-toggle";
 import { authClient } from "#/integrations/better-auth/auth-client";
+import { getSession } from "#/lib/auth/authHandler";
 import { m } from "#/paraglide/messages";
 
-export const Route = createFileRoute("/")({ component: Login });
+export const Route = createFileRoute("/")({
+	beforeLoad: async () => {
+		const session = await getSession();
+		if (session) throw redirect({ to: "/dashboard" });
+	},
+	component: Login,
+});
 
 function Login() {
 	const navigate = useNavigate();

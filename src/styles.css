@@ -9,6 +9,32 @@
   --font-mono: "JetBrains Mono", monospace;
 }
 
+/* ── Color tokens wired to CSS variables (light/dark aware) ─────────────── */
+@theme inline {
+  --color-sidebar: var(--sidebar);
+  --color-surf: var(--surf);
+  --color-surf2: var(--surf2);
+  --color-border: var(--border);
+  --color-text-col: var(--text);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-accent: var(--accent);
+  --color-accent-light: var(--accentL);
+  --color-accent-text: var(--accentT);
+  --color-sb-border: var(--sbBorder);
+  --color-sb-active: var(--sbActive);
+  --color-sb-active-text: var(--sbActiveT);
+  --color-amber: var(--amber);
+  --color-amber-light: var(--amberL);
+  --color-amber-text: var(--amberT);
+  --color-green-light: var(--greenL);
+  --color-green-text: var(--greenT);
+  --color-red-light: var(--redL);
+  --color-red-text: var(--redT);
+  --color-violet-light: var(--violetL);
+  --color-violet-text: var(--violetT);
+}
+
 @layer base {
   /* ── Reset ───────────────────────────────────────────────────────────── */
   *,

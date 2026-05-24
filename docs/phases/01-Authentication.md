@@ -8,6 +8,20 @@ The SCG software is for instutions that are trying to structure their process an
 
 When the application is first installed, we must provide the username and the password of the first administrator for the system that will have the permissions to create other users.
 
+## Authorization
+
+The SGC follows an role based access control (RBAC). Each role can have a set of permission:
+
+- Create standard operation precedure (SOP) document
+- Create SOP template
+- Validate SOP document
+- Create SOP associated document template
+- Create SOP associated document
+- Create other user
+- Change user role
+- Validate SOP document
+etc...
+
 ## Login page
 
 The login page just gives some information about the system and has a form that accept the email and the password.
@@ -36,7 +50,7 @@ In the scope of this application, we'll support 3 flows as mentionned above: use
 
 The login markup will be something like that:
 
-```Typescript
+```tsx
 import { useState } from "react";
 import { CheckCircle, Shield, MapPin, Moon, Sun } from "lucide-react";
 import { USERS_DATA } from "../constants/data";

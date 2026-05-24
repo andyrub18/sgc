@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { admin, organization } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 
 import { db } from "#/db";
@@ -13,11 +14,14 @@ export const auth = betterAuth({
 			session: schema.session,
 			account: schema.account,
 			verification: schema.verification,
+			organization: schema.organization,
+			member: schema.member,
+			invitation: schema.invitation,
 		},
 	}),
 	emailAndPassword: {
 		enabled: true,
 		autoSignIn: true,
 	},
-	plugins: [tanstackStartCookies()],
+	plugins: [admin(), organization(), tanstackStartCookies()],
 });
