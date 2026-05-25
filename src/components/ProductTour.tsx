@@ -1,3 +1,4 @@
+import { useNavigate } from "@tanstack/react-router";
 import {
 	CheckCircle,
 	ClipboardList,
@@ -6,83 +7,97 @@ import {
 	LayoutDashboard,
 	Search,
 } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { m } from "#/paraglide/messages";
-import type { SetView, ViewKey } from "../types";
 import Button from "./Button";
 
 type ProductTourProps = {
-	step: number;
-	onNext: () => void;
-	onPrev: () => void;
-	onSkip: () => void;
-	onFinish: () => void;
-	setView: SetView;
+	open: boolean;
+	onClose: () => void;
 };
 
 const TOUR = [
 	{
-		view: "dashboard",
+		path: "/dashboard",
 		icon: <LayoutDashboard size={22} />,
-		title: "Bienvenue sur SGC",
-		desc: "SGC centralise le savoir de votre organisation — procédures, politiques, guides — en un endroit unique, structuré et gouverné. Chaque document est versionné, approuvé et traçable.",
+		title: () => m.tour_dashboard_title(),
+		desc: () => m.tour_dashboard_desc(),
 	},
 	{
-		view: "repository",
+		path: "/repository",
 		icon: <FolderOpen size={22} />,
-		title: "Le Dépôt",
-		desc: "Tous vos documents organisés en dossiers hiérarchiques personnalisables. Filtrez par catégorie, statut ou auteur. Uploadez PDF, Word, images ou liens externes.",
+		title: () => m.tour_repository_title(),
+		desc: () => m.tour_repository_desc(),
 	},
 	{
-		view: "sops",
+		path: "/sops",
 		icon: <FileText size={22} />,
-		title: "Les SOPs",
-		desc: "Créez et gérez vos Procédures Opérationnelles Standard avec un éditeur riche. Chaque SOP suit un cycle de vie complet : Brouillon → En révision → Publié → Archivé.",
+		title: () => m.tour_sops_title(),
+		desc: () => m.tour_sops_desc(),
 	},
 	{
-		view: "workflow",
+		path: "/workflow",
 		icon: <ClipboardList size={22} />,
-		title: "Workflow d'Approbation",
-		desc: "Aucun document critique n'est publié sans validation formelle. Assignez des approbateurs, définissez des délais, approuvez ou rejetez avec commentaires. Traçabilité totale.",
+		title: () => m.tour_workflow_title(),
+		desc: () => m.tour_workflow_desc(),
 	},
 	{
-		view: "search",
+		path: "/search",
 		icon: <Search size={22} />,
-		title: "Recherche Avancée",
-		desc: "Retrouvez n'importe quel document en quelques secondes. La recherche couvre les titres, contenus, tags et métadonnées de l'ensemble de votre base de connaissances.",
+		title: () => m.tour_search_title(),
+		desc: () => m.tour_search_desc(),
 	},
 	{
-		view: "dashboard",
+		path: "/dashboard",
 		icon: <CheckCircle size={22} />,
-		title: "Vous êtes prêt",
-		desc: "SGC est configuré pour votre organisation. Commencez par créer votre première procédure ou invitez votre équipe depuis Paramètres.",
+		title: () => m.tour_ready_title(),
+		desc: () => m.tour_ready_desc(),
 		last: true,
 	},
 ];
 
-export default function ProductTour({
-	step,
-	onNext,
-	onPrev,
-	onSkip,
-	onFinish,
-	setView,
-}: ProductTourProps) {
+export default function ProductTour({ open, onClose }: ProductTourProps) {
+	const [step, setStep] = useState(0);
+	const navigate = useNavigate();
+
 	const s = TOUR[step];
 
 	useEffect(() => {
-		if (s.view) setView(s.view as ViewKey);
-	}, [s.view, setView]);
+		if (open) {
+			setStep(0);
+		}
+	}, [open]);
+
+	useEffect(() => {
+		if (open && s.path) {
+			navigate({ to: s.path as never });
+		}
+	}, [open, s.path, navigate]);
+
+	if (!open) return null;
+
+	function handleNext() {
+		setStep((prev) => Math.min(prev + 1, TOUR.length - 1));
+	}
+
+	function handlePrev() {
+		setStep((prev) => Math.max(prev - 1, 0));
+	}
+
+	function handleFinishOrSkip() {
+		onClose();
+		navigate({ to: "/dashboard" as never });
+	}
 
 	return (
 		<div className="fixed inset-0 z-2000 bg-black/88 flex items-center justify-center">
-			<div className="bg-surf border border-border-col rounded-[20px] p-[30px_34px] max-w-107.5 w-[90vw] shadow-[0_40px_100px_rgba(0,0,0,.5)]">
+			<div className="bg-surf border border-border rounded-[20px] p-[30px_34px] max-w-107.5 w-[90vw] shadow-[0_40px_100px_rgba(0,0,0,.5)]">
 				{/* Progress dots */}
 				<div className="flex justify-between items-center mb-6">
 					<div className="flex gap-1">
 						{TOUR.map((tourStep, i) => (
 							<div
-								key={tourStep.title}
+								key={tourStep.path + tourStep.title.name}
 								style={{
 									width: i === step ? 22 : 6,
 									background:
@@ -98,7 +113,7 @@ export default function ProductTour({
 					</div>
 					<button
 						type="button"
-						onClick={onSkip}
+						onClick={handleFinishOrSkip}
 						className="text-xs text-subtle bg-transparent border-none cursor-pointer font-sans"
 					>
 						{m.tour_skip()}
@@ -116,21 +131,21 @@ export default function ProductTour({
 				</div>
 
 				<div className="text-[19px] font-black text-text-col mb-2.5 tracking-tight">
-					{s.title}
+					{s.title()}
 				</div>
 				<div className="text-[13px] text-muted leading-[1.7] mb-6">
-					{s.desc}
+					{s.desc()}
 				</div>
 
 				{/* Navigation */}
 				<div className="flex justify-between items-center">
-					<Button v="ghost" sm onClick={onPrev} disabled={step === 0}>
+					<Button v="ghost" sm onClick={handlePrev} disabled={step === 0}>
 						{m.tour_prev()}
 					</Button>
 					{s.last ? (
-						<Button onClick={onFinish}>{m.tour_finish()}</Button>
+						<Button onClick={handleFinishOrSkip}>{m.tour_finish()}</Button>
 					) : (
-						<Button onClick={onNext}>{m.tour_next()}</Button>
+						<Button onClick={handleNext}>{m.tour_next()}</Button>
 					)}
 				</div>
 			</div>

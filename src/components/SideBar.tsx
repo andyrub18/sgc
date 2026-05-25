@@ -1,4 +1,4 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import {
 	Activity,
 	BookOpen,
@@ -6,6 +6,7 @@ import {
 	FileText,
 	FolderOpen,
 	LayoutDashboard,
+	LogOut,
 	Search,
 	Settings,
 } from "lucide-react";
@@ -214,9 +215,31 @@ export default function SideBar({ open, onClose, wfCount = 0 }: SideBarProps) {
 								<RoleBadge role={role} />
 							</div>
 						</div>
+						<LogoutButton />
 					</div>
 				</div>
 			</div>
 		</>
+	);
+}
+
+function LogoutButton() {
+	const router = useRouter();
+
+	async function handleLogout() {
+		await authClient.signOut();
+		router.navigate({ to: "/" });
+	}
+
+	return (
+		<button
+			type="button"
+			onClick={handleLogout}
+			aria-label={m.nav_logout()}
+			title={m.nav_logout()}
+			className="w-7 h-7 shrink-0 rounded-lg flex items-center justify-center text-muted hover:bg-surf2 hover:text-red-500 transition-colors"
+		>
+			<LogOut size={15} />
+		</button>
 	);
 }

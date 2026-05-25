@@ -23,5 +23,14 @@ export const auth = betterAuth({
 		enabled: true,
 		autoSignIn: true,
 	},
+	user: {
+		additionalFields: {
+			tourCompleted: {
+				type: "boolean",
+				defaultValue: false,
+				input: false,
+			},
+		},
+	},
 	plugins: [admin(), organization(), tanstackStartCookies()],
 });

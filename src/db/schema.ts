@@ -13,6 +13,8 @@ export const user = pgTable("user", {
 	banned: boolean("banned"),
 	banReason: text("ban_reason"),
 	banExpires: timestamp("ban_expires"),
+	// onboarding
+	tourCompleted: boolean("tour_completed").notNull().default(false),
 });
 
 export const session = pgTable("session", {
