@@ -15,7 +15,7 @@
 
 **Rewrite in place, in the same repository, as a monorepo.**
 
-```
+```text
 /
 ├── CLAUDE.md            # agent instructions (root)
 ├── .claude/             # agent settings, rules, skills, subagents

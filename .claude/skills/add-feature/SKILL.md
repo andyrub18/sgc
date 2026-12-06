@@ -46,7 +46,7 @@ Build the backend, then `npm --prefix web run api:gen`. Commit the regenerated `
 
 ## 5. Gates (all must pass; report the actual output)
 
-```
+```text
 dotnet build backend/Sgc.slnx
 dotnet test backend/Sgc.slnx
 npm --prefix web run check

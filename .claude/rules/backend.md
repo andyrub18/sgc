@@ -9,7 +9,7 @@ Binding context: ADR-0002 (modules), 0004 (Postgres), 0005 (tenancy), 0007 (auth
 
 ## Module layout
 
-```
+```text
 Modules/<Name>/Sgc.Modules.<Name>/
   Domain/            aggregates, value objects, domain events. No EF Core / ASP.NET Core references
   Features/<UseCase>/ one folder per use case: endpoint mapping, request/response records, validator, handler

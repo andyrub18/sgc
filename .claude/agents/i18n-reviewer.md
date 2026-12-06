@@ -26,7 +26,7 @@ You review localization for SGC, whose UI ships in **French (default/source)**, 
 
 ## Report format
 
-```
+```markdown
 ## i18n review: <range>
 
 ### Missing / mismatched keys

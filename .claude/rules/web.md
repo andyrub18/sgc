@@ -9,7 +9,7 @@ Binding context: ADR-0012 (SPA, generated client), ADR-0006 (cookie session, CSR
 
 ## Layout
 
-```
+```text
 web/
   messages/{fr,ht,en}.json   Paraglide messages. FR is the source language
   src/routes/                TanStack Router file routes. `_main` = authenticated layout

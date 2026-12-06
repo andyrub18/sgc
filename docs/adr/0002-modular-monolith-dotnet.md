@@ -39,7 +39,7 @@ Modules are added when their phase starts. Phase 0 creates only `Tenancy`, `Iden
 
 ### Structure and rules
 
-```
+```text
 backend/src/Modules/Documents/
 ├── Sgc.Modules.Documents/              # internal implementation
 │   ├── Domain/                         # aggregates, value objects, domain events (no EF/ASP.NET refs)
