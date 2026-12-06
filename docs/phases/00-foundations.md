@@ -1,0 +1,246 @@
+# Phase 0: Foundations
+
+- **Status:** Ready
+- **Branch:** `v2/foundations` (see [ADR-0003](../adr/0003-monorepo-and-rewrite-strategy.md))
+- **Implements:** ADR-0002, 0003, 0004, 0005, 0006, 0010, 0012, 0014, 0015 (partially: the parts listed below)
+
+## 1. Goal
+
+A **walking skeleton**: the smallest end-to-end slice that exercises every cross-cutting concern
+(monorepo, Aspire, Postgres with RLS, Keycloak sign-in through the BFF, tenancy, modules, outbox,
+audit chain, generated API client, migrated React shell, CI). Every later phase then only adds business features.
+
+### Exit demo (script)
+
+1. `dotnet run --project backend/src/Sgc.AppHost` starts Postgres, Keycloak, Mailpit, the migration service, the API and the web app. The Aspire dashboard shows them all healthy.
+2. Open the web URL. The public landing page (the prototype's login panel) shows **Sign in**.
+3. Sign in as `admin@demo.test` on the Keycloak page. You land on the dashboard showing the **demo tenant's name**, the product tour opens (first sign-in), and the UI language is French.
+4. Switch to Haitian Creole, then English. Every visible string changes. Switch the theme to dark.
+5. Settings → Branding: change the display name and accent color, then save. The sidebar and accent update immediately.
+6. Audit log: entries for *sign-in* and *branding changed* (with before/after) are listed. **Verify chain** reports ✅.
+7. Sign out, then sign in as `reader@demo.test`. Settings → Branding is read-only (403 from the API on save; the UI hides the button).
+8. CI on the PR is green: backend build and tests (architecture, unit, integration), web check, typecheck, tests and build, API-client drift check, container build.
+
+## 2. Scope
+
+**In:** everything needed for the exit demo, plus the quality gates in §5.
+
+### Out (later phases):
+
+- Org units, positions, roles and scoped permissions (**Phase 1**). Phase 0 has a *temporary* permission resolver.
+- Invitations and emails sent by SGC (Phase 1). Mailpit only receives Keycloak's emails for now.
+- Documents, files, search (Phase 2).
+- SaaS host-based tenant resolution (built only as an interface with tests), Keycloak theme, on-prem compose, licensing (Phase 5).
+- Production hosting or deployment.
+
+## 3. Target layout at the end of Phase 0
+
+```
+backend/
+├── global.json  Sgc.slnx  Directory.Build.props  Directory.Packages.props  .config/dotnet-tools.json
+├── src/
+│   ├── Sgc.AppHost/                 # Aspire orchestration (dev only)
+│   ├── Sgc.ServiceDefaults/         # OpenTelemetry, health checks, resilience
+│   ├── Sgc.Host/                    # API + BFF + SPA hosting (composition root)
+│   ├── Sgc.MigrationService/        # runs migrations as migrator role, seeds dev data, exits
+│   ├── Shared/Sgc.Shared.Kernel/
+│   ├── Shared/Sgc.Shared.Infrastructure/
+│   └── Modules/
+│       ├── Tenancy/  Sgc.Modules.Tenancy/  Sgc.Modules.Tenancy.Contracts/
+│       ├── Identity/ Sgc.Modules.Identity/ Sgc.Modules.Identity.Contracts/
+│       └── Audit/    Sgc.Modules.Audit/    Sgc.Modules.Audit.Contracts/
+└── tests/
+    ├── Sgc.ArchitectureTests/
+    ├── Sgc.IntegrationTests/
+    └── Sgc.Modules.Audit.Tests/
+web/                                  # React SPA (moved from repo root)
+deploy/
+├── keycloak/sgc-dev-realm.json
+└── postgres/init/01-roles.sql
+Dockerfile
+.github/workflows/{backend.yml, web.yml, container.yml}
+```
+
+## 4. Workstreams and tasks
+
+### A. Repository restructure ([ADR-0003](../adr/0003-monorepo-and-rewrite-strategy.md))
+
+- [ ] **A1** Commit or park the prototype's WIP on `documents`. Tag the last prototype commit `prototype-ts`, push the tag, and branch `v2/foundations` from `main`.
+- [ ] **A2** `git mv` the app into `web/`: `src/`, `public/`, `messages/`, `project.inlang/`, `package.json`, `package-lock.json`, `tsconfig.json`, `vite.config.ts`, `biome.json`.
+  Delete: `drizzle/`, `drizzle.config.ts`, `.cta.json`, `src/db/`, `src/integrations/better-auth/`, `src/lib/auth/`, `src/lib/document/`, `src/routes/api/`, `src/server.ts`.
+- [ ] **A3** Root `.gitignore`: add .NET (`bin/`, `obj/`, `*.user`, `.vs/`), `**/appsettings.*.local.json`, `web/dist/`, `backend/src/Sgc.Host/wwwroot/` (build output), `.claude/settings.local.json`, `CLAUDE.local.md`.
+  Add a root `.editorconfig` (C# conventions; tabs for web, matching Biome) and `.gitattributes` (`* text=auto eol=lf`).
+- [ ] **A4** Rewrite `README.md`: what SGC is, status, quickstart (prerequisites: .NET 10 SDK, Node 24+, Docker), links to docs.
+  Add `LICENSE` per [ADR-0016](../adr/0016-project-license-and-open-core.md) (a placeholder "All rights reserved" until it's decided).
+- [ ] **A5** Replace `.github/copilot-instructions.md` with a short pointer to `CLAUDE.md` (its old rules contradict the new conventions).
+
+**Acceptance:** `git log --follow web/src/components/SideBar.tsx` shows the prototype history. No prototype server code remains.
+
+### B. Backend skeleton ([ADR-0002](../adr/0002-modular-monolith-dotnet.md))
+
+- [ ] **B1** `backend/global.json` pins SDK 10.0.x (`rollForward: latestFeature`).
+  `Directory.Build.props`: `net10.0`, `Nullable=enable`, `ImplicitUsings=enable`, `TreatWarningsAsErrors=true`, `AnalysisLevel=latest-recommended`, `RestorePackagesWithLockFile=true`.
+  `Directory.Packages.props`: Central Package Management with transitive pinning.
+- [ ] **B2** Create the projects in §3 and the solution `Sgc.slnx`. Project references follow the module rules (Host → modules; modules → Kernel, Infrastructure, and other modules' Contracts only).
+- [ ] **B3** Module registration convention: each module exposes one public static class, e.g. `TenancyModule.AddTenancyModule(IServiceCollection, IConfiguration)` and `TenancyModule.MapTenancyEndpoints(IEndpointRouteBuilder)`. Everything else is `internal`.
+- [ ] **B4** `.config/dotnet-tools.json` with `dotnet-ef` pinned.
+
+**Acceptance:** `dotnet build backend/Sgc.slnx` passes with zero warnings. `dotnet test` runs (even if few tests exist yet).
+
+### C. Cross-cutting infrastructure (`Sgc.Shared.*`)
+
+- [ ] **C1 IDs and time:** a strongly-typed ID pattern (`readonly record struct TenantId(Guid Value)` with `New()` → `Guid.CreateVersion7()`), with an EF value-converter convention. `TimeProvider` is registered, and `DateTime.Now`/`UtcNow` are banned by an analyzer rule or architecture test.
+- [ ] **C2 Persistence conventions:**
+  - snake_case naming (`EFCore.NamingConventions`), one schema per module, `timestamptz`, `xmin` concurrency token helper;
+  - per-module migrations history table (`__ef_migrations_history` in the module schema).
+- [ ] **C3 Tenancy plumbing** ([ADR-0005](../adr/0005-multi-tenancy-shared-database-rls.md)):
+  - `ITenantContext`, resolution middleware (`Single` mode implemented; a `Host` strategy exists behind the interface with unit tests);
+  - `ITenantOwned` with the global query-filter convention, and a `SaveChanges` tenant stamping/guard interceptor;
+  - the RLS `DbConnectionInterceptor` (`set_config('app.tenant_id', …)`) and the migration helper `EnableTenantRls(schema, table)`.
+- [ ] **C4 Errors and validation:**
+  - `Result<T>`/`Error` in Kernel, mapped to RFC 9457 ProblemDetails (`AddProblemDetails`, global exception handler with no stack traces outside Development);
+  - FluentValidation through a generic endpoint filter, giving `400` with field errors.
+- [ ] **C5 Messaging** ([ADR-0010](../adr/0010-domain-events-outbox-wolverine.md)):
+  - Wolverine with PostgreSQL durable storage (its own `wolverine` schema, **created by the migration service, not at host startup**) and EF Core transactional outbox;
+  - the tenant id is propagated on envelopes and restored in handlers;
+  - a `SaveChanges` interceptor publishes collected integration events to the outbox.
+- [ ] **C6 API conventions:**
+  - `/api/v1/{module}` route groups and an `X-CSRF: 1` requirement filter on `/api`;
+  - OpenAPI document at `/openapi/v1.json`, also generated at build time to `backend/artifacts/openapi/v1.json` for the drift check;
+  - Scalar UI in Development only;
+  - responses declare types and ProblemDetails explicitly.
+- [ ] **C7 Observability:** ServiceDefaults with OpenTelemetry traces, metrics and logs (ASP.NET Core, HttpClient, Npgsql, Wolverine), `tenant.id` and `user.id` as attributes, and `/health/live` plus `/health/ready` (database check).
+- [ ] **C8** Data Protection keys persisted to Postgres (in the `identity` schema).
+
+**Acceptance:** covered by the integration tests in **I2**.
+
+### D. Authentication and identity ([ADR-0006](../adr/0006-authentication-keycloak-oidc-bff.md))
+
+- [ ] **D1** `deploy/keycloak/sgc-dev-realm.json`:
+  - realm `sgc-dev`, **registration disabled**;
+  - confidential client `sgc-web` (standard flow and PKCE S256), redirect URIs for the dev origins;
+  - SMTP pointed at Mailpit;
+  - users `admin@demo.test`, `author@demo.test`, `reader@demo.test` with dev-only passwords documented in the README.
+- [ ] **D2** Host authentication: cookie (`__Host-sgc`, HttpOnly, Secure, SameSite=Lax, sliding 8 h, absolute 12 h) plus OpenID Connect.
+  BFF endpoints `GET /bff/login`, `POST /bff/logout`, `GET /bff/user`. `/api/*` returns 401 instead of redirecting. Return URLs are validated as local.
+  A configurable `Bff:PublicOrigin` is used for redirect URIs (dev: the Vite origin).
+- [ ] **D3** Identity module:
+  - `User` aggregate (tenant, issuer, subject, email, display name, locale, theme, tour completed, status, last sign-in);
+  - JIT upsert in `OnTokenValidated`, keyed by (issuer, subject), which adds the `sgc:user_id` and `sgc:tenant_id` claims;
+  - publishes `UserSignedIn` (audited);
+  - `PATCH /api/v1/me/preferences` (locale, theme, tourCompleted).
+- [ ] **D4** Temporary authorization scaffold:
+  - `RequirePermission("…")` endpoint extension backed by an `IPermissionResolver`;
+  - the Phase 0 implementation maps a Keycloak realm role `sgc-admin` to all permissions, and authenticated users to read permissions;
+  - **mark it clearly with a `// PHASE-1: replace with Access module` comment.**
+
+**Acceptance:** sign-in and sign-out work through the Vite dev origin. `GET /api/v1/tenant/branding` without a cookie gives 401, and without `X-CSRF` gives 400 or 403.
+
+### E. Tenancy module
+
+- [ ] **E1** `Tenant` (global table `tenancy.tenants`): slug, display name, accent color, default locale, enabled locales, status.
+  `Tenancy:Mode=Single`, `Tenancy:DefaultTenantSlug=demo`. The migration service seeds the `demo` tenant in Development.
+- [ ] **E2** `GET /api/v1/tenant/branding` (any authenticated user) and `PUT /api/v1/tenant/branding` (permission `tenancy.branding.manage`).
+  Validation: display name 2–80 characters. Accent color is a hex value with **WCAG contrast ≥ 4.5:1 against white or near-black text**; return a helpful error otherwise.
+- [ ] **E3** Publish `TenantBrandingChanged { before, after }` (audited).
+
+### F. Audit module ([ADR-0014](../adr/0014-tamper-evident-audit-log.md))
+
+- [ ] **F1** `audit.entries` per the ADR:
+  - unique `(tenant_id, seq)`, RLS enabled;
+  - app role has `INSERT, SELECT` only, and a trigger blocks `UPDATE`/`DELETE`.
+- [ ] **F2** `Audit.Contracts`: an `IAuditFact` shape (action, subject, data, actor, on-behalf-of, occurredAt). The handler appends with a per-tenant advisory lock and the hash chain.
+- [ ] **F3** RFC 8785-style canonical JSON plus SHA-256 chaining, with **golden-file tests**. `GET /api/v1/audit/verify` (`audit.verify`) reports the first broken link.
+- [ ] **F4** `GET /api/v1/audit/entries` (`audit.read`): keyset pagination on `seq`, `pageSize` ≤ 100, filters on action and date range.
+
+### G. Web migration ([ADR-0012](../adr/0012-frontend-react-spa.md))
+
+- [ ] **G1** Convert to a Vite SPA:
+  - Vite with the React, TanStack Router, Tailwind and Paraglide plugins;
+  - `index.html` and `main.tsx` (RouterProvider, QueryClientProvider, ThemeProvider);
+  - keep Paraglide's URL-prefix strategy (FR default).
+- [ ] **G2** Dependencies: remove the packages listed in ADR-0012 and **pin every version exactly**. Scripts: `dev`, `build`, `preview`, `check`, `lint`, `format`, `typecheck`, `test`, `api:gen`.
+- [ ] **G3** API layer:
+  - `src/api/schema.d.ts` (generated, committed);
+  - `src/api/client.ts` (openapi-fetch, `X-CSRF`, ProblemDetails mapping, 401 → `/bff/login?returnUrl=`);
+  - per-feature query hooks.
+- [ ] **G4** Session:
+  - `useCurrentUser()` on `/bff/user`; `_main` `beforeLoad` redirects anonymous users to the landing page `/`;
+  - the landing page reuses the prototype's left panel with a **Sign in** button (no password form);
+  - Sign out in the TopBar.
+- [ ] **G5** Layout:
+  - Sidebar and TopBar use the real user and tenant; product tour completion goes through `PATCH /me/preferences`;
+  - the nav shows only *Dashboard*, *Audit*, *Settings* (other items come back with their phases).
+- [ ] **G6** Pages:
+  - Dashboard (welcome plus tenant name);
+  - Settings → Branding (TanStack Form; read-only without permission);
+  - Audit log (TanStack Table, server pagination, **Verify chain** button).
+- [ ] **G7** Theming: tenant accent color as a CSS variable. Remove the hardcoded hex colors from the landing page (use tokens from `styles.css`).
+- [ ] **G8** i18n: every new string in `fr`, `ht`, `en`. HT strings drafted by an agent are listed in the PR under **"Creole review needed"**.
+- [ ] **G9** Dev proxy: Vite proxies `/api`, `/bff`, `/signin-oidc`, `/signout-callback-oidc` to the Host URL injected by the AppHost (with a documented fallback).
+
+### H. Local environment (Aspire)
+
+- [ ] **H1** AppHost resources:
+  - Postgres (`pgvector/pgvector` image at PG 18, data volume, database `sgc`, init script `deploy/postgres/init/01-roles.sql` creating `sgc_migrator` and `sgc_app`);
+  - Keycloak (realm import, data volume) and Mailpit;
+  - MigrationService (`WaitFor` Postgres), Host (`WaitForCompletion` of migrations, references Keycloak), web (Vite, references Host).
+- [ ] **H2** MigrationService: runs each module's migrations and Wolverine's storage schema as `sgc_migrator`, grants DML to `sgc_app`, seeds the dev tenant, then exits 0.
+- [ ] **H3** The Host connects as `sgc_app` **only** (verified by a test: `current_user = 'sgc_app'` and the role owns no tables).
+
+### I. Quality gates and CI
+
+- [ ] **I1 Architecture tests** (ArchUnitNET):
+  - modules reference only other modules' Contracts;
+  - `Domain` namespaces don't depend on EF Core or ASP.NET Core;
+  - module implementation types are internal;
+  - `IgnoreQueryFilters` only in allow-listed types;
+  - no banned packages from [ADR-0015](../adr/0015-dependency-licensing-policy.md) (MediatR, AutoMapper, MassTransit, FluentAssertions, Moq).
+- [ ] **I2 Integration tests** (WebApplicationFactory + Testcontainers Postgres + test auth handler):
+  - tenant isolation through EF **and** raw SQL;
+  - every `tenant_id` table has RLS forced plus a `tenant_isolation` policy (`pg_policies`);
+  - every endpoint has authorization metadata (allow-list for health and BFF);
+  - CSRF header required; 401 rather than redirect on `/api`;
+  - branding update → audit entry appended → chain verifies; a tampered row → verify reports it.
+- [ ] **I3 Unit tests:** canonical JSON golden files, hash chain, branding validation (contrast).
+- [ ] **I4 Web tests:** API client (CSRF header, 401 redirect, ProblemDetails mapping) and the branding form (validation, read-only state).
+- [ ] **I5 GitHub Actions** (path-filtered):
+  - `backend.yml`: restore in locked mode, build, test;
+  - `web.yml`: `npm ci`, check, typecheck, test, build;
+  - API drift job: build the backend, run `api:gen`, then `git diff --exit-code`;
+  - `container.yml`: build the image.
+- [ ] **I6** `Dockerfile`, multi-stage: build the web app → `dotnet publish` the Host with the SPA in `wwwroot` → `aspnet:10.0` runtime image, non-root user, health check.
+- [ ] **I7** *(stretch)* License gate (NuGet and npm reports checked against ADR-0015). Playwright smoke test of the exit demo.
+
+### J. Agent tooling
+
+- [ ] **J1** Update the `Commands` section of `CLAUDE.md` to the real commands. Remove the "before Phase 0" notes.
+- [ ] **J2** Add `PostToolUse` format hooks to `.claude/settings.json`: Biome for edited `web/**` files, `dotnet format whitespace --include <file>` for edited `.cs` files. Pipe-test them before committing.
+
+## 5. Definition of done
+
+- [ ] The exit demo (§1) runs from a fresh clone following only the README.
+- [ ] `dotnet build -warnaserror` and `dotnet test` pass. Web check, typecheck, test and build pass. CI is green.
+- [ ] The tenant isolation, RLS coverage, endpoint authorization and audit chain tests exist and pass.
+- [ ] No secrets in the repo (dev realm passwords are documented as dev-only). No package from ADR-0015's avoid list.
+- [ ] Every new UI string exists in FR, HT and EN.
+- [ ] `docs/phases/README.md` marks Phase 0 *Done*. Follow-ups below are triaged into the Phase 1 spec.
+
+## 6. Risks and mitigations
+
+| Risk | Mitigation |
+| --- | --- |
+| OIDC redirects and cookies behind the Vite proxy in dev | `Bff:PublicOrigin` for redirect URIs. If Secure cookies misbehave on `http://localhost`, run Vite with a dev HTTPS certificate |
+| Aspire Keycloak integration maturity | Fall back to a plain container resource with the same realm import |
+| Wolverine wants to create its schema at startup under the app role | Disable auto-build in the Host and build it in the MigrationService as the migrator role |
+| RLS forgotten on a new table | Schema coverage test (I2) and the `EnableTenantRls` helper. The `/new-module` skill reminds you |
+| Scope creep into Phase 1 (roles UI, invitations) | The out-of-scope list in §2. Ideas go to Follow-ups |
+
+## 7. Open questions
+
+1. Project license (ADR-0016): needed before accepting contributions, not before starting Phase 0.
+2. Code name `Sgc`: keep it, or rename before Phase 2 (cheap now, expensive later)?
+
+## 8. Follow-ups
+
+*(Add items discovered during Phase 0 that belong to later phases.)*
