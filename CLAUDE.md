@@ -6,7 +6,7 @@ Trilingual (**French default**, Haitian Creole, English). Ships as SaaS and on-p
 
 **Status:** rewrite in progress, from a TypeScript prototype to a **.NET 10 modular monolith with a React SPA**.
 Current phase: **Phase 0 (Foundations)**, see `docs/phases/00-foundations.md`.
-Until task A2 of that phase is done, the old prototype still sits at the repo root (`src/`, `package.json`, `drizzle/`). Don't extend it.
+The prototype UI now lives in `web/` but still has TanStack Start code; it doesn't build until task G1 turns it into a Vite SPA. The prototype as it was is at tag `prototype-ts`.
 
 ## Read before working
 

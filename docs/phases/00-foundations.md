@@ -25,7 +25,7 @@ audit chain, generated API client, migrated React shell, CI). Every later phase 
 
 **In:** everything needed for the exit demo, plus the quality gates in §5.
 
-### Out (later phases):
+### Out (later phases)
 
 - Org units, positions, roles and scoped permissions (**Phase 1**). Phase 0 has a *temporary* permission resolver.
 - Invitations and emails sent by SGC (Phase 1). Mailpit only receives Keycloak's emails for now.
@@ -67,8 +67,10 @@ Dockerfile
 
 - [x] **A1** Commit the prototype's WIP on `documents`, tag it `prototype-ts`, and branch `v2/foundations` **from the tag**
   (`main` lacks the layout and product-tour commits). *Push the branches and tag when ready to publish.*
-- [ ] **A2** `git mv` the app into `web/`: `src/`, `public/`, `messages/`, `project.inlang/`, `package.json`, `package-lock.json`, `tsconfig.json`, `vite.config.ts`, `biome.json`.
+- [x] **A2** `git mv` the app into `web/`: `src/`, `public/`, `messages/`, `project.inlang/`, `package.json`, `package-lock.json`, `tsconfig.json`, `vite.config.ts`, `biome.json`.
   Delete: `drizzle/`, `drizzle.config.ts`, `.cta.json`, `src/db/`, `src/integrations/better-auth/`, `src/lib/auth/`, `src/lib/document/`, `src/routes/api/`, `src/server.ts`.
+  *Done 2026-12-06. The `.gitignore` entry for generated Paraglide output moved to `/web/src/paraglide`.
+  The web app doesn't build again until G1 rewires the files that imported deleted code (listed in G1).*
 - [ ] **A3** Root `.gitignore`: add .NET (`bin/`, `obj/`, `*.user`, `.vs/`), `**/appsettings.*.local.json`, `web/dist/`, `backend/src/Sgc.Host/wwwroot/` (build output), `.claude/settings.local.json`, `CLAUDE.local.md`.
   Add a root `.editorconfig` (C# conventions; tabs for web, matching Biome) and `.gitattributes` (`* text=auto eol=lf`).
 - [ ] **A4** Rewrite `README.md`: what SGC is, status, quickstart (prerequisites: .NET 10 SDK, Node 24+, Docker), links to docs.
@@ -159,8 +161,13 @@ Dockerfile
 - [ ] **G1** Convert to a Vite SPA:
   - Vite with the React, TanStack Router, Tailwind and Paraglide plugins;
   - `index.html` and `main.tsx` (RouterProvider, QueryClientProvider, ThemeProvider);
-  - keep Paraglide's URL-prefix strategy (FR default).
+  - keep Paraglide's URL-prefix strategy (FR default);
+  - rewire the files that still import code deleted in A2: `theme.ts` (`createServerFn` → client-side theme persistence),
+    `routes/index.tsx` and `SideBar.tsx` (better-auth client), `_main.tsx` and `_main/dashboard.tsx` (`getSession`, `markTourCompleted`).
+    Stub what G4–G6 replace so the build is green;
+  - delete the `_main/sops*` routes. The SOP list returns in Phase 2 against the new API; the prototype version stays at tag `prototype-ts`.
 - [ ] **G2** Dependencies: remove the packages listed in ADR-0012 and **pin every version exactly**. Scripts: `dev`, `build`, `preview`, `check`, `lint`, `format`, `typecheck`, `test`, `api:gen`.
+  Exclude the generated `src/paraglide/` from `biome.json` (181 of the 184 current `npm run check` errors come from it) and make `check` pass.
 - [ ] **G3** API layer:
   - `src/api/schema.d.ts` (generated, committed);
   - `src/api/client.ts` (openapi-fetch, `X-CSRF`, ProblemDetails mapping, 401 → `/bff/login?returnUrl=`);
@@ -244,4 +251,4 @@ Dockerfile
 
 ## 8. Follow-ups
 
-*(Add items discovered during Phase 0 that belong to later phases.)*
+None yet. Add items discovered during Phase 0 that belong to later phases.
