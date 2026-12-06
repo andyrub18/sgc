@@ -18,7 +18,7 @@ Until task A2 of that phase is done, the old prototype still sits at the repo ro
 
 ## Repository layout (after Phase 0)
 
-```
+```text
 backend/   .NET solution: Sgc.slnx, src/{Sgc.AppHost, Sgc.Host, Sgc.MigrationService, Shared/*, Modules/<Name>/*}, tests/*
 web/       React SPA: Vite, TanStack Router/Query/Table/Form, Tailwind v4, Paraglide (messages/{fr,ht,en}.json), TipTap
 deploy/    Keycloak realm, Postgres init scripts, (later) compose/helm
@@ -51,7 +51,9 @@ docs/      vision, adr, phases, archive
 6. **Three languages.** Every user-facing string goes in `web/messages/fr.json`, `ht.json` and `en.json` (and in backend resources for emails). No hardcoded UI text.
    You may draft Haitian Creole, but list drafted HT strings in the PR description under **"Creole review needed"**.
 7. **Dependencies:** check the license first ([ADR-0015](docs/adr/0015-dependency-licensing-policy.md)). Pin exact versions. No new infrastructure service without an ADR.
-8. **Secrets:** never read, print or commit `.env*`, `appsettings.*.local.json`, user-secrets, keys or certificates. Dev credentials live only in the dev realm export and the README.
+8. **License boundary.** The core is `AGPL-3.0-only`. Enterprise-only features (SAML/LDAP/SCIM, SaaS control plane, signed evidence packages and audit anchoring,
+   scheduled reports, AI) go **only** in `backend/src/Ee/*` and `web/src/ee/*` (commercial license). Core code never references `ee/` code. ([ADR-0016](docs/adr/0016-project-license-and-open-core.md))
+9. **Secrets:** never read, print or commit `.env*`, `appsettings.*.local.json`, user-secrets, keys or certificates. Dev credentials live only in the dev realm export and the README.
 
 ## How to work
 

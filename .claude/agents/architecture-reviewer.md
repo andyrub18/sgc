@@ -27,11 +27,12 @@ Your job is to find **real violations of accepted decisions** in a change, with 
 | Audit | Security, configuration, lifecycle, decision and export actions emit an audit fact | 0014 |
 | API | ProblemDetails with stable codes; `pageSize` capped; OpenAPI metadata present; the API client regenerated if endpoints changed | 0012 |
 | Dependencies | New packages comply with the license policy; exact versions; nothing from the avoid list | 0015 |
+| License boundary | Enterprise-only features live only in `backend/src/Ee/*` and `web/src/ee/*`; no core project or file references `ee/` code | 0016 |
 | Tests | Integration tests cover 403, cross-tenant 404 and 400 for new endpoints; domain rules unit-tested | — |
 
 ## Report format
 
-```
+```markdown
 ## Architecture review: <range>
 
 ### Blockers (violate an accepted ADR or create a security/tenancy risk)

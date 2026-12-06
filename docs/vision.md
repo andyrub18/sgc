@@ -103,7 +103,7 @@ A **document control system** built around three ideas:
 
 ## 6. The core value chain
 
-```
+```text
  ┌──────────────┐   ┌───────────────────┐   ┌────────────────────┐   ┌───────────┐
  │  Org model   │──▶│ Documents         │──▶│ Approval workflow  │──▶│  Publish  │
  │ units,       │   │ owned by a        │   │ routed through the │   │ effective │
@@ -152,7 +152,7 @@ These terms are used the same way in code, UI and docs. Agents and contributors:
 
 ### 8.1 Document lifecycle (per version)
 
-```
+```text
             submit                 all stages approved        effective date reached
   Draft ───────────▶ In review ──────────────────────▶ Approved ─────────────────────▶ Effective
     ▲                    │                                                                 │
@@ -262,7 +262,8 @@ as transactions · regulated e-signatures (21 CFR Part 11 / eIDAS qualified) · 
 - **Services:** migrating existing SOPs, procedure writing, training. Valuable early revenue and the best source of product insight.
 - **Go-to-market:** 2–3 **design partners** (bank or microfinance, health, NGO) before Phase 5.
   Build V2 only from what they actually ask for.
-- **Open source:** the repository is public. The license model is a pending decision ([ADR-0016](adr/0016-project-license-and-open-core.md)).
+- **Open core:** the core is open source under **AGPL-3.0-only**. Enterprise features (SAML/LDAP/SCIM, SaaS control plane,
+  signed evidence packages and audit anchoring, scheduled reports, AI) live in `ee/` under a commercial license ([ADR-0016](adr/0016-project-license-and-open-core.md)).
 
 ## 13. Roadmap
 
@@ -289,7 +290,7 @@ Each phase has a spec in [phases/](phases/README.md) with its own definition of 
 
 | # | Question | Owner | Notes |
 | --- | --- | --- | --- |
-| 1 | Project license and open-core split | Project owner | [ADR-0016](adr/0016-project-license-and-open-core.md) is *Proposed*. **The repo is public without a LICENSE file. That means "all rights reserved", not open source.** |
+| 1 | ~~Project license and open-core split~~ | Project owner | **Decided 2026-12-06:** AGPL-3.0-only core + commercial `ee/` ([ADR-0016](adr/0016-project-license-and-open-core.md)). Remaining: CLA setup, commercial terms with a lawyer |
 | 2 | Product name and brand | Project owner | "SGC" is generic. Code namespace is `Sgc`, which is easy to rename before Phase 2 |
 | 3 | First vertical for template pack and pilot | Project owner | Bank/microfinance is the likely first |
 | 4 | Price points | Project owner | After 5+ customer interviews |

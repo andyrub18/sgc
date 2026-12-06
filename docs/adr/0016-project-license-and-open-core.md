@@ -1,6 +1,7 @@
 # ADR-0016: Project license and open-core model
 
-- **Status:** **Proposed**. Needs a decision from the project owner.
+- **Status:** Accepted
+- **Deciders:** project owner
 - **Date:** 2026-12-06
 - **Related:** [ADR-0015](0015-dependency-licensing-policy.md), [vision §12](../vision.md#12-business-model)
 
@@ -8,9 +9,8 @@
 
 ## Context
 
-- The repository is **public but has no LICENSE file**. Legally that means *all rights reserved*:
-  people may view it (and fork it on GitHub under GitHub's terms), but nobody may use, modify or deploy it.
-  So it isn't open source yet.
+- The repository was **public without a LICENSE file**. Legally that meant *all rights reserved*:
+  people could view it (and fork it on GitHub under GitHub's terms), but nobody could use, modify or deploy it.
 - Goals pull in different directions:
   1. **Portfolio:** visible, reusable code is attractive.
   2. **Business:** revenue from SaaS and on-prem licenses.
@@ -40,13 +40,45 @@
 
 ## Decision
 
-*Pending.* Until it's decided:
+**Option B, open core:**
 
-1. Add a placeholder `LICENSE` stating "Copyright (c) 2026 <owner>. All rights reserved." That makes the current state explicit.
-2. Don't merge outside contributions.
-3. Keep module boundaries such that `ee/` features could be split out later (they're separate modules anyway, per [ADR-0002](0002-modular-monolith-dotnet.md)).
+- **Core: `AGPL-3.0-only`.** The repository's `LICENSE` file is the verbatim AGPL-3.0 text.
+  We choose *-only* rather than *-or-later* so a future license version can't be applied without the owner's decision.
+- **Enterprise: commercial license, in `ee/` folders only:** `backend/src/Ee/*` modules and `web/src/ee/*`.
+  Each `ee/` root gets its own `LICENSE` (commercial terms, drafted with a lawyer) when the first enterprise module is created.
+  `ee/` code is loaded only when a valid license key is present (Phase 5).
+- **Contributions:** accepted only after a CLA is in place (CLA Assistant GitHub app with an Apache-style individual CLA),
+  so the owner can offer commercial licenses for core code too.
+
+### The core / enterprise split
+
+| Core (AGPL-3.0) | Enterprise (`ee/`, commercial) |
+| --- | --- |
+| Single-tenant operation; organization, positions, roles; OIDC sign-in via Keycloak (no "SSO tax") | SAML, LDAP/AD directory sync, SCIM provisioning |
+| Documents, versions, approval workflows, acknowledgements, review cycles, search | Multi-tenant SaaS control plane (tenant provisioning, billing hooks) |
+| Hash-chained audit log, viewer, CSV export, **chain verification** | Signed auditor evidence packages, external anchoring of the audit chain |
+| Notifications, templates, basic dashboards | Scheduled compliance reports, AI features ([ADR-0013](0013-ports-and-adapters-for-deployment-parity.md), Phase 6) |
+
+"Evidence by default" is a core product promise ([vision §5](../vision.md#5-product-principles)), so audit verification stays in core.
 
 ## Consequences
 
-Whatever we choose determines: the CLA requirement, the `ee/` layout, the license-key feature (Phase 5),
-and what we may say publicly ("open source" is only accurate for options A–C).
+### Positive
+
+- The repository is now genuinely open source (OSI-approved license), which is good for the portfolio and for trust.
+- A competitor can't run a closed, modified SGC as a service: AGPL requires them to publish their changes.
+- A clear upsell path: features large organizations need live in `ee/`.
+
+### Negative / costs
+
+- Two licenses in one repository. The boundary must be enforced in code.
+- Some enterprises' policies forbid AGPL software. They become commercial-license prospects, or they walk away.
+- No outside contributions until the CLA is set up.
+
+### Follow-ups
+
+- [ ] Owner: install CLA Assistant and publish the CLA text (before merging the first outside PR).
+- [ ] Phase 0 A4: README license section ("AGPL-3.0-only core, commercial `ee/`"), with the copyright holder's legal name.
+- [ ] Set the SPDX identifier `AGPL-3.0-only` in `web/package.json` (`license`) and in `Directory.Build.props` (`PackageLicenseExpression`).
+- [ ] Architecture test: no core project references an `Ee` project (add it when the first `ee/` module appears).
+- [ ] Commercial `ee/LICENSE` and on-prem license agreement, drafted with a lawyer before the first paying customer.

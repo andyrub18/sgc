@@ -27,4 +27,4 @@ ADR that supersedes the old one, and set the old one's status to `Superseded by 
 | [0013](0013-ports-and-adapters-for-deployment-parity.md) | Ports and adapters for on-prem / SaaS parity | Accepted |
 | [0014](0014-tamper-evident-audit-log.md) | Tamper-evident, hash-chained audit log | Accepted |
 | [0015](0015-dependency-licensing-policy.md) | Dependency licensing policy | Accepted |
-| [0016](0016-project-license-and-open-core.md) | Project license and open-core model | **Proposed** |
+| [0016](0016-project-license-and-open-core.md) | Project license and open-core model (AGPL-3.0-only core + commercial `ee/`) | Accepted |
