@@ -35,7 +35,7 @@ audit chain, generated API client, migrated React shell, CI). Every later phase 
 
 ## 3. Target layout at the end of Phase 0
 
-```
+```text
 backend/
 ├── global.json  Sgc.slnx  Directory.Build.props  Directory.Packages.props  .config/dotnet-tools.json
 ├── src/
@@ -65,14 +65,15 @@ Dockerfile
 
 ### A. Repository restructure ([ADR-0003](../adr/0003-monorepo-and-rewrite-strategy.md))
 
-- [ ] **A1** Commit or park the prototype's WIP on `documents`. Tag the last prototype commit `prototype-ts`, push the tag, and branch `v2/foundations` from `main`.
+- [x] **A1** Commit the prototype's WIP on `documents`, tag it `prototype-ts`, and branch `v2/foundations` **from the tag**
+  (`main` lacks the layout and product-tour commits). *Push the branches and tag when ready to publish.*
 - [ ] **A2** `git mv` the app into `web/`: `src/`, `public/`, `messages/`, `project.inlang/`, `package.json`, `package-lock.json`, `tsconfig.json`, `vite.config.ts`, `biome.json`.
   Delete: `drizzle/`, `drizzle.config.ts`, `.cta.json`, `src/db/`, `src/integrations/better-auth/`, `src/lib/auth/`, `src/lib/document/`, `src/routes/api/`, `src/server.ts`.
 - [ ] **A3** Root `.gitignore`: add .NET (`bin/`, `obj/`, `*.user`, `.vs/`), `**/appsettings.*.local.json`, `web/dist/`, `backend/src/Sgc.Host/wwwroot/` (build output), `.claude/settings.local.json`, `CLAUDE.local.md`.
   Add a root `.editorconfig` (C# conventions; tabs for web, matching Biome) and `.gitattributes` (`* text=auto eol=lf`).
 - [ ] **A4** Rewrite `README.md`: what SGC is, status, quickstart (prerequisites: .NET 10 SDK, Node 24+, Docker), links to docs.
-  Add `LICENSE` per [ADR-0016](../adr/0016-project-license-and-open-core.md) (a placeholder "All rights reserved" until it's decided).
-- [ ] **A5** Replace `.github/copilot-instructions.md` with a short pointer to `CLAUDE.md` (its old rules contradict the new conventions).
+  Include a license section (AGPL-3.0-only core, commercial `ee/`, with the copyright holder's legal name). `LICENSE` (AGPL-3.0 text) is already added per [ADR-0016](../adr/0016-project-license-and-open-core.md).
+- [x] **A5** Delete `.github/copilot-instructions.md` (its old rules contradicted the new conventions; `CLAUDE.md` is the single source).
 
 **Acceptance:** `git log --follow web/src/components/SideBar.tsx` shows the prototype history. No prototype server code remains.
 
@@ -238,7 +239,7 @@ Dockerfile
 
 ## 7. Open questions
 
-1. Project license (ADR-0016): needed before accepting contributions, not before starting Phase 0.
+1. ~~Project license~~: decided (ADR-0016, AGPL-3.0-only core + commercial `ee/`). The CLA must be set up before the first outside contribution.
 2. Code name `Sgc`: keep it, or rename before Phase 2 (cheap now, expensive later)?
 
 ## 8. Follow-ups
