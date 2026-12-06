@@ -31,7 +31,7 @@ export type ButtonVariant =
 	| "amber";
 
 // ─── Badge keys ──────────────────────────────────────────────────────────────
-export type StatusKey = "Publié" | "En révision" | "Brouillon" | "Archivé";
+export type StatusKey = "draft" | "under_revision" | "published" | "archived";
 export type PriorityKey = "Urgente" | "Haute" | "Normale";
 export type RoleKey = "Admin" | "Éditeur" | "Lecteur";
 

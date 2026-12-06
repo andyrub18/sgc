@@ -1,4 +1,11 @@
-import { boolean, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import {
+	boolean,
+	integer,
+	pgTable,
+	serial,
+	text,
+	timestamp,
+} from "drizzle-orm/pg-core";
 
 export const user = pgTable("user", {
 	id: text("id").primaryKey(),
@@ -91,4 +98,21 @@ export const invitation = pgTable("invitation", {
 	inviterId: text("inviter_id")
 		.notNull()
 		.references(() => user.id, { onDelete: "cascade" }),
+});
+
+// ─── Documents ────────────────────────────────────────────────────────────────
+export const document = pgTable("document", {
+	id: serial("id").primaryKey(),
+	title: text("title").notNull(),
+	type: text("type").notNull().default("SOP"),
+	status: text("status").notNull().default("draft"),
+	authorId: text("author_id")
+		.notNull()
+		.references(() => user.id, { onDelete: "restrict" }),
+	folder: text("folder"),
+	version: integer("version").notNull().default(1),
+	tags: text("tags").array().notNull().default([]),
+	ref: text("ref"),
+	createdAt: timestamp("created_at").notNull().defaultNow(),
+	updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });

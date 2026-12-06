@@ -11,8 +11,11 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as MainRouteImport } from './routes/_main'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as MainSopsRouteImport } from './routes/_main/sops'
 import { Route as MainDashboardRouteImport } from './routes/_main/dashboard'
+import { Route as MainSopsIndexRouteImport } from './routes/_main/sops/index'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as MainSopsCreateRouteImport } from './routes/_main/sops/create'
 
 const MainRoute = MainRouteImport.update({
   id: '/_main',
@@ -23,40 +26,77 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MainSopsRoute = MainSopsRouteImport.update({
+  id: '/sops',
+  path: '/sops',
+  getParentRoute: () => MainRoute,
+} as any)
 const MainDashboardRoute = MainDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
   getParentRoute: () => MainRoute,
+} as any)
+const MainSopsIndexRoute = MainSopsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => MainSopsRoute,
 } as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MainSopsCreateRoute = MainSopsCreateRouteImport.update({
+  id: '/create',
+  path: '/create',
+  getParentRoute: () => MainSopsRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/dashboard': typeof MainDashboardRoute
+  '/sops': typeof MainSopsRouteWithChildren
+  '/sops/create': typeof MainSopsCreateRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/sops/': typeof MainSopsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/dashboard': typeof MainDashboardRoute
+  '/sops/create': typeof MainSopsCreateRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/sops': typeof MainSopsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_main': typeof MainRouteWithChildren
   '/_main/dashboard': typeof MainDashboardRoute
+  '/_main/sops': typeof MainSopsRouteWithChildren
+  '/_main/sops/create': typeof MainSopsCreateRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/_main/sops/': typeof MainSopsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/dashboard' | '/api/auth/$'
+  fullPaths:
+    | '/'
+    | '/dashboard'
+    | '/sops'
+    | '/sops/create'
+    | '/api/auth/$'
+    | '/sops/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/dashboard' | '/api/auth/$'
-  id: '__root__' | '/' | '/_main' | '/_main/dashboard' | '/api/auth/$'
+  to: '/' | '/dashboard' | '/sops/create' | '/api/auth/$' | '/sops'
+  id:
+    | '__root__'
+    | '/'
+    | '/_main'
+    | '/_main/dashboard'
+    | '/_main/sops'
+    | '/_main/sops/create'
+    | '/api/auth/$'
+    | '/_main/sops/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -81,12 +121,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_main/sops': {
+      id: '/_main/sops'
+      path: '/sops'
+      fullPath: '/sops'
+      preLoaderRoute: typeof MainSopsRouteImport
+      parentRoute: typeof MainRoute
+    }
     '/_main/dashboard': {
       id: '/_main/dashboard'
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof MainDashboardRouteImport
       parentRoute: typeof MainRoute
+    }
+    '/_main/sops/': {
+      id: '/_main/sops/'
+      path: '/'
+      fullPath: '/sops/'
+      preLoaderRoute: typeof MainSopsIndexRouteImport
+      parentRoute: typeof MainSopsRoute
     }
     '/api/auth/$': {
       id: '/api/auth/$'
@@ -95,15 +149,38 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_main/sops/create': {
+      id: '/_main/sops/create'
+      path: '/create'
+      fullPath: '/sops/create'
+      preLoaderRoute: typeof MainSopsCreateRouteImport
+      parentRoute: typeof MainSopsRoute
+    }
   }
 }
 
+interface MainSopsRouteChildren {
+  MainSopsCreateRoute: typeof MainSopsCreateRoute
+  MainSopsIndexRoute: typeof MainSopsIndexRoute
+}
+
+const MainSopsRouteChildren: MainSopsRouteChildren = {
+  MainSopsCreateRoute: MainSopsCreateRoute,
+  MainSopsIndexRoute: MainSopsIndexRoute,
+}
+
+const MainSopsRouteWithChildren = MainSopsRoute._addFileChildren(
+  MainSopsRouteChildren,
+)
+
 interface MainRouteChildren {
   MainDashboardRoute: typeof MainDashboardRoute
+  MainSopsRoute: typeof MainSopsRouteWithChildren
 }
 
 const MainRouteChildren: MainRouteChildren = {
   MainDashboardRoute: MainDashboardRoute,
+  MainSopsRoute: MainSopsRouteWithChildren,
 }
 
 const MainRouteWithChildren = MainRoute._addFileChildren(MainRouteChildren)
