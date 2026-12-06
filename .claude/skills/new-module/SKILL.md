@@ -1,0 +1,40 @@
+---
+name: new-module
+description: Scaffold a new backend module (bounded context) under backend/src/Modules following ADR-0002 — implementation and Contracts projects, internal DbContext with its own schema, RLS-ready initial migration, DI and endpoint registration in the Host and MigrationService, a test project, and solution entries. Use when a phase introduces a module that does not exist yet.
+argument-hint: <ModuleName>
+---
+
+# Scaffold module `$ARGUMENTS`
+
+Below, `<Module>` is the module name given (**$ARGUMENTS**, PascalCase) and `<module>` its lowercase form.
+
+## Preconditions
+
+- The module must appear in the module table of `docs/adr/0002-modular-monolith-dotnet.md`.
+  If it doesn't, **stop** and propose an ADR (`/adr`) first.
+- Look at an existing module (e.g. `Tenancy`) and copy its conventions exactly. Consistency beats novelty.
+
+## Create
+
+1. Projects (add both to `backend/Sgc.slnx`):
+   - `backend/src/Modules/<Module>/Sgc.Modules.<Module>/` references `Sgc.Shared.Kernel`, `Sgc.Shared.Infrastructure`, and other modules' `*.Contracts` **only** if needed.
+   - `backend/src/Modules/<Module>/Sgc.Modules.<Module>.Contracts/` references `Sgc.Shared.Kernel` only.
+2. Folders: `Domain/`, `Features/`, `Infrastructure/` (with `Migrations/`), plus `Contracts/Events/`, `Contracts/Queries/`.
+3. `Contracts/Permissions.cs`: permission constants `"<module>.<resource>.<action>"` (lowercase module name), registered in the permission catalog.
+4. `Infrastructure/<Module>DbContext.cs`:
+   - `internal sealed`, `HasDefaultSchema("<module>")`;
+   - shared conventions applied (snake_case, strongly-typed ID converters, tenant query filters);
+   - migrations history table inside the module schema.
+5. `<Module>Module.cs`, the only public implementation type:
+   - `Add<Module>Module(this IServiceCollection, IConfiguration)` registers the DbContext (app role connection, tenancy and RLS interceptors), handlers, validators and Wolverine handler discovery;
+   - `Map<Module>Endpoints(this IEndpointRouteBuilder)` maps the `/api/v1/<module>` group with the CSRF filter and the default authorization requirement.
+6. Register the module in `Sgc.Host` (services and endpoints) and in `Sgc.MigrationService` (it runs this context's migrations as the migrator role and grants DML to `sgc_app`).
+7. Tests: `backend/tests/Sgc.Modules.<Module>.Tests/` for domain unit tests. Add integration tests in `Sgc.IntegrationTests` once endpoints exist.
+8. Initial migration: create the schema. Every tenant-owned table calls `EnableTenantRls`.
+
+## Verify
+
+- `dotnet build backend/Sgc.slnx` with zero warnings.
+- `dotnet test backend/Sgc.slnx`: the architecture tests must pick up the new module automatically. If they don't, fix the test discovery, not the rule.
+  The RLS coverage test must pass.
+- Report: the files created, where the module is registered, and the commands you ran with their results.

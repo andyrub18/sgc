@@ -12,3 +12,6 @@ dist-ssr
 __unconfig*
 todos.json
 /src/paraglide
+# Claude Code (personal, not shared)
+.claude/settings.local.json
+CLAUDE.local.md
