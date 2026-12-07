@@ -5,7 +5,7 @@ paths:
 
 # Backend conventions (.NET 10)
 
-Binding context: ADR-0002 (modules), 0004 (Postgres), 0005 (tenancy), 0007 (authz), 0010 (outbox), 0014 (audit), 0015 (licenses).
+Binding context: ADR-0002 (modules), 0004 (Postgres), 0005 (tenancy), 0007 (authz), 0010 (outbox), 0014 (audit), 0015 (licenses), 0019 (message handlers).
 
 ## Module layout
 
@@ -13,9 +13,11 @@ Binding context: ADR-0002 (modules), 0004 (Postgres), 0005 (tenancy), 0007 (auth
 Modules/<Name>/Sgc.Modules.<Name>/
   Domain/            aggregates, value objects, domain events. No EF Core / ASP.NET Core references
   Features/<UseCase>/ one folder per use case: endpoint mapping, request/response records, validator, handler
-                     (start as a single <UseCase>.cs; split into files once it passes ~150 lines)
+                     (start as a single <UseCase>.cs; split into files once it passes ~150 lines).
+                     A use case that reacts to an event also holds its <Event>Handler adapter (see Messaging)
   Infrastructure/    <Name>DbContext, IEntityTypeConfiguration<T>, Migrations/, adapters
   <Name>Module.cs    public static Add<Name>Module(...) / Map<Name>Endpoints(...). The only public type besides Contracts
+                     and message handler adapters (ADR-0019)
 Modules/<Name>/Sgc.Modules.<Name>.Contracts/
   Events/            integration events: public sealed records, past tense (VersionBecameEffective)
   Queries/           in-process query interfaces for other modules (I<Name>Queries)
@@ -24,7 +26,7 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/
 
 ## C# style
 
-- File-scoped namespaces. `sealed` by default. `internal` for everything not in Contracts or `<Name>Module.cs`.
+- File-scoped namespaces. `sealed` by default. `internal` for everything except Contracts, `<Name>Module.cs` and message handler adapters.
 - Async all the way: `Async` suffix, `CancellationToken ct` as the last parameter, always passed down.
   Never `async void`, `.Result` or `.Wait()`.
 - Records for DTOs and value objects. Strongly-typed IDs (`DocumentId`) for aggregate keys, generated with `Guid.CreateVersion7()`.
@@ -56,7 +58,8 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/
   }
   ```
 
-- Aggregates collect domain and integration events. They're dispatched on save (see the outbox ADR).
+- Aggregates derive from `AggregateRoot` (Kernel) and raise integration events with `Raise(new VersionBecameEffective(…))` from their methods.
+  Saving publishes them (see Messaging). In-module domain events (ADR-0010) have no dispatcher yet: the first phase that needs one adds it.
 - Tenant-owned entities implement `ITenantOwned` (Kernel) with `public TenantId TenantId { get; private set; }`. Domain code never sets it:
   saving stamps the current tenant, and refuses an entity of another tenant or a changed tenant.
 
@@ -91,7 +94,7 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/
 - Entity configuration goes in `IEntityTypeConfiguration<T>` classes, or in the `ConfigureModel` override. `OnModelCreating` is sealed.
 - Tenancy (ADR-0005) is automatic. Every `ITenantOwned` entity gets the named `"tenant"` query filter, and its `TenantId` becomes a concurrency token
   (UPDATE and DELETE also match the original tenant). Every connection EF Core opens gets `app.tenant_id` for row-level security.
-  Read the tenant from `ITenantContext`. `TenantContext.Set` is internal to Shared.Infrastructure (its middleware, later its messaging and jobs code).
+  Read the tenant from `ITenantContext`. `TenantContext.Set` is internal to Shared.Infrastructure (its HTTP and message middleware, later its jobs code).
   Without a tenant, EF Core queries and saves of tenant-owned entities throw, and raw SQL sees no rows.
 - Every entity declares its tenancy, or building the model fails: it implements `ITenantOwned`, or it's a global table configured with `.IsGlobal()` in `ConfigureModel`.
   - Children of a tenant-owned aggregate are `ITenantOwned` too.
@@ -124,9 +127,45 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/
 
 ## Messaging
 
-- Integration events are published through the Wolverine outbox inside the business transaction.
-- Handlers are **idempotent** (at-least-once delivery), small and retry-safe. Tenant context is restored from the envelope.
-- Event contracts evolve by addition only. A breaking change means a new event type.
+Wolverine (ADR-0010) with a durable inbox and outbox in the `wolverine` schema. The Host calls `AddMessaging()`; ADR-0019 sets the handler shape.
+
+- **Integration events** are `public sealed record`s in the Contracts' `Events/`, named in the past tense, implementing `IIntegrationEvent` (Kernel).
+  They evolve by addition only. A breaking change means a new event type.
+- **Publishing:** an aggregate calls `Raise(…)`, and `SaveChangesAsync` stores its events as envelope rows in the same transaction as the change.
+  The interceptor that does it is on every `ModuleDbContext`.
+  - Once the transaction commits, the events go to their queues and the aggregate forgets them.
+  - A failed save stores nothing, and the aggregate keeps its events, so saving again publishes them once. That includes a concurrency conflict and an event that can't be serialized.
+  - Only `SaveChangesAsync` publishes. A synchronous `SaveChanges` with events to store throws.
+  - In your own transaction (`Database.BeginTransactionAsync`), the events wait for `CommitAsync`. A rollback drops them, and so does disposing the transaction without a commit.
+    A synchronous `Commit` with events waiting throws before committing.
+  - No `TransactionScope`: a save with events inside one throws, since the outbox can't see its commit.
+  - No savepoints of your own (`CreateSavepointAsync`) in a transaction that saves events. Rolling back to one doesn't drop the events saved after it.
+- **Modules don't use Wolverine directly** (architecture test): no `IMessageBus`, no envelope types, no `MessageTenantMiddleware`.
+  `IMessageBus` would publish outside the business transaction, and Wolverine's tables hold every tenant's envelopes without row-level security.
+- **Handlers** are public static adapters, the one exception to "implementation types are internal". The architecture test allows exactly this shape:
+
+  ```csharp
+  public static class VersionBecameEffectiveHandler
+  {
+      public static Task HandleAsync(VersionBecameEffective message, IServiceProvider services, CancellationToken ct) =>
+          services.GetRequiredService<AssignReadings>().HandleAsync(message, ct);
+  }
+  ```
+
+  - The adapter's only public members are `Task Handle(…)` or `Task HandleAsync(…)` methods with the parameters `(TEvent, IServiceProvider, CancellationToken)`,
+    where `TEvent` is one concrete event. It has no fields. It's one line: the logic goes in the internal class it resolves, which the module registers.
+  - Register the adapters with `services.AddMessageHandlers(typeof(<Name>Module).Assembly)`. Wolverine scans no other assembly.
+  - Resolving services from `IServiceProvider` is for adapters only. Everywhere else, take dependencies in the constructor.
+- **Idempotent:** delivery is at-least-once, so a handler may run twice. Use natural keys or a processed-message check. Keep handlers small and retry-safe.
+- **Tenant:** the handler runs in the tenant of the scope that saved its event. Its DbContext filters and stamps that tenant and sets it for row-level security.
+  An event saved in a scope without a tenant is handled without one, so tenant-owned data stays out of reach.
+  The tenant is the scope's, whatever the aggregate: a global aggregate saved during a request carries the request's tenant.
+  Before the first event of a global aggregate, decide how it names the tenant it concerns (Phase 0 spec, Follow-ups).
+- **Retries:** each handler has its own durable queue. A failing handler is retried alone: 100 ms, 1 s, then 10 s, 1 min and 5 min, and then it goes to `wolverine.wolverine_dead_letters`.
+  A message whose envelope tenant isn't a tenant id goes there at once.
+- **Storage:** the migration service creates the `wolverine` schema (`MessagingRegistration.CreateMessageStorageAsync`). The Host never creates or changes it,
+  and it refuses to start when the schema is missing.
+- **Tests:** an integration test per handler, with a real host (`TrackActivity(…).ExecuteAndWaitAsync(…)`). A missing registration only fails when the first message arrives.
 
 ## Tests
 

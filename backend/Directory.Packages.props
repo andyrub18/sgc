@@ -17,6 +17,20 @@
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <!-- Apache-2.0, by the Npgsql maintainer. snake_case names for tables, columns, keys and indexes (C2). Stays on 10.0.x with EF Core. -->
     <PackageVersion Include="EFCore.NamingConventions" Version="10.0.1" />
+    <!-- MIT. WolverineFx.EntityFrameworkCore declares it (10.0.4) without loading it at runtime; pinned here so that it matches EF Core.
+         Modules reference it directly, with PrivateAssets="all", for `dotnet ef migrations` (E1). -->
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup Label="Messaging (ADR-0010, ADR-0019)">
+    <!-- MIT, and so is everything they bring (JasperFx, Weasel, Spectre.Console, NewId (Apache-2.0), Polly.Core (BSD-3-Clause),
+         NetTopologySuite (BSD-3-Clause), System.Linq.Dynamic.Core (Apache-2.0)…). Keep the three on the same version. -->
+    <!-- Durable inbox and outbox in Postgres, in the `wolverine` schema (C5). -->
+    <PackageVersion Include="WolverineFx.Postgresql" Version="6.67.1" />
+    <!-- The EF Core transactional outbox: envelopes are saved by the business transaction's SaveChanges (C5). -->
+    <PackageVersion Include="WolverineFx.EntityFrameworkCore" Version="6.67.1" />
+    <!-- Roslyn, to compile Wolverine's generated handler code at startup (ADR-0019). -->
+    <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="6.67.1" />
   </ItemGroup>
 
   <ItemGroup Label="Aspire (local orchestration)">

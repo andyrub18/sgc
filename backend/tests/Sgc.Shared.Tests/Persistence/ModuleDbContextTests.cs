@@ -4,9 +4,11 @@ using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Sgc.Shared.Infrastructure.Messaging;
 using Sgc.Shared.Infrastructure.Persistence;
 using Sgc.Shared.Infrastructure.Tenancy;
 using Sgc.Shared.Kernel;
+using Wolverine.EntityFrameworkCore.Internals;
 
 namespace Sgc.Shared.Tests.Persistence;
 
@@ -113,6 +115,38 @@ public sealed class ModuleDbContextTests
         Assert.DoesNotContain("xmin", script, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(typeof(IncomingMessage), "wolverine_incoming_envelopes")]
+    [InlineData(typeof(OutgoingMessage), "wolverine_outgoing_envelopes")]
+    public void EnvelopeStorage_IsMappedAsGlobalTables_OutsideTheModulesMigrations(Type envelopeRow, string table)
+    {
+        var entity = _model.FindEntityType(envelopeRow) ?? throw new InvalidOperationException($"{envelopeRow.Name} is not mapped.");
+
+        Assert.Equal(MessagingRegistration.Schema, entity.GetSchema());
+        Assert.Equal(table, entity.GetTableName());
+        Assert.True(entity.IsTableExcludedFromMigrations());
+        Assert.Empty(entity.GetDeclaredQueryFilters());
+    }
+
+    [Fact]
+    public void EnvelopeStorage_IsLeftOutOfTheModulesTables()
+    {
+        using var context = new ShelfDbContext(Options(), new TenantContext());
+
+        Assert.DoesNotContain(MessagingRegistration.Schema, context.Database.GenerateCreateScript(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnAggregatesIntegrationEvents_AreNotMapped()
+    {
+        var mapped = Entity<ShelfItem>().GetMembers().Select(member => member.Name).Order(StringComparer.Ordinal);
+
+        Assert.Equal(
+            [nameof(ShelfItem.Archived), nameof(ShelfItem.CreatedAt), nameof(ShelfItem.DisplayName), nameof(ShelfItem.Id), nameof(ShelfItem.ImportedAt),
+                nameof(ShelfItem.Labels), nameof(ShelfItem.ReviewDueOn), nameof(ShelfItem.TenantId), ConcurrencyTokenExtensions.XminColumn],
+            mapped);
+    }
+
     [Fact]
     public void UseModulePostgres_KeepsTheMigrationsHistoryInTheModuleSchema()
     {
@@ -159,6 +193,32 @@ public sealed class ModuleDbContextTests
 
         var error = Assert.Throws<InvalidOperationException>(() => new ShelfDbContext(options, new TenantContext()));
         Assert.Contains("interceptors", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Constructor_RejectsOptionsWithoutTheOutboxInterceptor()
+    {
+        // Events raised by the module's aggregates would never be published.
+        var options = new DbContextOptionsBuilder<ShelfDbContext>()
+            .UseNpgsql(ConnectionString, npgsql => npgsql.MigrationsHistoryTable("__ef_migrations_history", ShelfDbContext.Schema))
+            .AddInterceptors(TenantSaveChangesInterceptor.Instance, TenantRlsConnectionInterceptor.Instance)
+            .Options;
+
+        var error = Assert.Throws<InvalidOperationException>(() => new ShelfDbContext(options, new TenantContext()));
+        Assert.Contains("outbox", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Constructor_RejectsTheOutboxInterceptorBeforeTheTenantOnes()
+    {
+        // Events would be stored before the tenant guard had accepted the save.
+        var options = new DbContextOptionsBuilder<ShelfDbContext>()
+            .UseNpgsql(ConnectionString, npgsql => npgsql.MigrationsHistoryTable("__ef_migrations_history", ShelfDbContext.Schema))
+            .AddInterceptors(IntegrationEventOutboxInterceptor.Instance, TenantSaveChangesInterceptor.Instance, TenantRlsConnectionInterceptor.Instance)
+            .Options;
+
+        var error = Assert.Throws<InvalidOperationException>(() => new ShelfDbContext(options, new TenantContext()));
+        Assert.Contains("before the tenant interceptors", error.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -226,7 +286,7 @@ public sealed class ModuleDbContextTests
         public static ShelfItemId From(Guid value) => new(value);
     }
 
-    internal sealed class ShelfItem : ITenantOwned
+    internal sealed class ShelfItem : AggregateRoot, ITenantOwned
     {
         public ShelfItemId Id { get; init; }
 

@@ -3,8 +3,11 @@ using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Sgc.Shared.Infrastructure.Messaging;
 using Sgc.Shared.Infrastructure.Tenancy;
 using Sgc.Shared.Kernel;
+using Wolverine.EntityFrameworkCore;
+using Wolverine.EntityFrameworkCore.Internals;
 
 namespace Sgc.Shared.Infrastructure.Persistence;
 
@@ -16,6 +19,8 @@ namespace Sgc.Shared.Infrastructure.Persistence;
 /// <see cref="GlobalEntityExtensions.IsGlobal"/>, or building the model fails. <see cref="ITenantOwned"/> entities get the
 /// <see cref="TenantQueryFilter"/>, and their <c>tenant_id</c> becomes a concurrency token, so an update or delete
 /// only reaches a row of the current tenant.
+/// Messaging (ADR-0010): <c>SaveChangesAsync</c> publishes the integration events of the saved aggregates (<see cref="AggregateRoot"/>)
+/// through Wolverine's outbox, in the same transaction. Wolverine's envelope tables are mapped for that, as global tables outside the module's migrations.
 /// Register it with <see cref="ModuleDbContextRegistration.AddModuleDbContext{TContext}"/>, which adds snake_case names
 /// and keeps the migrations history in the same schema.
 /// </summary>
@@ -40,7 +45,7 @@ public abstract class ModuleDbContext : DbContext
     /// <param name="schema">The module's Postgres schema, such as <c>tenancy</c>.</param>
     /// <param name="tenantContext">The scope's tenant. A design-time factory passes a new <see cref="Tenancy.TenantContext"/>, which has none.</param>
     /// <exception cref="InvalidOperationException">
-    /// The options weren't built by <c>UseModulePostgres</c> with this schema: the migrations history is elsewhere, or the tenant interceptors are missing.
+    /// The options weren't built by <c>UseModulePostgres</c> with this schema: the migrations history is elsewhere, or the tenant or outbox interceptors are missing.
     /// </exception>
     protected ModuleDbContext(DbContextOptions options, string schema, ITenantContext tenantContext)
         : base(options)
@@ -57,11 +62,16 @@ public abstract class ModuleDbContext : DbContext
                 + "Build the options with AddModuleDbContext or UseModulePostgres and the same schema.");
         }
 
-        var interceptors = options.FindExtension<CoreOptionsExtension>()?.Interceptors ?? [];
-        if (!interceptors.Contains(TenantSaveChangesInterceptor.Instance) || !interceptors.Contains(TenantRlsConnectionInterceptor.Instance))
+        // The outbox comes after the tenant interceptors, so that the tenant guard has accepted a save before its events are stored.
+        var interceptors = (options.FindExtension<CoreOptionsExtension>()?.Interceptors ?? []).ToList();
+        var tenantSave = interceptors.IndexOf(TenantSaveChangesInterceptor.Instance);
+        var tenantRls = interceptors.IndexOf(TenantRlsConnectionInterceptor.Instance);
+        var outbox = interceptors.IndexOf(IntegrationEventOutboxInterceptor.Instance);
+        if (tenantSave < 0 || tenantRls < 0 || outbox < Math.Max(tenantSave, tenantRls))
         {
             throw new InvalidOperationException(
-                $"{GetType().Name}'s options lack the tenant interceptors. Build them with AddModuleDbContext or UseModulePostgres.");
+                $"{GetType().Name}'s options lack the tenant or outbox interceptors, or add the outbox before the tenant interceptors. "
+                + "Build them with AddModuleDbContext or UseModulePostgres.");
         }
 
         _schema = schema;
@@ -70,6 +80,9 @@ public abstract class ModuleDbContext : DbContext
 
     /// <summary>The scope's tenant, read by the query filter and the tenant interceptors.</summary>
     internal ITenantContext TenantContext { get; }
+
+    /// <summary>The integration events this context is publishing, read by the outbox interceptor.</summary>
+    internal IntegrationEventOutbox IntegrationEvents { get; } = new();
 
     // Read by the tenant query filter each time a query runs, on the context that runs it. Throws when no tenant is set.
     private TenantId CurrentTenantId => TenantContext.TenantId;
@@ -82,6 +95,7 @@ public abstract class ModuleDbContext : DbContext
         modelBuilder.HasDefaultSchema(_schema);
         modelBuilder.ApplyConfigurationsFromAssembly(GetType().Assembly);
         ConfigureModel(modelBuilder);
+        MapEnvelopeStorage(modelBuilder);
         LeaveGuidKeysToTheApplication(modelBuilder.Model);
         TenancyModelRules.ThrowIfUndeclared(modelBuilder.Model);
         AddTenantQueryFilters(modelBuilder);
@@ -131,6 +145,15 @@ public abstract class ModuleDbContext : DbContext
             entityBuilder.HasQueryFilter(TenantQueryFilter, Expression.Lambda(sameTenant, entity));
             entityBuilder.Property(nameof(ITenantOwned.TenantId)).IsConcurrencyToken();
         }
+    }
+
+    // ADR-0010: the outbox adds envelope rows to the change tracker, so that the save inserts them in its own transaction.
+    // Wolverine's tables have no tenant and no row-level security; the migration service creates them, not the module's migrations.
+    private static void MapEnvelopeStorage(ModelBuilder modelBuilder)
+    {
+        modelBuilder.MapWolverineEnvelopeStorage(MessagingRegistration.Schema);
+        modelBuilder.Entity<IncomingMessage>().IsGlobal();
+        modelBuilder.Entity<OutgoingMessage>().IsGlobal();
     }
 
     // ADR-0004: the application creates every key (UUIDv7). By default EF Core treats a Guid key as generated on add,

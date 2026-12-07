@@ -185,7 +185,7 @@ Dockerfile
     which `Result<T>` already is, and one central SmartEnum list of codes would cross module boundaries.
     Instead each module lists its errors in a `<Name>Errors` class (`backend.md`, Domain), and G8 tests that each code has its messages.
     C# 15 unions need .NET 11; revisit them with the next LTS.*
-- [ ] **C5 Messaging** ([ADR-0010](../adr/0010-domain-events-outbox-wolverine.md)):
+- [x] **C5 Messaging** ([ADR-0010](../adr/0010-domain-events-outbox-wolverine.md)):
   - Wolverine with PostgreSQL durable storage (its own `wolverine` schema, **created by the migration service, not at host startup**) and EF Core transactional outbox;
   - the tenant id is propagated on envelopes and restored in handlers;
   - a `SaveChanges` interceptor publishes collected integration events to the outbox.
@@ -195,6 +195,57 @@ Dockerfile
   - *a handler restores the tenant before its DbContext opens a connection, since `app.tenant_id` is set when the connection opens.
     `TenantContext.Set` is internal, so the code that restores it lives in Shared.Infrastructure;*
   - *Wolverine entities mapped into a module DbContext are global: configure them with `IsGlobal()`, or building the model fails.*
+
+  *Done 2026-12-07.*
+  - *Kernel:
+    - `IIntegrationEvent`, `IHasIntegrationEvents` and `AggregateRoot`, whose `Raise(…)` collects an aggregate's events.*
+  - *Shared.Infrastructure:
+    - `AddMessaging()` for the Host;
+    - `AddMessageHandlers(assembly)` for modules;
+    - `MessagingRegistration.CreateMessageStorageAsync` for the migration service.*
+  - *Wolverine 6.67.1:
+    - packages `WolverineFx.Postgresql`, `WolverineFx.EntityFrameworkCore` and `WolverineFx.RuntimeCompilation`, all MIT. Their transitive packages are MIT, Apache-2.0, BSD-3-Clause or PostgreSQL.
+    - It keeps its inbox and outbox in the `wolverine` schema of the shared database.
+    - The Host never creates that schema (`AutoBuildMessageStorageOnStartup = None`), and it refuses to start without it.
+      The migration service creates it, and running it again changes nothing.*
+  - *The outbox:
+    - Every `ModuleDbContext` maps Wolverine's envelope tables (global and excluded from migrations).
+    - It has the outbox interceptor, after the tenant interceptors (the constructor checks the order).
+    - `SaveChangesAsync` stores the events of tracked aggregates as envelope rows in the save's transaction. Once that transaction commits, the events go to durable local queues.
+    - A failed save stores nothing, and the aggregates keep their events.
+    - In a caller's transaction, the events wait for `CommitAsync`. A rollback drops them, and so does disposing the transaction without a commit.
+    - EF Core doesn't report every way a save or a transaction ends. So each save first discards what an unfinished save left behind,
+      and envelopes are handed over only when the very transaction that stored them commits.
+    - A synchronous `SaveChanges` with events to store, a synchronous `Commit` with events waiting, and a save with events inside a `TransactionScope` throw
+      instead of losing events or publishing early. The synchronous `Commit` throws before committing.*
+  - *The tenant:
+    - The envelope carries the tenant of the scope that saved the event.
+    - `MessageTenantMiddleware` restores it on the message's scope before the handler's DbContext is built.
+    - An event saved without a tenant (`*DEFAULT*` on the envelope) is handled without one.
+    - Any other value that isn't a tenant id goes straight to the dead-letter table, without retries.*
+  - *Handlers follow [ADR-0019](../adr/0019-message-handlers-public-adapters-runtime-codegen.md), the owner's decisions of 2026-12-07:
+    - they're public static `*Handler` adapters, an exception to ADR-0002 rule 4 that the architecture test allows by shape;
+    - each handler has its own queue and retries (100 ms, 1 s, then 10 s, 1 min and 5 min, then the dead-letter table);
+    - the generated code is compiled at runtime.
+    - It also records that modules don't use Wolverine directly (an architecture test), and that Wolverine's tables are global (amending ADR-0005).*
+  - *Tests:
+    - Unit tests cover the aggregate base, the middleware, the outbox's guards, the interceptor order and the model mapping.
+    - Integration tests (Testcontainers, as the app role under RLS) check that:
+      - a handler runs in the raising tenant (query filter, RLS and stamping);
+      - a failed save then a retry publishes once, and so does a concurrency conflict then a retry;
+      - a later save of something else publishes nothing of a conflicting save or of an event that can't be serialized;
+      - a caller's transaction waits for its commit, and a rollback publishes nothing, nor does disposing the transaction without a commit;
+      - a synchronous `Commit` with events waiting commits nothing;
+      - each handler of an event is retried alone;
+      - a tenant-less event is handled without a tenant, and an invalid envelope tenant goes straight to the dead-letter table;
+      - the Host refuses to start without the storage;
+      - creating the storage twice is safe.
+    - Mutation testing caught every mutant but one, which showed that two configuration lines did nothing. They're removed.*
+  - *Run against a throwaway Postgres: the Host refused to start before the migration service ran, the migration service created Wolverine's nine tables, and the Host then started.*
+  - *Reviewed by `architecture-reviewer`:
+    - It found that a concurrency conflict, an exception while storing events, or a transaction disposed without a commit let a later save or commit publish events of a change that never committed.
+    - Fixed, with a test for each. Its reproductions failed before the fix.
+    - What it found for later tasks is noted under C7, I1, I6 and the Follow-ups.*
 - [ ] **C6 API conventions:**
   - `/api/v1/{module}` route groups and an `X-CSRF: 1` requirement filter on `/api`;
   - OpenAPI document at `/openapi/v1.json`, also generated at build time to `backend/artifacts/openapi/v1.json` for the drift check;
@@ -206,6 +257,14 @@ Dockerfile
   Endpoints with a validator declare `.ProducesValidationProblem()`. The OpenAPI problem schemas declare the `code` member
   (and `errors` for `validation.failed`), so the generated client types them.*
 - [ ] **C7 Observability:** ServiceDefaults with OpenTelemetry traces, metrics and logs (ASP.NET Core, HttpClient, Npgsql, Wolverine), `tenant.id` and `user.id` as attributes, and `/health/live` plus `/health/ready` (database check).
+
+  *From C5:
+  - Wolverine already tags its activities and metrics with `tenant.id` from the envelope (`*DEFAULT*` for a message without a tenant).
+    Use the same attribute name for HTTP requests.
+    Subscribe to Wolverine's activity source (`Wolverine`) and meter (`Wolverine:Sgc.Shared.Infrastructure`, named after the application assembly).
+  - The database check can also check that the `wolverine` schema exists.
+  - An event raised inside a handler is published through a new outbox with no link to the message being handled, so its trace starts afresh.
+    Carry the handled envelope's correlation and causation ids over.*
 - [ ] **C8** Data Protection keys persisted to Postgres (in the `identity` schema).
 
 **Acceptance:** covered by the integration tests in **I2**.
@@ -254,6 +313,11 @@ Dockerfile
   - unique `(tenant_id, seq)`, RLS enabled;
   - app role has `INSERT, SELECT` only, and a trigger blocks `UPDATE`/`DELETE`.
 - [ ] **F2** `Audit.Contracts`: an `IAuditFact` shape (action, subject, data, actor, on-behalf-of, occurredAt). The handler appends with a per-tenant advisory lock and the hash chain.
+
+  *From C5:
+  - Audit facts that are integration events implement `IIntegrationEvent`, and the aggregate raises them.
+  - The Audit handler is a public static adapter (ADR-0019) that resolves an internal appender.
+  - Delivery is at-least-once, so the appender must not chain the same fact twice. Key it on the fact's id or the envelope id.*
 - [ ] **F3** RFC 8785-style canonical JSON plus SHA-256 chaining, with **golden-file tests**. `GET /api/v1/audit/verify` (`audit.verify`) reports the first broken link.
 - [ ] **F4** `GET /api/v1/audit/entries` (`audit.read`): keyset pagination on `seq`, `pageSize` ≤ 100, filters on action and date range.
 
@@ -273,6 +337,13 @@ Dockerfile
   - `@xyflow/react` and `@tiptap/*`: no code uses them yet; they come back in the phases that need them;
   - `@tanstack/match-sorter-utils` (unused), `@tanstack/react-router-ssr-query` (SSR only);
   - `dotenv`, `tsx`, `@types/pg` (prototype server and seed only).
+
+  *Frontend budget (the owner's decision on 2026-12-07). Some users may be on slow or mobile connections, so the first load stays small:*
+  - *the shell's initial JavaScript (landing, login redirect, dashboard) stays under about 200 KB gzip, and its CSS under about 30 KB gzip.
+    Fix the exact numbers once G1's build can be measured, and write them down in `docs/UI.md`;*
+  - *each route is its own chunk. Heavy libraries (the TipTap editor in Phase 2, the xyflow canvas) load only on the routes that use them, never in the initial bundle;*
+  - *`npm run size` (a short Node script, no package, `CLAUDE.md` rule 7) gzips the build's initial chunks and fails above the budget;*
+  - *the Host serves the files pre-compressed with long-lived caching for fingerprinted assets (`MapStaticAssets`), and `index.html` without caching (I6).*
 - [ ] **G3** API layer:
   - `src/api/schema.d.ts` (generated, committed);
   - `src/api/client.ts` (openapi-fetch, `X-CSRF`, ProblemDetails mapping, 401 → `/bff/login?returnUrl=`);
@@ -309,7 +380,20 @@ Dockerfile
 
   *From C3: row-level security is forced, so it applies to `sgc_migrator` as the table owner. Unless that role has `BYPASSRLS`,
   a data backfill in a migration sees no tenant rows. Decide which, and write it down in `backend.md`.*
+
+  *From C5: until H1, `dotnet run --project backend/src/Sgc.AppHost` fails:
+  - the migration service exits 1 without `ConnectionStrings:sgc`, so the Host, which waits for it, never starts;
+  - the Host itself needs the database and the `wolverine` schema to start, because Wolverine connects at startup.*
 - [ ] **H2** MigrationService: runs each module's migrations and Wolverine's storage schema as `sgc_migrator`, grants DML to `sgc_app`, seeds the dev tenant, then exits 0.
+
+  *From C5:
+  - The worker already calls `MessagingRegistration.CreateMessageStorageAsync`, which creates or updates the `wolverine` schema and is safe to run again.
+    It exits 1 on failure.
+  - `sgc_app` needs, as `OutboxTests` grants them:
+    - `USAGE` on the `wolverine` schema;
+    - `SELECT, INSERT, UPDATE, DELETE` on its tables, since Wolverine updates and deletes its own envelope rows;
+    - `USAGE, SELECT, UPDATE` on its sequences.
+  - Wolverine's tables have no `tenant_id` column and no RLS. The tenant travels inside each serialized envelope.*
 - [ ] **H3** The Host connects as `sgc_app` **only** (verified by a test: `current_user = 'sgc_app'` and the role owns no tables).
 
   *From C3: the test also asserts `NOT rolsuper AND NOT rolbypassrls` for `sgc_app`; either one bypasses row-level security.*
@@ -329,6 +413,12 @@ Dockerfile
 
   *From C4: in a module, `Error`'s factories (`Invalid`, `NotFound`, `Conflict`, `Forbidden`) are called only from its `<Name>Errors` class.
   Check it by reading the IL, like the clock rule.*
+
+  *From C5:
+  - The "implementation types are internal" rule already allows message handler adapters by shape (ADR-0019, `MessageHandlerAdapters`).
+  - The rules exclude the `JasperFx.Generated` namespace, whose internal types the JasperFx source generator emits into every project that references Wolverine. New rules need the same exclusion.
+  - Modules don't use Wolverine directly: `Module_DoesNotUseWolverineDirectly` keeps every `Wolverine.*` and `JasperFx.*` type, and `MessageTenantMiddleware`, out of module code.
+  - Worth adding: modules don't call `CreateSavepoint` or `RollbackToSavepoint`. Rolling back to a savepoint doesn't drop the events saved after it (`backend.md`, Messaging).*
 - [ ] **I2 Integration tests** (WebApplicationFactory + Testcontainers Postgres + test auth handler):
   - tenant isolation through EF **and** raw SQL;
   - every `tenant_id` table has RLS forced plus a `tenant_isolation` policy (`pg_policies`);
@@ -339,15 +429,25 @@ Dockerfile
 
   *From C4: the Host's error handling. An unknown route is a 404 problem with `http.not_found`, and an exception is a 500 without its details in Production
   (`WebApplicationFactory` defaults to Development, so set Production). `RequestValidationExtensions.FindUnvalidatedEndpoints` finds none of the Host's endpoints.*
+
+  *From C5: the fixture creates the message storage (`MessagingRegistration.CreateMessageStorageAsync`) before the Host starts, or the Host refuses to start.
+  `OutboxTests.StartAsync` shows the steps.*
 - [ ] **I3 Unit tests:** canonical JSON golden files, hash chain, branding validation (contrast).
 - [ ] **I4 Web tests:** API client (CSRF header, 401 redirect, ProblemDetails mapping) and the branding form (validation, read-only state).
 - [ ] **I5 GitHub Actions** (path-filtered):
   - `backend.yml`: `dotnet tool restore` (the AppHost builds with the pinned Aspire CLI), restore in locked mode, build, test.
     Set `TESTINGPLATFORM_TELEMETRY_OPTOUT=1` and `DOTNET_CLI_TELEMETRY_OPTOUT=1`;
-  - `web.yml`: `npm ci`, check, typecheck, test, build;
+  - `web.yml`: `npm ci`, check, typecheck, test, build, then `npm run size` (the frontend budget, G2);
   - API drift job: build the backend, run `api:gen`, then `git diff --exit-code`;
   - `container.yml`: build the image.
 - [ ] **I6** `Dockerfile`, multi-stage: build the web app → `dotnet publish` the Host with the SPA in `wwwroot` → `aspnet:10.0` runtime image, non-root user, health check.
+
+  *From C5 ([ADR-0019](../adr/0019-message-handlers-public-adapters-runtime-codegen.md)):
+  - Wolverine compiles a handler's generated code with Roslyn the first time a message of that type arrives. Measure that delay and the memory it costs in the image.
+  - Consider pre-generated code (`codegen write`, committed, with a CI drift check, and `TypeLoadMode.Static`).
+  - `WolverineFx.EntityFrameworkCore` declares EF Core Design, Roslyn's workspace packages and MSBuild tasks, which nothing loads at runtime.
+    Check whether they reach the published output, and leave them out (`PrunePackageReference` or `ExcludeAssets`) if the tests still pass.
+  - Weasel brings `NetTopologySuite` 2.5.0 and `Npgsql.NetTopologySuite` 9.0.4 (built for Npgsql 9, next to Npgsql 10), which SGC doesn't use. Prune them too.*
 - [ ] **I7** *(stretch)* License gate (NuGet and npm reports checked against ADR-0015). Playwright smoke test of the exit demo.
 
 ### J. Agent tooling
@@ -386,3 +486,15 @@ Items discovered during Phase 0 that belong to later phases.
 - **Phase 5, `Host` tenancy mode:** after authentication, check the user's `sgc:tenant_id` claim against the resolved tenant and answer 403 on a mismatch (ADR-0005).
   In `Single` mode every user belongs to the one tenant, so Phase 0 doesn't need it. Also add verified custom domains to the `Host` strategy and restrict accepted host names.
   Until then `AddTenantResolution` refuses `Host` mode at startup; remove that check together with adding this one.
+- **Phase 3, a module's own scheduled messages** (approval deadlines, effective dates, reminders; ADR-0010 timers).
+  Wolverine handles only public message types, and the adapter rule (ADR-0019) accepts only `IIntegrationEvent` messages.
+  Decide before the first timer whether these messages are public types in the module (and widen the rule) or something else.
+  Scheduling one goes through the outbox too, so it must be stored in the business transaction like an event.
+- **First phase that needs one, in-module domain events** (ADR-0010: dispatched after `SaveChanges` inside the module). C5 built only integration events.
+- **Phase 5, dead-letter admin page** (ADR-0010): `wolverine.wolverine_dead_letters` holds the messages whose retries ran out. Nothing shows them yet.
+  The table is global and holds every tenant's envelopes (ADR-0019), so the page shows each tenant only the envelopes that carry its tenant.
+- **Before the first event of a global aggregate (Tenancy, E), the tenant such an event concerns.** The outbox stamps the saving scope's tenant on every event,
+  and in `Single` mode every request has the default tenant. So an event of `tenancy.tenants` carries the admin's tenant, not the tenant it is about.
+  That's harmless with one tenant, but in `Host` mode (Phase 5) a handler that seeds a new tenant's data would stamp the admin's tenant.
+  Decide, probably in an ADR together with the tenant scope of cross-tenant background work (ADR-0005), whether such events go out without a tenant
+  and carry the target `TenantId` in their payload.

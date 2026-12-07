@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using Sgc.Shared.Infrastructure.Messaging;
 using Sgc.Shared.Infrastructure.Tenancy;
 
 namespace Sgc.Shared.Infrastructure.Persistence;
@@ -42,7 +43,8 @@ public static partial class ModuleDbContextRegistration
     /// <summary>
     /// Configures Npgsql with snake_case names, keeps the migrations history in <paramref name="schema"/>
     /// (<c>&lt;schema&gt;.__ef_migrations_history</c>), and adds the tenant interceptors: tenant stamping on save,
-    /// and the row-level security setting on every connection (ADR-0005). Use it directly in design-time factories and tests.
+    /// and the row-level security setting on every connection (ADR-0005). Then the outbox interceptor, which publishes
+    /// the saved aggregates' integration events (ADR-0010). Use it directly in design-time factories and tests.
     /// </summary>
     /// <remarks>
     /// The tenant setting lives in the database session, so each connection must belong to one session at a time:
@@ -63,7 +65,7 @@ public static partial class ModuleDbContextRegistration
         return optionsBuilder
             .UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable(MigrationsHistoryTable, schema))
             .UseSnakeCaseNamingConvention()
-            .AddInterceptors(TenantSaveChangesInterceptor.Instance, TenantRlsConnectionInterceptor.Instance);
+            .AddInterceptors(TenantSaveChangesInterceptor.Instance, TenantRlsConnectionInterceptor.Instance, IntegrationEventOutboxInterceptor.Instance);
     }
 
     /// <inheritdoc cref="UseModulePostgres(DbContextOptionsBuilder, string, string)"/>

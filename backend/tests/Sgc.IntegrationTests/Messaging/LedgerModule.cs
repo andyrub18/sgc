@@ -1,0 +1,191 @@
+using System.Collections.Concurrent;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Sgc.Shared.Infrastructure.Persistence;
+using Sgc.Shared.Infrastructure.Tenancy;
+using Sgc.Shared.Kernel;
+
+namespace Sgc.IntegrationTests.Messaging;
+
+// A module as a real one is built: aggregates that raise integration events, a ModuleDbContext, and public handler adapters
+// (ADR-0019) that hand each event to code reached through the message's scope. Wolverine discovers the adapters in this assembly.
+
+/// <summary>An integration event, as a module's Contracts declare it.</summary>
+public sealed record PostingAdded(Guid PostingId) : IIntegrationEvent;
+
+/// <summary>An event of a global aggregate, raised without a tenant.</summary>
+public sealed record AnnouncementMade(Guid AnnouncementId) : IIntegrationEvent;
+
+/// <summary>An event with two handlers, as when two modules react to the same fact.</summary>
+public sealed record PostingFlagged(Guid PostingId) : IIntegrationEvent;
+
+/// <summary>An event of a change to an existing aggregate, which a concurrency conflict can stop.</summary>
+public sealed record PostingEdited(Guid PostingId) : IIntegrationEvent;
+
+/// <summary>An event that can't be stored: serializing it throws, as a bug in a real event would.</summary>
+public sealed record PostingBroken(Guid PostingId) : IIntegrationEvent
+{
+    public string Detail => throw new InvalidOperationException($"Posting {PostingId}'s event can't be serialized.");
+}
+
+/// <summary>Records each edit it handles.</summary>
+public static class PostingEditedHandler
+{
+    public static Task HandleAsync(PostingEdited message, IServiceProvider services, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.GetRequiredService<HandledMessages>().Edits.Add(message.PostingId);
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>Never runs, since its event can't be stored. It exists so that the event is routed, and so stored.</summary>
+public static class PostingBrokenHandler
+{
+    public static Task HandleAsync(PostingBroken message, IServiceProvider services, CancellationToken ct) => Task.CompletedTask;
+}
+
+/// <summary>Fails its first attempt, as after a passing fault, then completes.</summary>
+public static class PostingFlaggedAuditHandler
+{
+    public static Task HandleAsync(PostingFlagged message, IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<HandledMessages>().FailOnceThenCompleteAsync(nameof(PostingFlaggedAuditHandler));
+}
+
+/// <summary>The other handler of the same event, which also fails its first attempt.</summary>
+public static class PostingFlaggedNoticeHandler
+{
+    public static Task HandleAsync(PostingFlagged message, IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<HandledMessages>().FailOnceThenCompleteAsync(nameof(PostingFlaggedNoticeHandler));
+}
+
+/// <summary>Records what the handler saw, and writes a receipt through its own DbContext.</summary>
+public static class PostingAddedHandler
+{
+    public static async Task HandleAsync(PostingAdded message, IServiceProvider services, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        ArgumentNullException.ThrowIfNull(services);
+
+        var ledger = services.GetRequiredService<LedgerDbContext>();
+        var tenant = services.GetRequiredService<ITenantContext>().TenantId;
+
+        // The query filter and row-level security each limit what the handler sees; the raw SQL is limited by row-level security alone.
+        var filtered = await ledger.Postings.Select(posting => posting.Text).OrderBy(text => text).ToListAsync(ct);
+        var rowLevel = await ledger.Database.SqlQuery<string>($"SELECT text AS \"Value\" FROM ledger.postings ORDER BY text").ToListAsync(ct);
+
+        ledger.Receipts.Add(new Receipt { PostingId = message.PostingId }); // the tenant is stamped by the restored context
+        await ledger.SaveChangesAsync(ct);
+
+        services.GetRequiredService<HandledMessages>().Postings.Add(new HandledPosting(message.PostingId, tenant, filtered, rowLevel));
+    }
+}
+
+/// <summary>Records whether the handler of a tenant-less event got a tenant.</summary>
+public static class AnnouncementMadeHandler
+{
+    public static Task HandleAsync(AnnouncementMade message, IServiceProvider services, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        ArgumentNullException.ThrowIfNull(services);
+
+        var hasTenant = services.GetRequiredService<ITenantContext>().HasTenant;
+        services.GetRequiredService<HandledMessages>().Announcements.Add((message.AnnouncementId, hasTenant));
+        return Task.CompletedTask;
+    }
+}
+
+internal sealed record HandledPosting(Guid PostingId, TenantId Tenant, List<string> Filtered, List<string> RowLevel);
+
+internal sealed class HandledMessages
+{
+    public ConcurrentBag<HandledPosting> Postings { get; } = [];
+
+    public ConcurrentBag<(Guid AnnouncementId, bool HasTenant)> Announcements { get; } = [];
+
+    public ConcurrentBag<Guid> Edits { get; } = [];
+
+    public ConcurrentDictionary<string, int> Attempts { get; } = new(StringComparer.Ordinal);
+
+    public ConcurrentDictionary<string, int> Completions { get; } = new(StringComparer.Ordinal);
+
+    public Task FailOnceThenCompleteAsync(string handler)
+    {
+        if (Attempts.AddOrUpdate(handler, 1, (_, attempts) => attempts + 1) == 1)
+        {
+            throw new InvalidOperationException($"{handler} fails its first attempt.");
+        }
+
+        Completions.AddOrUpdate(handler, 1, (_, completions) => completions + 1);
+        return Task.CompletedTask;
+    }
+}
+
+internal sealed class Posting : AggregateRoot, ITenantOwned
+{
+    public const int TextMaxLength = 20;
+
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+
+    public TenantId TenantId { get; init; }
+
+    public string Text { get; set; } = "";
+
+    public static Posting Add(string text)
+    {
+        var posting = new Posting { Text = text };
+        posting.Raise(new PostingAdded(posting.Id));
+        return posting;
+    }
+
+    public void Flag() => Raise(new PostingFlagged(Id));
+
+    public void Edit(string text)
+    {
+        Text = text;
+        Raise(new PostingEdited(Id));
+    }
+
+    public void Break() => Raise(new PostingBroken(Id));
+}
+
+internal sealed class Receipt : ITenantOwned
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+
+    public TenantId TenantId { get; init; }
+
+    public Guid PostingId { get; init; }
+}
+
+internal sealed class Announcement : AggregateRoot
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+
+    public static Announcement Make()
+    {
+        var announcement = new Announcement();
+        announcement.Raise(new AnnouncementMade(announcement.Id));
+        return announcement;
+    }
+}
+
+internal sealed class LedgerDbContext(DbContextOptions<LedgerDbContext> options, ITenantContext tenantContext)
+    : ModuleDbContext(options, Schema, tenantContext)
+{
+    internal const string Schema = "ledger";
+
+    public DbSet<Posting> Postings => Set<Posting>();
+
+    public DbSet<Receipt> Receipts => Set<Receipt>();
+
+    public DbSet<Announcement> Announcements => Set<Announcement>();
+
+    protected override void ConfigureModel(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Posting>().Property(posting => posting.Text).HasMaxLength(Posting.TextMaxLength);
+        modelBuilder.Entity<Announcement>().IsGlobal();
+    }
+}
