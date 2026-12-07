@@ -276,6 +276,11 @@ Dockerfile
   - confidential client `sgc-web` (standard flow and PKCE S256), redirect URIs for the dev origins;
   - SMTP pointed at Mailpit;
   - users `admin@demo.test`, `author@demo.test`, `reader@demo.test` with dev-only passwords documented in the README.
+
+  *From H1:
+  - Keycloak imports `deploy/keycloak/*-realm.json` only when the realm doesn't exist yet. After changing the file, delete the `sgc-keycloak-data` volume.
+  - Aspire puts its containers on one network, where a resource's name is its host name, so Keycloak should reach Mailpit's SMTP at `mailpit:1025`. Not tested yet.
+  - The Host gets Keycloak's URL as `services__keycloak__http__0` (from `WithReference`), for the OIDC authority in D2: `<that URL>/realms/sgc-dev`.*
 - [ ] **D2** Host authentication: cookie (`__Host-sgc`, HttpOnly, Secure, SameSite=Lax, sliding 8 h, absolute 12 h) plus OpenID Connect.
   BFF endpoints `GET /bff/login`, `POST /bff/logout`, `GET /bff/user`. `/api/*` returns 401 instead of redirecting. Return URLs are validated as local.
   A configurable `Bff:PublicOrigin` is used for redirect URIs (dev: the Vite origin).
@@ -312,6 +317,12 @@ Dockerfile
 - [ ] **F1** `audit.entries` per the ADR:
   - unique `(tenant_id, seq)`, RLS enabled;
   - app role has `INSERT, SELECT` only, and a trigger blocks `UPDATE`/`DELETE`.
+
+  *From H1: default privileges give `sgc_app` `SELECT, INSERT, UPDATE, DELETE` on every new table, so the migration that creates
+  `audit.entries` must `REVOKE UPDATE, DELETE ON audit.entries FROM sgc_app`. Nothing grants them back later (`DatabaseRolesTests` checks it).
+  The other integration tests create their tables as the superuser and grant `ON ALL TABLES` to `sgc_app`, which would hide a missing revoke:
+  test F1 with the migration applied as `sgc_migrator` after the default privileges, as `RolesDatabase` does.
+  The append (F2) and the retention purge (ADR-0014) must not become `SECURITY DEFINER` functions (see `backend.md`).*
 - [ ] **F2** `Audit.Contracts`: an `IAuditFact` shape (action, subject, data, actor, on-behalf-of, occurredAt). The handler appends with a per-tenant advisory lock and the hash chain.
 
   *From C5:
@@ -371,9 +382,12 @@ Dockerfile
   G3 decides how a code maps to a message key.*
 - [ ] **G9** Dev proxy: Vite proxies `/api`, `/bff`, `/signin-oidc`, `/signout-callback-oidc` to the Host URL injected by the AppHost (with a documented fallback).
 
+  *From H1: the AppHost has no web resource yet, since the web app can't run before G1. Add it with G1 or here, with `WithReference` to the Host
+  so that Vite gets the Host URL. If that takes an Aspire package for JavaScript apps, justify it in the PR (rule 7).*
+
 ### H. Local environment (Aspire)
 
-- [ ] **H1** AppHost resources:
+- [x] **H1** AppHost resources:
   - Postgres (`pgvector/pgvector` image at PG 18, data volume, database `sgc`, init script `deploy/postgres/init/01-roles.sql` creating `sgc_migrator` and `sgc_app`);
   - Keycloak (realm import, data volume) and Mailpit;
   - MigrationService (`WaitFor` Postgres), Host (`WaitForCompletion` of migrations, references Keycloak), web (Vite, references Host).
@@ -384,6 +398,32 @@ Dockerfile
   *From C5: until H1, `dotnet run --project backend/src/Sgc.AppHost` fails:
   - the migration service exits 1 without `ConnectionStrings:sgc`, so the Host, which waits for it, never starts;
   - the Host itself needs the database and the `wolverine` schema to start, because Wolverine connects at startup.*
+
+  *Done 2026-12-07. Owner decisions: `sgc_migrator` has `BYPASSRLS` (written down in `backend.md`), and the grants to `sgc_app` moved here from H2.*
+  - *Postgres:
+    - `Aspire.Hosting.PostgreSQL` 17.0.1 (MIT) with the `pgvector/pgvector:0.8.7-pg18` image, the one `PostgresFixture` uses;
+    - volume `sgc-postgres-data` on `/var/lib/postgresql`, where Postgres 18 keeps its data;
+    - `deploy/postgres/init/01-roles.sql` creates both roles, and refuses to run without both passwords.*
+  - *Passwords: the AppHost generates the two role passwords and Keycloak's admin password on the first run. It keeps them in its user secrets,
+    so they keep matching the roles stored in the volume. The dashboard shows them under Parameters.*
+  - *Grants: before it creates anything, the migration service sets Postgres default privileges (`DatabaseRoles.GrantAppRoleAsync`).
+    Each schema, table and sequence that `sgc_migrator` creates gives `sgc_app` its rights at creation (`USAGE` only on sequences: `nextval`, not `setval`).
+    A migration that takes rights back keeps them taken back (F1). Granting `ON ALL TABLES` after each run would have given them back.
+    It revokes the defaults before granting them, so it sets exactly these rights over whatever an earlier version granted.*
+  - *Because `sgc_migrator` bypasses row-level security, a plain view, a materialized view or a `SECURITY DEFINER` function it owns
+    would show `sgc_app` every tenant's rows. `backend.md` requires `security_invoker` views and bans the other two; I2 checks it.*
+  - *ADR-0004's extensions (`ltree`, `pg_trgm`, `unaccent`, `vector`) had no task. `deploy/postgres/init/02-extensions.sql` creates them as the superuser,
+    since `sgc_migrator` can't create `vector`. They're here because init scripts only run on an empty volume: adding them later would mean deleting it.*
+  - *`deploy/THIRD_PARTY.md` lists the containers and their licenses (ADR-0015).*
+  - *Keycloak 26.8.2 and Mailpit v1.34.1 are plain containers, with HTTP health checks on `/health/ready` (management port) and `/readyz`.
+    The Aspire Keycloak integration is still a preview, and Mailpit has no official one.
+    Keycloak runs `start-dev --import-realm` with volume `sgc-keycloak-data`, and imports `deploy/keycloak/*-realm.json` (empty until D1).*
+  - *The Host has an HTTP health check on `/health/live`. It references Keycloak's `http` endpoint without waiting for it:
+    nothing in the Host calls Keycloak at startup.*
+  - *The web resource isn't there: the web app can't run until G1. G1 adds it (see G9).*
+  - *Checked by running the AppHost: every resource healthy, the `wolverine` schema owned by `sgc_migrator`, the Host connected as `sgc_app`.
+    Checked again on the existing volumes, and on new ones. `DatabaseRolesTests` runs the init scripts and the grants in a container.
+    `PostgresFixture`'s role is now named `sgc_app`, so that a migration naming it runs in the tests too.*
 - [ ] **H2** MigrationService: runs each module's migrations and Wolverine's storage schema as `sgc_migrator`, grants DML to `sgc_app`, seeds the dev tenant, then exits 0.
 
   *From C5:
@@ -392,11 +432,19 @@ Dockerfile
   - `sgc_app` needs, as `OutboxTests` grants them:
     - `USAGE` on the `wolverine` schema;
     - `SELECT, INSERT, UPDATE, DELETE` on its tables, since Wolverine updates and deletes its own envelope rows;
-    - `USAGE, SELECT, UPDATE` on its sequences.
+    - `USAGE` on its sequences (H1 found that Wolverine never calls `setval`).
   - Wolverine's tables have no `tenant_id` column and no RLS. The tenant travels inside each serialized envelope.*
+
+  *From H1: the Wolverine schema and the grants to `sgc_app` are done; what's left is the module migrations and the dev tenant.
+  - Run the migrations after `DatabaseRoles.GrantAppRoleAsync`, which must stay first: default privileges only cover objects created after it.
+  - Each `<schema>.__ef_migrations_history` gets `sgc_app`'s DML rights like any table, and the Host never needs them.
+    After migrating a module, `REVOKE ALL ON <schema>.__ef_migrations_history FROM sgc_app`, with a test.*
 - [ ] **H3** The Host connects as `sgc_app` **only** (verified by a test: `current_user = 'sgc_app'` and the role owns no tables).
 
   *From C3: the test also asserts `NOT rolsuper AND NOT rolbypassrls` for `sgc_app`; either one bypasses row-level security.*
+
+  *From H1: `DatabaseRolesTests` already checks the roles the init script creates (`sgc_app` can't bypass row-level security and owns nothing).
+  H3 still needs the Host side: the AppHost passes the Host a `sgc_app` connection string, and nothing should let it use another role.*
 
 ### I. Quality gates and CI
 
@@ -432,6 +480,11 @@ Dockerfile
 
   *From C5: the fixture creates the message storage (`MessagingRegistration.CreateMessageStorageAsync`) before the Host starts, or the Host refuses to start.
   `OutboxTests.StartAsync` shows the steps.*
+
+  *From H1: `sgc_migrator` bypasses row-level security, so the schema test also fails on:
+  - a view in a module schema without `security_invoker=true` in `pg_class.reloptions`;
+  - a materialized view that `sgc_app` can read;
+  - a function owned by `sgc_migrator` with `prosecdef`.*
 - [ ] **I3 Unit tests:** canonical JSON golden files, hash chain, branding validation (contrast).
 - [ ] **I4 Web tests:** API client (CSRF header, 401 redirect, ProblemDetails mapping) and the branding form (validation, read-only state).
 - [ ] **I5 GitHub Actions** (path-filtered):

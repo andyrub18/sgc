@@ -83,11 +83,16 @@ dotnet run --project backend/src/Sgc.AppHost
 ```
 
 `dotnet tool restore` installs the pinned .NET tools: the EF Core CLI and the Aspire CLI the AppHost builds with.
-The first run takes a few minutes to download Aspire's orchestrator and dashboard.
+The first run takes several minutes: it downloads Aspire's orchestrator and dashboard, and about 1.5 GB of container images.
 
 This starts PostgreSQL, Keycloak, Mailpit (a local mail catcher), the API and the web app.
 Open the Aspire dashboard link printed in the console, then the web app from there.
 The development sign-in accounts will be listed here when the dev realm is added (Phase 0, task D1).
+
+The first run also generates the database passwords and the Keycloak admin password (user `admin`).
+The AppHost keeps them in its .NET user secrets, and the dashboard shows them under **Parameters**.
+The data lives in the Docker volumes `sgc-postgres-data` and `sgc-keycloak-data`.
+If you clear the user secrets, delete both volumes too: the database roles and the Keycloak admin stored there keep their old passwords.
 
 ### Everyday commands
 

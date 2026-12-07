@@ -5,9 +5,12 @@
     <!-- Building needs the Aspire CLI. Use the version pinned in /.config/dotnet-tools.json (`dotnet tool restore`),
          never whatever `aspire` is on PATH. Keep it equal to the Aspire package versions. -->
     <AspireCliInvocationMode>Dnx</AspireCliInvocationMode>
+    <!-- Where Aspire keeps the generated passwords (parameters with persist: true), on each developer's machine, outside the repository. -->
+    <UserSecretsId>cbae3ec2-3a44-4aad-a583-ecb317e25bd4</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.AppHost" />
     <PackageReference Include="Aspire.Hosting.Dotnet" />
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" />
   </ItemGroup>
 </Project>

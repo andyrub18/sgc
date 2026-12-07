@@ -304,7 +304,7 @@ public sealed class OutboxTests(PostgresFixture postgres)
             {enableRls}
             GRANT USAGE ON SCHEMA ledger, {MessagingRegistration.Schema} TO {app};
             GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ledger, {MessagingRegistration.Schema} TO {app};
-            GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA {MessagingRegistration.Schema} TO {app};
+            GRANT USAGE ON ALL SEQUENCES IN SCHEMA {MessagingRegistration.Schema} TO {app};
             INSERT INTO ledger.postings (id, tenant_id, text) VALUES
                 ('{Guid.CreateVersion7()}', '{_tenantA}', 'a1'),
                 ('{Guid.CreateVersion7()}', '{_tenantB}', 'b1');

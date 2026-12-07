@@ -120,8 +120,21 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/
 - `HasXminConcurrencyToken()` shows up in a migration as `AddColumn<uint>("xmin", type: "xid", rowVersion: true)`. The generated SQL has no statement for it. Leave it as it is.
 - Every new table with `tenant_id` calls `migrationBuilder.EnableTenantRls("<schema>", "<table>")` in the same migration.
   Dropping the table drops its policy; a migration that enables it on an existing table calls `DisableTenantRls` in `Down`.
-- Row-level security is forced, so it applies to the table owner too: a data backfill in a migration sees no tenant rows
-  unless it sets `app.tenant_id` or the migrator role has `BYPASSRLS`.
+- Two database roles (`deploy/postgres/init/01-roles.sql`):
+  - `sgc_migrator` runs the migrations and owns every schema and table. It has `BYPASSRLS`: row-level security is forced, so it applies to the owner too,
+    and a data backfill in a migration is system work across every tenant. It never serves a request.
+  - `sgc_app` is the Host's role: it owns nothing, and row-level security always applies to it. Never give it `BYPASSRLS`.
+  - Before anything else, the migration service sets default privileges (`DatabaseRoles.GrantAppRoleAsync`), so each object `sgc_migrator` creates
+    gives `sgc_app` its rights at creation: `USAGE` on schemas, `SELECT, INSERT, UPDATE, DELETE` on tables and views, `USAGE` on sequences.
+    Write no `GRANT` to `sgc_app` in a migration.
+  - A migration may take rights back on a table it creates, and nothing gives them back: `REVOKE UPDATE, DELETE ON <schema>.<table> FROM sgc_app`
+    (the audit log, F1). Both role names are the same in every environment.
+  - Because `sgc_migrator` bypasses row-level security, anything that runs with its rights shows every tenant's rows to `sgc_app`:
+    - a view over tenant data is created `WITH (security_invoker = true)`, so that it reads as the caller (`DatabaseRolesTests` shows the difference);
+    - no materialized view over a tenant-owned table;
+    - no `SECURITY DEFINER` function.
+- Extensions are created by the database's superuser (`deploy/postgres/init/02-extensions.sql`): `ltree`, `pg_trgm`, `unaccent` and `vector` (ADR-0004).
+  A migration never creates an extension; `sgc_migrator` can't create `vector`.
 - Inspect the SQL (`dotnet ef migrations script`) before committing. Never edit an applied migration.
 - Destructive changes use expand/contract over two releases (add column → backfill → switch → drop later).
 
