@@ -78,3 +78,6 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/
 ## Banned (ADR-0015)
 
 MediatR, AutoMapper, MassTransit, FluentAssertions, Moq, Duende packages, and any package not checked against the license policy.
+
+Few dependencies (`CLAUDE.md`, rule 7): no package for what the BCL or a short helper does. That means hand-written mapping (no Mapster),
+our own `Result`/`Error` type (no FluentResults or ErrorOr), and the BCL's `ThrowIf…` guards (`ArgumentNullException.ThrowIfNull`, `ArgumentOutOfRangeException.ThrowIfNegative`…), not guard libraries.

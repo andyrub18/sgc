@@ -54,4 +54,6 @@ web/
 
 - Biome formats and lints (tabs, double quotes): `npm run check`. Type-check with `npm run typecheck`.
 - Vitest + Testing Library: test behavior, not implementation. Mock the network at the fetch boundary.
+- Few dependencies (`CLAUDE.md`, rule 7). Write small helpers in `src/lib/` rather than adding a package: class-name joining, debounce,
+  date and number formatting (`Intl`), small hooks, simple UI primitives. Add a package only for a hard problem, and in the phase that uses it.
 - Dependencies use exact versions only. Check licenses against ADR-0015 before adding one.

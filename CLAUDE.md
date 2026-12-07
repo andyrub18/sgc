@@ -50,7 +50,10 @@ docs/      vision, adr, phases, archive
 5. **Audit meaningful actions:** security, configuration, lifecycle, decisions, acknowledgements, exports. ([ADR-0014](docs/adr/0014-tamper-evident-audit-log.md))
 6. **Three languages.** Every user-facing string goes in `web/messages/fr.json`, `ht.json` and `en.json` (and in backend resources for emails). No hardcoded UI text.
    You may draft Haitian Creole, but list drafted HT strings in the PR description under **"Creole review needed"**.
-7. **Dependencies:** check the license first ([ADR-0015](docs/adr/0015-dependency-licensing-policy.md)). Pin exact versions. No new infrastructure service without an ADR.
+7. **Dependencies: few, and only when earned.** If a short piece of our own code does the job, write it instead of adding a package.
+   Packages are for hard problems (rich-text editing, diagram canvas, OIDC, cryptography, database drivers), and they're added in the phase that needs them, not ahead.
+   Justify each new package in the PR (what it saves us, its size). Check the license first ([ADR-0015](docs/adr/0015-dependency-licensing-policy.md)).
+   Pin exact versions. No new infrastructure service without an ADR.
 8. **License boundary.** The core is `AGPL-3.0-only`. Enterprise-only features (SAML/LDAP/SCIM, SaaS control plane, signed evidence packages and audit anchoring,
    scheduled reports, AI) go **only** in `backend/src/Ee/*` and `web/src/ee/*` (commercial license). Core code never references `ee/` code. ([ADR-0016](docs/adr/0016-project-license-and-open-core.md))
 9. **Secrets:** never read, print or commit `.env*`, `appsettings.*.local.json`, user-secrets, keys or certificates. Dev credentials live only in the dev realm export and the README.

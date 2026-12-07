@@ -170,6 +170,10 @@ Dockerfile
   - delete the `_main/sops*` routes. The SOP list returns in Phase 2 against the new API; the prototype version stays at tag `prototype-ts`.
 - [ ] **G2** Dependencies: remove the packages listed in ADR-0012 and **pin every version exactly**. Scripts: `dev`, `build`, `preview`, `check`, `lint`, `format`, `typecheck`, `test`, `api:gen`.
   Exclude the generated `src/paraglide/` from `biome.json` (181 of the 184 current `npm run check` errors come from it) and make `check` pass.
+  Following `CLAUDE.md` rule 7, also remove the packages Phase 0 doesn't use:
+  - `@xyflow/react` and `@tiptap/*`: no code uses them yet; they come back in the phases that need them;
+  - `@tanstack/match-sorter-utils` (unused), `@tanstack/react-router-ssr-query` (SSR only);
+  - `dotenv`, `tsx`, `@types/pg` (prototype server and seed only).
 - [ ] **G3** API layer:
   - `src/api/schema.d.ts` (generated, committed);
   - `src/api/client.ts` (openapi-fetch, `X-CSRF`, ProblemDetails mapping, 401 → `/bff/login?returnUrl=`);

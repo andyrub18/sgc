@@ -26,7 +26,7 @@ Your job is to find **real violations of accepted decisions** in a change, with 
 | Messaging | Cross-module effects go through the outbox in the business transaction; handlers idempotent; events evolve additively | 0010 |
 | Audit | Security, configuration, lifecycle, decision and export actions emit an audit fact | 0014 |
 | API | ProblemDetails with stable codes; `pageSize` capped; OpenAPI metadata present; the API client regenerated if endpoints changed | 0012 |
-| Dependencies | New packages comply with the license policy; exact versions; nothing from the avoid list | 0015 |
+| Dependencies | New packages comply with the license policy; exact versions; nothing from the avoid list. Flag any new package that a short helper could replace, or that the current phase doesn't use yet (`CLAUDE.md`, rule 7) | 0015 |
 | License boundary | Enterprise-only features live only in `backend/src/Ee/*` and `web/src/ee/*`; no core project or file references `ee/` code | 0016 |
 | Tests | Integration tests cover 403, cross-tenant 404 and 400 for new endpoints; domain rules unit-tested | — |
 
