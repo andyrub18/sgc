@@ -5,12 +5,15 @@ using Sgc.ServiceDefaults;
 using Sgc.Shared.Infrastructure;
 using Sgc.Shared.Infrastructure.Http;
 using Sgc.Shared.Infrastructure.Messaging;
+using Sgc.Shared.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
 
+// First: the Host refuses to start unless it connects as sgc_app (ADR-0005), before Wolverine or the web server start.
 builder.Services
+    .AddAppRoleCheck()
     .AddErrorHandling()
     .AddSharedInfrastructure()
     .AddMessaging()

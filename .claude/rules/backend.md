@@ -140,6 +140,8 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/
   - `sgc_migrator` runs the migrations and owns every schema and table. It has `BYPASSRLS`: row-level security is forced, so it applies to the owner too,
     and a data backfill in a migration is system work across every tenant. It never serves a request.
   - `sgc_app` is the Host's role: it owns nothing, and row-level security always applies to it. Never give it `BYPASSRLS`.
+    The Host refuses to start otherwise (`AddAppRoleCheck`, before any hosted service starts): connected as another role,
+    superuser or `BYPASSRLS`, owning anything, or a member of a role that is or does.
   - Before anything else, the migration service sets default privileges, so each object `sgc_migrator` creates
     gives `sgc_app` its rights at creation: `USAGE` on schemas, `SELECT, INSERT, UPDATE, DELETE` on tables and views, `USAGE` on sequences.
     Write no `GRANT` to `sgc_app` in a migration.
