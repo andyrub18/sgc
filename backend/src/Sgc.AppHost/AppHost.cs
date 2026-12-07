@@ -38,13 +38,19 @@ var keycloak = builder.AddContainer("keycloak", "quay.io/keycloak/keycloak", "26
     .WithBindMount("../../../deploy/keycloak", "/opt/keycloak/data/import", isReadOnly: true)
     .WaitFor(mailpit);
 
+// Phase 0 task E1: the tenant of the Single tenancy mode. The migration service seeds it, and the Host resolves every request to it.
+// Both get it from here, so that the two can't drift apart.
+const string defaultTenantSlug = "demo";
+
 // ADR-0005: the migration service owns the schemas; the Host only reads and writes rows, under row-level security.
 var migrations = builder.AddDotnetProject("migrations", "../Sgc.MigrationService/Sgc.MigrationService.csproj")
     .WithEnvironment("ConnectionStrings__sgc", ConnectionString("sgc_migrator", migratorPassword))
+    .WithEnvironment("Tenancy__DefaultTenantSlug", defaultTenantSlug)
     .WaitFor(postgres);
 
 builder.AddDotnetProject("host", "../Sgc.Host/Sgc.Host.csproj")
     .WithEnvironment("ConnectionStrings__sgc", ConnectionString("sgc_app", appPassword))
+    .WithEnvironment("Tenancy__DefaultTenantSlug", defaultTenantSlug)
     .WithReference(keycloak.GetEndpoint("http"))
     .WithHttpHealthCheck("/health/live")
     .WaitForCompletion(migrations);

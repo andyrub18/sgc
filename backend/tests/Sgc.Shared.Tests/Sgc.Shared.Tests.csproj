@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Unit tests for Sgc.Shared.Kernel and Sgc.Shared.Infrastructure. -->
+  <!-- Unit tests for Sgc.Shared.Kernel, Sgc.Shared.Infrastructure and Sgc.ServiceDefaults. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
   </PropertyGroup>
@@ -8,6 +8,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Shared\Sgc.Shared.Infrastructure\Sgc.Shared.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Sgc.ServiceDefaults\Sgc.ServiceDefaults.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

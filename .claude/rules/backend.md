@@ -76,6 +76,11 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/
   - The description is English, for developers, and reaches the client as `detail`. Never put an exception message, SQL, or data the caller may not see in it.
 - The Host calls `AddErrorHandling()` and, first in the pipeline, `UseErrorHandling()`. A status the framework sets gets the code `http.<reason>` (`http.not_found`).
   Outside Development, an unhandled exception is a 500 without its message or stack trace.
+- Next in the pipeline, `UseTenantResolution()` gives each request its tenant (ADR-0005). A request without an active tenant gets a 404 with the code `tenancy.tenant.not_found`.
+  - The health endpoints short-circuit where routing runs (`MapDefaultEndpoints`), so liveness never needs the database. Routing runs first as long as the Host
+    doesn't call `UseRouting()`; if it ever does, the call goes before `UseTenantResolution()`.
+  - Authentication and authorization come after it, so sign-in already knows the tenant. Call `UseAuthentication()` and `UseAuthorization()` explicitly:
+    without the calls, `WebApplication` adds both middlewares first in the pipeline. `HostTests` checks all three rules.
 - Request validation: one `internal sealed` `IRequestValidator<TRequest>` per request type, next to its endpoint, registered with
   `services.AddRequestValidators(typeof(<Name>Module).Assembly)` and run by `.WithRequestValidation()` on the module's route group.
   - It's stateless and never queries the database. Rules computed from the request alone go there: `errors.Required(…)`, `Length`, `Range`, `Matches`,
@@ -95,8 +100,10 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/
 - Tenancy (ADR-0005) is automatic. Every `ITenantOwned` entity gets the named `"tenant"` query filter, and its `TenantId` becomes a concurrency token
   (UPDATE and DELETE also match the original tenant). Every connection EF Core opens gets `app.tenant_id` for row-level security.
   Read the tenant from `ITenantContext`. `TenantContext.Set` is internal to Shared.Infrastructure (its HTTP and message middleware, later its jobs code).
+  A singleton never takes `ITenantContext`, or anything scoped. `AddServiceDefaults` validates scopes in every environment: the Host fails at startup,
+  or, for a singleton built by a factory delegate, when it's first resolved.
   Without a tenant, EF Core queries and saves of tenant-owned entities throw, and raw SQL sees no rows.
-- Every entity declares its tenancy, or building the model fails: it implements `ITenantOwned`, or it's a global table configured with `.IsGlobal()` in `ConfigureModel`.
+- Every entity declares its tenancy, or building the model fails: it implements `ITenantOwned`, or it's a global table configured with `.IsGlobal()` (`tenancy.tenants`).
   - Children of a tenant-owned aggregate are `ITenantOwned` too.
   - No implicit many-to-many: map the join table as an explicit `ITenantOwned` entity.
   - `OwnsOne` stays in the owner's row. `OwnsMany` is stored with `.ToJson()`, or becomes an `ITenantOwned` entity.

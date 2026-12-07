@@ -53,8 +53,9 @@ backend/
 │       └── Audit/    Sgc.Modules.Audit/    Sgc.Modules.Audit.Contracts/
 └── tests/                           # each test project is created with its first test
     ├── Sgc.ArchitectureTests/
-    ├── Sgc.Shared.Tests/            # Kernel and Infrastructure unit tests (C1)
+    ├── Sgc.Shared.Tests/            # Kernel, Infrastructure and ServiceDefaults unit tests (C1)
     ├── Sgc.IntegrationTests/        # Testcontainers Postgres, from C2 on
+    ├── Sgc.Modules.Tenancy.Tests/   # with the first Tenancy unit test (E1)
     └── Sgc.Modules.Audit.Tests/     # with the first Audit unit test (F3)
 web/                                  # React SPA (moved from repo root)
 deploy/
@@ -265,6 +266,9 @@ Dockerfile
   - The database check can also check that the `wolverine` schema exists.
   - An event raised inside a handler is published through a new outbox with no link to the message being handled, so its trace starts afresh.
     Carry the handled envelope's correlation and causation ids over.*
+
+  *From E1: map `/health/ready` with `.ShortCircuit()` like `/health/live`. Otherwise each probe goes through tenant resolution,
+  and readiness fails whenever the default tenant can't be found.*
 - [ ] **C8** Data Protection keys persisted to Postgres (in the `identity` schema).
 
 **Acceptance:** covered by the integration tests in **I2**.
@@ -284,6 +288,9 @@ Dockerfile
 - [ ] **D2** Host authentication: cookie (`__Host-sgc`, HttpOnly, Secure, SameSite=Lax, sliding 8 h, absolute 12 h) plus OpenID Connect.
   BFF endpoints `GET /bff/login`, `POST /bff/logout`, `GET /bff/user`. `/api/*` returns 401 instead of redirecting. Return URLs are validated as local.
   A configurable `Bff:PublicOrigin` is used for redirect URIs (dev: the Vite origin).
+
+  *From E1: call `app.UseAuthentication()` explicitly, after `UseTenantResolution()`. Without the call, `WebApplication` adds authentication first in the pipeline,
+  and D3's upsert in `OnTokenValidated` would run on `/signin-oidc` without a tenant. `HostTests` fails until the call is there.*
 - [ ] **D3** Identity module:
   - `User` aggregate (tenant, issuer, subject, email, display name, locale, theme, tour completed, status, last sign-in);
   - JIT upsert in `OnTokenValidated`, keyed by (issuer, subject), which adds the `sgc:user_id` and `sgc:tenant_id` claims;
@@ -297,11 +304,13 @@ Dockerfile
   *From C4: implement `RequirePermission` as authorization metadata (checked by the authorization middleware), not as an endpoint filter.
   The group's validation filter runs before an endpoint's own filters, so an unauthorized caller would get 400 with field codes instead of 403.*
 
+  *From E1: call `app.UseAuthorization()` explicitly, after `UseTenantResolution()` (and after `UseAuthentication()`). `HostTests` checks it, as for D2.*
+
 **Acceptance:** sign-in and sign-out work through the Vite dev origin. `GET /api/v1/tenant/branding` without a cookie gives 401, and without `X-CSRF` gives 400 or 403.
 
 ### E. Tenancy module
 
-- [ ] **E1** `Tenant` (global table `tenancy.tenants`): slug, display name, accent color, default locale, enabled locales, status.
+- [x] **E1** `Tenant` (global table `tenancy.tenants`): slug, display name, accent color, default locale, enabled locales, status.
   `Tenancy:Mode=Single`, `Tenancy:DefaultTenantSlug=demo`. The migration service seeds the `demo` tenant in Development.
 
   *From H2:
@@ -316,6 +325,43 @@ Dockerfile
   - *`Tenant` is configured with `IsGlobal()`;*
   - *keep the health endpoints (C7) out of tenant resolution, so liveness doesn't depend on the tenant directory;*
   - *turn on `ValidateScopes` and `ValidateOnBuild` in every environment, so a singleton that captures the scoped `TenantContext` fails at startup.*
+
+  *Done 2026-12-07.*
+  - *`Tenant` is an `AggregateRoot` keyed by Kernel's `TenantId`. Its values come from code or, from E2 on, from a validated request,
+    so `Create` throws on a bad one. The rules:
+    - the slug is a DNS label (1–63 lowercase letters, digits and hyphens), since it becomes the SaaS subdomain, and it never changes;
+    - the display name has 2–80 characters once trimmed;
+    - the accent color is `#rrggbb`, stored lowercase;
+    - the enabled locales are distinct values among `fr`, `ht` and `en`, and include the default locale.*
+  - *Status is `Active` or `Suspended`, stored by name. Only an active tenant resolves: a suspended one gets the unknown tenant's 404.
+    Nothing suspends a tenant yet. That transition comes with its use case, audited as a lifecycle action (ADR-0014).*
+  - *`tenancy.tenants` (migration `Initial`) is global: no `tenant_id`, no row-level security. `slug` is unique, `enabled_locales` is `text[]`.*
+  - *`TenantDirectory` implements `ITenantDirectory` with one indexed query per request, without a cache. `AddTenancyModule` registers it together with `AddTenantResolution`.
+    The Host calls `UseTenantResolution()` after `UseErrorHandling()`. `HostTests` checks that order, and two more rules:
+    a `UseRouting()` call, if one is ever added, goes before it; once any SGC assembly registers authentication or authorization,
+    the Host calls `UseAuthentication()` and `UseAuthorization()` explicitly, after it (D2, D4).*
+  - *The slug has one source: the AppHost gives `Tenancy__DefaultTenantSlug=demo` to both the migration service and the Host. The Host's `appsettings.json` sets `Tenancy:Mode=Single`.
+    `DemoTenantSeeder` reads the same setting, and fails without it. It adds `Organisation démo` (`#1d4ed8`, `fr`, all three locales) only when no tenant has the slug,
+    so changes made later stay. It raises no event.*
+  - *`/health/live` short-circuits (`ShortCircuit()` in `MapDefaultEndpoints`): it answers where routing runs, which is first in the pipeline, before tenant resolution.*
+  - *`AddServiceDefaults` turns on `ValidateScopes` and `ValidateOnBuild` in both processes, in every environment.
+    A singleton that a factory delegate builds is only checked when it's first resolved.*
+  - *Tests:
+    - domain unit tests in the new `Sgc.Modules.Tenancy.Tests`;
+    - integration tests with the real roles: the migration, the seeder (adds the tenant once, keeps later changes, fails without the slug),
+      the directory as `sgc_app`, and the request pipeline;
+    - Shared tests: the scope validation in Production, and `/health/live` answering before tenant resolution.*
+  - *On a fresh database, EF Core logs a failed `SELECT` on the module's `__ef_migrations_history` (a `fail` line, event 20102) before it creates that table.
+    The migration then applies. It's harmless and stops once the table exists.*
+
+  *For E2:*
+  - *add the branding change to `Tenant`, with the same display name and accent color checks. The request validator returns the codes and checks the WCAG contrast;*
+  - *the validator checks the display name's length once trimmed, as `Tenant` does. Otherwise `" A "` passes validation and throws in the domain (a 500);*
+  - *`tenancy.tenants` is global: no query filter and no row-level security, and default privileges let `sgc_app` update any row.
+    Load the tenant to change only by `ITenantContext.TenantId`, never by an id from the route or the body,
+    and add an integration test with two tenants showing that a `PUT` changes only the resolved tenant's row.
+    A write-only policy (`id` matching `app.tenant_id`, reads left open for the directory) would add a database layer, but ADR-0005 says global tables have none: that needs an ADR;*
+  - *decide whether two administrators saving at once needs `HasXminConcurrencyToken()` on `Tenant`.*
 - [ ] **E2** `GET /api/v1/tenant/branding` (any authenticated user) and `PUT /api/v1/tenant/branding` (permission `tenancy.branding.manage`).
   Validation: display name 2–80 characters. Accent color is a hex value with **WCAG contrast ≥ 4.5:1 against white or near-black text**; return a helpful error otherwise.
 - [ ] **E3** Publish `TenantBrandingChanged { before, after }` (audited).
@@ -388,6 +434,9 @@ Dockerfile
   *From C4: a backend test lists every error code (the `static readonly Error` fields of each module's `<Name>Errors`), the modules' validation codes
   (its `const string` fields) and `ValidationCodes`, then fails when `web/messages/{fr,ht,en}.json` lacks a message for one.
   G3 decides how a code maps to a message key.*
+
+  *From E1: that test also needs the codes outside the modules' `<Name>Errors` classes. `tenancy.tenant.not_found` is defined in Shared.Infrastructure
+  (`TenantResolutionMiddleware`) and now reaches the SPA, and so do the `http.<reason>` codes of the error handling (C4).*
 - [ ] **G9** Dev proxy: Vite proxies `/api`, `/bff`, `/signin-oidc`, `/signout-callback-oidc` to the Host URL injected by the AppHost (with a documented fallback).
 
   *From H1: the AppHost has no web resource yet, since the web app can't run before G1. Add it with G1 or here, with `WithReference` to the Host
@@ -514,6 +563,9 @@ Dockerfile
 
   *From H2: only `Sgc.MigrationService` calls `DatabaseMigration.RunAsync` and `MessagingRegistration.CreateMessageStorageAsync`
   (the Host never changes the schema). A Mono.Cecil rule, like `MigrationServiceTests`, can check it.*
+
+  *From E1: ADR-0005 lists the global tables, but any module can call `IsGlobal()` and skip both tenancy layers. Allow only the known global types
+  (`Tenant`, and Wolverine's two envelope types that `ModuleDbContext` maps), so that the next one is a deliberate change.*
 - [ ] **I2 Integration tests** (WebApplicationFactory + Testcontainers Postgres + test auth handler):
   - tenant isolation through EF **and** raw SQL;
   - every `tenant_id` table has RLS forced plus a `tenant_isolation` policy (`pg_policies`);
@@ -535,6 +587,12 @@ Dockerfile
   - a view in a module schema without `security_invoker=true` in `pg_class.reloptions`;
   - a materialized view that `sgc_app` can read;
   - a function owned by `sgc_migrator` with `prosecdef`.*
+
+  *From E1:
+  - The Host's options validation needs `Tenancy:DefaultTenantSlug`, and every request but `/health/live` needs an active tenant with that slug.
+    The fixture sets the slug and creates the tenant (`DatabaseMigration.RunAsync` with `seedDevelopmentData: true` does both through `DemoTenantSeeder`).
+  - Test the real Host's pipeline: `/health/live` answers without a tenant, an unknown tenant gets `tenancy.tenant.not_found`,
+    and `/signin-oidc` already has the tenant (D2). `TenancyModuleTests` and `ServiceDefaultsTests` only test copies of the pipeline.*
 - [ ] **I3 Unit tests:** canonical JSON golden files, hash chain, branding validation (contrast).
 - [ ] **I4 Web tests:** API client (CSRF header, 401 redirect, ProblemDetails mapping) and the branding form (validation, read-only state).
 - [ ] **I5 GitHub Actions** (path-filtered):
@@ -607,3 +665,6 @@ Items discovered during Phase 0 that belong to later phases.
 - **First phase that seeds tenant-owned development data (sample documents, positions), a seeder's tenant.**
   `IDevelopmentSeeder` runs without a tenant (H2), so EF Core refuses tenant-owned rows. Give such a seeder the tenant it seeds,
   through the same internal `TenantContext.Set` the message middleware uses.
+- **Phase 5, on-premise: creating the one tenant outside Development.** The Host's `appsettings.json` sets `Tenancy:Mode=Single`,
+  but only the Development seeder creates a tenant (E1). A production install that sets `Tenancy:DefaultTenantSlug` would answer every request
+  with a 404 `tenancy.tenant.not_found`. The installer, or a step of the migration service, creates the tenant that the setting names, and audits it.

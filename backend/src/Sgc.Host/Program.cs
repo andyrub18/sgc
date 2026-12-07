@@ -6,6 +6,7 @@ using Sgc.Shared.Infrastructure;
 using Sgc.Shared.Infrastructure.Http;
 using Sgc.Shared.Infrastructure.Messaging;
 using Sgc.Shared.Infrastructure.Persistence;
+using Sgc.Shared.Infrastructure.Tenancy;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -24,6 +25,11 @@ builder.Services
 var app = builder.Build();
 
 app.UseErrorHandling();
+
+// ADR-0005: every request gets its tenant here, before authentication (task D2) and the endpoints.
+// The health endpoints answer before this middleware runs, so liveness doesn't depend on the tenant directory.
+app.UseTenantResolution();
+
 app.MapDefaultEndpoints();
 app.MapTenancyEndpoints();
 app.MapIdentityEndpoints();

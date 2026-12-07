@@ -48,7 +48,8 @@ Below, `<Module>` is the module name given (**$ARGUMENTS**, PascalCase) and `<mo
    it applies the context's migrations as `sgc_migrator`, and default privileges give `sgc_app` its rights). Architecture tests check both.
    Development data goes in an `IDevelopmentSeeder` registered in `Add<Module>Persistence` with `services.AddDevelopmentSeeder<T>()` (see `backend.md`, Migrations).
 7. Tests: `backend/tests/Sgc.Modules.<Module>.Tests/` for domain unit tests, created together with its first test
-   (Microsoft Testing Platform fails a test project that runs no tests). Add integration tests in `Sgc.IntegrationTests` once endpoints exist.
+   (Microsoft Testing Platform fails a test project that runs no tests). Add integration tests in `Sgc.IntegrationTests` once the module has
+   a migration, a seeder or an endpoint: reference the module from it, and give both test projects `InternalsVisibleTo` in the module's project file.
 8. Initial migration: create the schema. Every tenant-owned table calls `EnableTenantRls`.
 
 ## Verify
