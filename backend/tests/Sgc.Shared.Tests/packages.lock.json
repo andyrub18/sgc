@@ -858,6 +858,9 @@
           "xunit.v3.runner.common": "[4.0.4]"
         }
       },
+      "sgc.servicedefaults": {
+        "type": "Project"
+      },
       "sgc.shared.infrastructure": {
         "type": "Project",
         "dependencies": {

@@ -3,8 +3,17 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
+    <!-- For `dotnet ef migrations` only: not shipped. -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\..\Shared\Sgc.Shared.Kernel\Sgc.Shared.Kernel.csproj" />
     <ProjectReference Include="..\..\..\Shared\Sgc.Shared.Infrastructure\Sgc.Shared.Infrastructure.csproj" />
     <ProjectReference Include="..\Sgc.Modules.Tenancy.Contracts\Sgc.Modules.Tenancy.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Domain unit tests, and integration tests of the directory and the seeder. -->
+    <InternalsVisibleTo Include="Sgc.Modules.Tenancy.Tests" />
+    <InternalsVisibleTo Include="Sgc.IntegrationTests" />
   </ItemGroup>
 </Project>
