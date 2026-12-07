@@ -1,0 +1,25 @@
+<Project>
+  <!--
+    Central Package Management: every NuGet version is set here and nowhere else.
+    Before adding a package, check its license (ADR-0015) and make sure a short helper
+    can't do the job (CLAUDE.md, rule 7). Exact versions only.
+  -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Versions set here also apply to transitive dependencies. -->
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
+  <ItemGroup Label="Aspire (local orchestration)">
+    <!-- MIT. Keep equal to aspire.cli in /.config/dotnet-tools.json: the AppHost builds with that CLI. -->
+    <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.1" />
+    <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.1" />
+  </ItemGroup>
+
+  <ItemGroup Label="Tests">
+    <!-- Apache-2.0. Runs on Microsoft Testing Platform (see /global.json). -->
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
+    <!-- Apache-2.0; its dependencies are MIT. Architecture tests (ADR-0002). -->
+    <PackageVersion Include="TngTech.ArchUnitNET" Version="0.13.5" />
+  </ItemGroup>
+</Project>

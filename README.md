@@ -1,252 +1,143 @@
-Welcome to your new TanStack Start app! 
+# SGC
 
-# Getting Started
+**Controlled procedures that people actually follow.**
 
-To run this application:
+SGC is a process and compliance hub for regulated organizations: banks, microfinance, insurance, health, NGOs and public agencies.
+They write their procedures (SOPs, policies, forms), get them approved through their own hierarchy,
+push them to the people who must apply them, and can prove all of it to an auditor.
+The interface and the content work in French, Haitian Creole and English. It runs as SaaS or on-premise.
 
-```bash
-npm install
-npm run dev
-```
+> [!IMPORTANT]
+> **Rewrite in progress.** SGC is moving from a TypeScript prototype to a .NET backend with a React front end.
+> It is not ready for use yet. The prototype is preserved at the tag [`prototype-ts`](https://github.com/andyrub18/sgc/tree/prototype-ts).
+> Current work: [Phase 0, Foundations](docs/phases/00-foundations.md).
 
-# Building For Production
+*SGC* is a working name ("Système de Gestion de Connaissance").
 
-To build this application for production:
+## What it does
 
-```bash
-npm run build
-```
+The first release (Phases 0 to 4 of the [roadmap](#roadmap)) covers the whole life of a procedure:
 
-## Testing
+- **Write:** typed, numbered documents from templates, with a rich-text editor and attachments.
+  A procedure links to the forms it uses, and each link always opens the form's current version.
+- **Approve:** workflows routed through the org chart, with deadlines, delegation and separation of duties. Reviewers see what changed.
+- **Publish:** an effective date, and every version kept (draft, in review, approved, effective, superseded).
+- **Distribute:** required reading assigned by position or department, one-click acknowledgements and reminders.
+- **Review:** periodic review dates, with the owner reminded and escalation when overdue.
+- **Prove:** every approval, publication and acknowledgement goes into a tamper-evident audit log you can verify and export.
 
-This project uses [Vitest](https://vitest.dev/) for testing. You can run the tests with:
+### Built around three ideas
 
-```bash
-npm run test
-```
+1. **Positions, not people.** Ownership, approvals and required reading attach to positions in the org chart.
+   When someone leaves, their replacement takes over the position and inherits everything.
+2. **Evidence by default.** If someone did it in SGC, it's already provable. Nobody fills in a register afterwards.
+3. **Opinionated defaults, flexible configuration.** Industry template packs get an organization started quickly.
+   Branding, structure, roles, document types, numbering, workflows and email templates are all configurable.
 
-## Styling
+More in the [product vision](docs/vision.md).
 
-This project uses [Tailwind CSS](https://tailwindcss.com/) for styling.
+## Roadmap
 
-### Removing Tailwind CSS
+| Phase | Theme | Status |
+| --- | --- | --- |
+| 0 | Foundations: sign-in, tenancy, audit log, app shell, CI | In progress |
+| 1 | Organization and access: org chart, positions, scoped roles, invitations | Planned |
+| 2 | Documents: editor, attachments, linked forms, versions, diff, search | Planned |
+| 3 | Approvals: stage workflows, inbox, email notifications, reminders | Planned |
+| 4 | Distribution: required reading, acknowledgements, compliance dashboard | Planned |
+| 5 | Enterprise: SAML and LDAP, API and webhooks, on-premise package | Planned |
+| 6 | AI: hybrid search, answers with citations, drafting and translation help | Planned |
 
-If you prefer not to use Tailwind CSS:
+Each phase has a spec with its tasks and definition of done in [docs/phases](docs/phases/README.md).
 
-1. Remove the demo pages in `src/routes/demo/`
-2. Replace the Tailwind import in `src/styles.css` with your own styles
-3. Remove `tailwindcss()` from the plugins array in `vite.config.ts`
-4. Uninstall the packages: `npm install @tailwindcss/vite tailwindcss -D`
+## Architecture
 
-## Linting & Formatting
+- **Backend:** .NET 10 modular monolith. Each module owns its own database schema and talks to others only through public contracts.
+- **Database:** PostgreSQL 18. Tenants share one database and are isolated by row-level security.
+- **Sign-in:** Keycloak (OpenID Connect) behind a cookie-based backend-for-frontend, so no tokens are stored in the browser.
+- **Messaging:** side effects (emails, audit entries, reactions between modules) go through a transactional outbox (Wolverine).
+- **Front end:** React single-page app with Vite, TanStack Router, Query, Table and Form, Tailwind CSS and Paraglide for translations.
+- **Local environment:** Aspire starts everything with one command.
+- **Deployment:** one container plus PostgreSQL, the same for SaaS and on-premise. External services (storage, email, AI) sit behind adapters.
 
-This project uses [Biome](https://biomejs.dev/) for linting and formatting. The following scripts are available:
+Every significant choice is recorded as an [architecture decision record](docs/adr/README.md).
 
+## Getting started
 
-```bash
-npm run lint
-npm run format
-npm run check
-```
+> [!NOTE]
+> These steps work once Phase 0 is complete. Until then, the repository holds the documentation and the prototype UI,
+> which is being converted in `web/`.
 
+Prerequisites:
 
-## Deploy with Nitro
-
-This project uses Nitro as a generic server adapter, so it can run on any Node-compatible host.
-
-```bash
-npm run build
-node dist/server/index.mjs
-```
-
-The build output is a self-contained Node server. To deploy, push the `dist/` directory to your host (Render, Fly.io, your own VPS, etc.) and run the server command above.
-
-For host-specific presets (Vercel, Netlify, Cloudflare, AWS Lambda, etc.) and tuning, see https://v3.nitro.build/deploy.
-
-
-## Setting up Better Auth
-
-1. Generate and set the `BETTER_AUTH_SECRET` environment variable in your `.env.local`:
-
-   ```bash
-   npx -y @better-auth/cli secret
-   ```
-
-2. Visit the [Better Auth documentation](https://www.better-auth.com) to unlock the full potential of authentication in your app.
-
-### Adding a Database (Optional)
-
-Better Auth can work in stateless mode, but to persist user data, add a database:
-
-```typescript
-// src/lib/auth.ts
-import { betterAuth } from "better-auth";
-import { Pool } from "pg";
-
-export const auth = betterAuth({
-  database: new Pool({
-    connectionString: process.env.DATABASE_URL,
-  }),
-  // ... rest of config
-});
-```
-
-Then run migrations:
+- [.NET 10 SDK](https://dotnet.microsoft.com/download)
+- [Node.js](https://nodejs.org/) 24 or later
+- [Docker](https://docs.docker.com/get-started/get-docker/) (or another container runtime that Aspire supports)
 
 ```bash
-npx -y @better-auth/cli migrate
+git clone https://github.com/andyrub18/sgc.git
+cd sgc
+dotnet tool restore
+npm ci --prefix web
+dotnet run --project backend/src/Sgc.AppHost
 ```
 
+`dotnet tool restore` installs the pinned .NET tools: the EF Core CLI and the Aspire CLI the AppHost builds with.
+The first run takes a few minutes to download Aspire's orchestrator and dashboard.
 
+This starts PostgreSQL, Keycloak, Mailpit (a local mail catcher), the API and the web app.
+Open the Aspire dashboard link printed in the console, then the web app from there.
+The development sign-in accounts will be listed here when the dev realm is added (Phase 0, task D1).
 
-## Routing
+### Everyday commands
 
-This project uses [TanStack Router](https://tanstack.com/router) with file-based routing. Routes are managed as files in `src/routes`.
+| Task | Command |
+| --- | --- |
+| Build the backend | `dotnet build backend/Sgc.slnx` |
+| Test the backend (needs Docker) | `dotnet test backend/Sgc.slnx` |
+| Format the backend | `dotnet format backend/Sgc.slnx` |
+| Lint and format the web app | `npm run check` (in `web/`) |
+| Type-check, test, build the web app | `npm run typecheck`, `npm test`, `npm run build` (in `web/`) |
+| Regenerate the typed API client | `npm run api:gen` (in `web/`) |
 
-### Adding A Route
+## Repository layout
 
-To add a new route to your application just add a new file in the `./src/routes` directory.
-
-TanStack will automatically generate the content of the route file for you.
-
-Now that you have two routes you can use a `Link` component to navigate between them.
-
-### Adding Links
-
-To use SPA (Single Page Application) navigation you will need to import the `Link` component from `@tanstack/react-router`.
-
-```tsx
-import { Link } from "@tanstack/react-router";
+```text
+backend/   .NET solution: host, modules, shared kernel, tests (added in Phase 0)
+web/       React single-page app; messages/ holds the French, Haitian Creole and English strings
+deploy/    Keycloak realm, PostgreSQL init scripts, later Compose and Helm (added in Phase 0)
+docs/      product vision, architecture decisions, phase specs
 ```
 
-Then anywhere in your JSX you can use it like so:
+## Documentation
 
-```tsx
-<Link to="/about">About</Link>
-```
+- [Product vision](docs/vision.md): the problem, who it's for, the domain glossary, scope and business model.
+- [Architecture decisions](docs/adr/README.md): what was decided, why, and the alternatives considered.
+- [Phase specs](docs/phases/README.md): the backlog, one phase at a time.
+- [UI guidelines](docs/UI.md): responsive layout, light and dark themes, design tokens, accessibility.
+- [CLAUDE.md](CLAUDE.md) and [.claude/](.claude/): the conventions, rules, skills and review agents used when developing with Claude Code.
 
-This will create a link that will navigate to the `/about` route.
+## Contact
 
-More information on the `Link` component can be found in the [Link documentation](https://tanstack.com/router/v1/docs/framework/react/api/router/linkComponent).
+Interested in SGC for your organization, a pilot, or a commercial license?
+Write to Anderson Ruban at [andersonruban1281@gmail.com](mailto:andersonruban1281@gmail.com).
 
-### Using A Layout
+## Contributing
 
-In the File Based Routing setup the layout is located in `src/routes/__root.tsx`. Anything you add to the root route will appear in all the routes. The route content will appear in the JSX where you render `{children}` in the `shellComponent`.
+Outside contributions can't be accepted yet. They will be once a contributor license agreement is in place.
+Until then, issues with questions, ideas and bug reports are welcome.
 
-Here is an example layout that includes a header:
+## License
 
-```tsx
-import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
+Copyright (C) 2026 Anderson Ruban.
 
-export const Route = createRootRoute({
-  head: () => ({
-    meta: [
-      { charSet: 'utf-8' },
-      { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'My App' },
-    ],
-  }),
-  shellComponent: ({ children }) => (
-    <html lang="en">
-      <head>
-        <HeadContent />
-      </head>
-      <body>
-        <header>
-          <nav>
-            <Link to="/">Home</Link>
-            <Link to="/about">About</Link>
-          </nav>
-        </header>
-        {children}
-        <Scripts />
-      </body>
-    </html>
-  ),
-})
-```
+The SGC core is free software: you can redistribute it and/or modify it under the terms of the
+GNU Affero General Public License as published by the Free Software Foundation, version 3 only (`AGPL-3.0-only`).
+It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE) for the full text.
 
-More information on layouts can be found in the [Layouts documentation](https://tanstack.com/router/latest/docs/framework/react/guide/routing-concepts#layouts).
+Enterprise features (SAML, LDAP and SCIM, the SaaS control plane, signed evidence packages, scheduled reports and AI)
+will live in `ee/` folders (`backend/src/Ee/`, `web/src/ee/`) under a separate commercial license. None exist yet.
+The reasoning is in [ADR-0016](docs/adr/0016-project-license-and-open-core.md).
 
-## Server Functions
-
-TanStack Start provides server functions that allow you to write server-side code that seamlessly integrates with your client components.
-
-```tsx
-import { createServerFn } from '@tanstack/react-start'
-
-const getServerTime = createServerFn({
-  method: 'GET',
-}).handler(async () => {
-  return new Date().toISOString()
-})
-
-// Use in a component
-function MyComponent() {
-  const [time, setTime] = useState('')
-  
-  useEffect(() => {
-    getServerTime().then(setTime)
-  }, [])
-  
-  return <div>Server time: {time}</div>
-}
-```
-
-## API Routes
-
-You can create API routes by using the `server` property in your route definitions:
-
-```tsx
-import { createFileRoute } from '@tanstack/react-router'
-import { json } from '@tanstack/react-start'
-
-export const Route = createFileRoute('/api/hello')({
-  server: {
-    handlers: {
-      GET: () => json({ message: 'Hello, World!' }),
-    },
-  },
-})
-```
-
-## Data Fetching
-
-There are multiple ways to fetch data in your application. You can use TanStack Query to fetch data from a server. But you can also use the `loader` functionality built into TanStack Router to load the data for a route before it's rendered.
-
-For example:
-
-```tsx
-import { createFileRoute } from '@tanstack/react-router'
-
-export const Route = createFileRoute('/people')({
-  loader: async () => {
-    const response = await fetch('https://swapi.dev/api/people')
-    return response.json()
-  },
-  component: PeopleComponent,
-})
-
-function PeopleComponent() {
-  const data = Route.useLoaderData()
-  return (
-    <ul>
-      {data.results.map((person) => (
-        <li key={person.name}>{person.name}</li>
-      ))}
-    </ul>
-  )
-}
-```
-
-Loaders simplify your data fetching logic dramatically. Check out more information in the [Loader documentation](https://tanstack.com/router/latest/docs/framework/react/guide/data-loading#loader-parameters).
-
-# Demo files
-
-Files prefixed with `demo` can be safely deleted. They are there to provide a starting point for you to play around with the features you've installed.
-
-# Learn More
-
-You can learn more about all of the offerings from TanStack in the [TanStack documentation](https://tanstack.com).
-
-For TanStack Start specific documentation, visit [TanStack Start](https://tanstack.com/start).
+For a commercial license, see [Contact](#contact).

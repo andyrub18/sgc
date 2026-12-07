@@ -1,0 +1,28 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Sgc.AppHost/Sgc.AppHost.csproj" />
+    <Project Path="src/Sgc.Host/Sgc.Host.csproj" />
+    <Project Path="src/Sgc.MigrationService/Sgc.MigrationService.csproj" />
+    <Project Path="src/Sgc.ServiceDefaults/Sgc.ServiceDefaults.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/Audit/">
+    <Project Path="src/Modules/Audit/Sgc.Modules.Audit.Contracts/Sgc.Modules.Audit.Contracts.csproj" />
+    <Project Path="src/Modules/Audit/Sgc.Modules.Audit/Sgc.Modules.Audit.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Identity/">
+    <Project Path="src/Modules/Identity/Sgc.Modules.Identity.Contracts/Sgc.Modules.Identity.Contracts.csproj" />
+    <Project Path="src/Modules/Identity/Sgc.Modules.Identity/Sgc.Modules.Identity.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Tenancy/">
+    <Project Path="src/Modules/Tenancy/Sgc.Modules.Tenancy.Contracts/Sgc.Modules.Tenancy.Contracts.csproj" />
+    <Project Path="src/Modules/Tenancy/Sgc.Modules.Tenancy/Sgc.Modules.Tenancy.csproj" />
+  </Folder>
+  <Folder Name="/src/Shared/">
+    <Project Path="src/Shared/Sgc.Shared.Infrastructure/Sgc.Shared.Infrastructure.csproj" />
+    <Project Path="src/Shared/Sgc.Shared.Kernel/Sgc.Shared.Kernel.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Sgc.ArchitectureTests/Sgc.ArchitectureTests.csproj" />
+  </Folder>
+</Solution>

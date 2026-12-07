@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Public contract of the Identity module: integration events, query interfaces, permission names. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Shared\Sgc.Shared.Kernel\Sgc.Shared.Kernel.csproj" />
+  </ItemGroup>
+</Project>

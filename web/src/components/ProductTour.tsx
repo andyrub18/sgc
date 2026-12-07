@@ -1,0 +1,154 @@
+import { useNavigate } from "@tanstack/react-router";
+import {
+	CheckCircle,
+	ClipboardList,
+	FileText,
+	FolderOpen,
+	LayoutDashboard,
+	Search,
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import { m } from "#/paraglide/messages";
+import Button from "./Button";
+
+type ProductTourProps = {
+	open: boolean;
+	onClose: () => void;
+};
+
+const TOUR = [
+	{
+		path: "/dashboard",
+		icon: <LayoutDashboard size={22} />,
+		title: () => m.tour_dashboard_title(),
+		desc: () => m.tour_dashboard_desc(),
+	},
+	{
+		path: "/repository",
+		icon: <FolderOpen size={22} />,
+		title: () => m.tour_repository_title(),
+		desc: () => m.tour_repository_desc(),
+	},
+	{
+		path: "/sops",
+		icon: <FileText size={22} />,
+		title: () => m.tour_sops_title(),
+		desc: () => m.tour_sops_desc(),
+	},
+	{
+		path: "/workflow",
+		icon: <ClipboardList size={22} />,
+		title: () => m.tour_workflow_title(),
+		desc: () => m.tour_workflow_desc(),
+	},
+	{
+		path: "/search",
+		icon: <Search size={22} />,
+		title: () => m.tour_search_title(),
+		desc: () => m.tour_search_desc(),
+	},
+	{
+		path: "/dashboard",
+		icon: <CheckCircle size={22} />,
+		title: () => m.tour_ready_title(),
+		desc: () => m.tour_ready_desc(),
+		last: true,
+	},
+];
+
+export default function ProductTour({ open, onClose }: ProductTourProps) {
+	const [step, setStep] = useState(0);
+	const navigate = useNavigate();
+
+	const s = TOUR[step];
+
+	useEffect(() => {
+		if (open) {
+			setStep(0);
+		}
+	}, [open]);
+
+	useEffect(() => {
+		if (open && s.path) {
+			navigate({ to: s.path as never });
+		}
+	}, [open, s.path, navigate]);
+
+	if (!open) return null;
+
+	function handleNext() {
+		setStep((prev) => Math.min(prev + 1, TOUR.length - 1));
+	}
+
+	function handlePrev() {
+		setStep((prev) => Math.max(prev - 1, 0));
+	}
+
+	function handleFinishOrSkip() {
+		onClose();
+		navigate({ to: "/dashboard" as never });
+	}
+
+	return (
+		<div className="fixed inset-0 z-2000 bg-black/88 flex items-center justify-center">
+			<div className="bg-surf border border-border rounded-[20px] p-[30px_34px] max-w-107.5 w-[90vw] shadow-[0_40px_100px_rgba(0,0,0,.5)]">
+				{/* Progress dots */}
+				<div className="flex justify-between items-center mb-6">
+					<div className="flex gap-1">
+						{TOUR.map((tourStep, i) => (
+							<div
+								key={tourStep.path + tourStep.title.name}
+								style={{
+									width: i === step ? 22 : 6,
+									background:
+										i === step
+											? "var(--accent)"
+											: i < step
+												? "var(--green)"
+												: "var(--border)",
+								}}
+								className="h-1.5 rounded-full transition-[width,background-color] duration-250"
+							/>
+						))}
+					</div>
+					<button
+						type="button"
+						onClick={handleFinishOrSkip}
+						className="text-xs text-subtle bg-transparent border-none cursor-pointer font-sans"
+					>
+						{m.tour_skip()}
+					</button>
+				</div>
+
+				{/* Icon */}
+				<div className="w-13 h-13 rounded-[14px] bg-accent-light flex items-center justify-center mb-4.5">
+					<span className="text-accent-text">{s.icon}</span>
+				</div>
+
+				{/* Step label */}
+				<div className="text-xs font-extrabold text-accent tracking-[.09em] mb-1.5">
+					{m.tour_step()} {step + 1} {m.tour_of()} {TOUR.length}
+				</div>
+
+				<div className="text-[19px] font-black text-text-col mb-2.5 tracking-tight">
+					{s.title()}
+				</div>
+				<div className="text-[13px] text-muted leading-[1.7] mb-6">
+					{s.desc()}
+				</div>
+
+				{/* Navigation */}
+				<div className="flex justify-between items-center">
+					<Button v="ghost" sm onClick={handlePrev} disabled={step === 0}>
+						{m.tour_prev()}
+					</Button>
+					{s.last ? (
+						<Button onClick={handleFinishOrSkip}>{m.tour_finish()}</Button>
+					) : (
+						<Button onClick={handleNext}>{m.tour_next()}</Button>
+					)}
+				</div>
+			</div>
+		</div>
+	);
+}

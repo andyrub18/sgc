@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+  <!-- Applies every module's migrations as the migrator role, seeds development data, then exits (task H2). -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The Worker SDK copies every .json file to the output; the lock file has no place there. -->
+    <Content Update="packages.lock.json" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Sgc.ServiceDefaults\Sgc.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\Shared\Sgc.Shared.Infrastructure\Sgc.Shared.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Tenancy\Sgc.Modules.Tenancy\Sgc.Modules.Tenancy.csproj" />
+    <ProjectReference Include="..\Modules\Identity\Sgc.Modules.Identity\Sgc.Modules.Identity.csproj" />
+    <ProjectReference Include="..\Modules\Audit\Sgc.Modules.Audit\Sgc.Modules.Audit.csproj" />
+  </ItemGroup>
+</Project>

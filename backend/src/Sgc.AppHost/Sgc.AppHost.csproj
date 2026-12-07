@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Local development orchestration only. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Building needs the Aspire CLI. Use the version pinned in /.config/dotnet-tools.json (`dotnet tool restore`),
+         never whatever `aspire` is on PATH. Keep it equal to the Aspire package versions. -->
+    <AspireCliInvocationMode>Dnx</AspireCliInvocationMode>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" />
+  </ItemGroup>
+</Project>
