@@ -139,6 +139,8 @@ These terms are used the same way in code, UI and docs. Agents and contributors:
 | **Document** | The stable identity of a controlled document: reference code (`SOP-CRD-012`), owner position, folder, type. |
 | **Version** | One revision of a document's content. **Status lives here, not on the document** ([ADR-0008](adr/0008-document-lifecycle-and-versioning.md)). |
 | **Effective version** | The version currently in force. At most one per document. |
+| **Attachment** | A file attached to a version (PDF, Word, Excel, image), such as a blank form to fill in. A new revision carries it forward by reference ([ADR-0008](adr/0008-document-lifecycle-and-versioning.md)). |
+| **Document link** | A reference from a version to another document, such as an SOP pointing to the Form it uses. It's part of what gets approved and always opens the target's effective version, so the target can be revised on its own. |
 | **Change significance** | *Minor* (editorial: no re-acknowledgement) or *major* (requires approval and re-acknowledgement). |
 | **Workflow definition** | A versioned template of approval stages for a document type or org unit ([ADR-0009](adr/0009-approval-workflow-engine.md)). |
 | **Workflow instance** | One run of a definition for one version. Locked to the definition version it started with. |
@@ -206,7 +208,8 @@ At `review_due_date − N days` the owner position's holder is notified. They ei
 
 - Tenant setup wizard: branding, org chart import, invitations, template pack
 - Org units, positions, assignments, roles, scoped role assignments, delegation
-- Document types with custom fields and numbering. Folders. Rich-text editor (TipTap). Attachments (PDF/DOCX/images)
+- Document types with custom fields and numbering. Folders. Rich-text editor (TipTap). Attachments (PDF, Word, Excel, images)
+- Document links: a procedure links to the forms and other documents it uses, and each link opens their current effective version
 - Versions with diff, change significance, effective dates
 - Approval workflows (stage-based), task inbox, deadlines, reminders, escalation, separation of duties
 - Notifications: in-app and email, localized and branded
@@ -273,7 +276,7 @@ Each phase has a spec in [phases/](phases/README.md) with its own definition of 
 | --- | --- | --- |
 | **0** | Foundations | Log in through Keycloak; layout shows tenant branding from the API; a settings change appears in the audit log; CI green |
 | **1** | Organization and access | Import an org chart, define roles with scopes, invite users by email |
-| **2** | Documents | Create typed, numbered documents with editor, attachments, versions, diff, search |
+| **2** | Documents | Create typed, numbered documents with editor, attachments, links to related documents (such as forms), versions, diff, search |
 | **3** | Approvals | Configure a stage workflow; approve or reject from the inbox and by email notification; deadline reminders |
 | **4** | Distribution | Publish → required reading → acknowledgements → compliance dashboard. **MVP: start a pilot** |
 | 5 | Enterprise hardening | SAML/LDAP, API and webhooks, on-prem package, license keys, retention |
@@ -295,6 +298,7 @@ Each phase has a spec in [phases/](phases/README.md) with its own definition of 
 | 3 | First vertical for template pack and pilot | Project owner | Bank/microfinance is the likely first |
 | 4 | Price points | Project owner | After 5+ customer interviews |
 | 5 | Creole content quality process | Project owner | AI-drafted HT strings need native review. Who reviews? |
+| 6 | When a linked document (such as a form) gets a new effective version, are readers of the procedures that link to it notified, or asked to acknowledge again? | Project owner | Decide before the Phase 2 spec; ask the design partners |
 
 ## 15. Risks
 
