@@ -68,7 +68,9 @@ docs/      vision, adr, phases, archive
   - component tests for non-trivial UI.
 - **Before saying "done":** build, tests and format/lint all pass. API client regenerated if endpoints changed. Phase checkbox ticked. ADR index updated if you added an ADR.
   Report what you ran and the results honestly, including failures.
-- **Git:** short-lived branches per task (`feat/p0-…`). Conventional Commits (`feat(documents): …`, `fix(tenancy): …`). Don't commit or push unless asked.
+- **Git** ([ADR-0018](docs/adr/0018-task-branches-merged-continuously.md)): one short-lived branch per task from `main` (`feat/p0-c1-…`, `docs/…`, `fix/…`).
+  Conventional Commits (`feat(documents): …`, `fix(tenancy): …`). Don't commit or push unless asked.
+  When you push a branch, open a pull request into `main` (`gh pr create`); the project owner merges.
 - **When unsure** about product behavior, check `docs/vision.md`, then ask. Don't invent business rules.
 
 ## Agent tooling in this repo

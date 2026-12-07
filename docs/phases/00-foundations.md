@@ -1,7 +1,8 @@
 # Phase 0: Foundations
 
-- **Status:** Ready
-- **Branch:** `v2/foundations` (see [ADR-0003](../adr/0003-monorepo-and-rewrite-strategy.md))
+- **Status:** In progress
+- **Branches:** one per task from `main`, each merged through a pull request ([ADR-0018](../adr/0018-task-branches-merged-continuously.md)).
+  A1–A5 and B1–B4 were merged together from `v2/foundations` (pull request #2).
 - **Implements:** ADR-0002, 0003, 0004, 0005, 0006, 0010, 0012, 0014, 0015 (partially: the parts listed below)
 
 ## 1. Goal
