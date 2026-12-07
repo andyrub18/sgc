@@ -11,10 +11,12 @@
   </PropertyGroup>
 
   <ItemGroup Label="Persistence">
-    <!-- MIT. Stays on 10.0.x: EF Core 11 targets .NET 11. -->
+    <!-- MIT. Stays on 10.0.x: EF Core 11 targets .NET 11. Brought in by the Npgsql provider; pinned here for every project. -->
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
     <!-- PostgreSQL license (allowed by ADR-0015). Requires EF Core 10.0.15 or later within 10.x. -->
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+    <!-- Apache-2.0, by the Npgsql maintainer. snake_case names for tables, columns, keys and indexes (C2). Stays on 10.0.x with EF Core. -->
+    <PackageVersion Include="EFCore.NamingConventions" Version="10.0.1" />
   </ItemGroup>
 
   <ItemGroup Label="Aspire (local orchestration)">
@@ -31,5 +33,7 @@
     <!-- MIT. Already brought in by ArchUnitNET (same version); referenced directly to read method bodies in SystemClockTests.
          Transitive pinning makes this the version ArchUnitNET gets too: bump the two together. -->
     <PackageVersion Include="Mono.Cecil" Version="0.11.6" />
+    <!-- MIT, and so are its dependencies (Docker.DotNet.Enhanced, SSH.NET, SharpZipLib). Real Postgres in integration tests; needs Docker. -->
+    <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
   </ItemGroup>
 </Project>
