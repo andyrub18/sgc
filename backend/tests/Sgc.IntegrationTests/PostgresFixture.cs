@@ -1,5 +1,6 @@
 using Npgsql;
 using Sgc.IntegrationTests;
+using Sgc.Shared.Infrastructure.Persistence;
 using Testcontainers.PostgreSql;
 
 [assembly: AssemblyFixture(typeof(PostgresFixture))]
@@ -12,11 +13,14 @@ namespace Sgc.IntegrationTests;
 /// </summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
-    /// <summary>A login role without superuser rights, like the application's <c>sgc_app</c>: row-level security applies to it.</summary>
-    public const string AppRole = "sgc_test_app";
+    /// <summary>
+    /// The application's role, without superuser rights: row-level security applies to it. It has the real name,
+    /// so that a migration naming it (<c>REVOKE … FROM sgc_app</c>, F1) runs here too.
+    /// </summary>
+    public const string AppRole = DatabaseRoles.AppRole;
 
     // The image of the local environment (ADR-0004, task H1): keep the two equal.
-    private const string Image = "pgvector/pgvector:0.8.7-pg18";
+    internal const string Image = "pgvector/pgvector:0.8.7-pg18";
 
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder(Image).Build();
     private readonly string _appRolePassword = Guid.NewGuid().ToString("N"); // generated per run, never stored

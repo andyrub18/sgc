@@ -37,6 +37,9 @@
     <!-- MIT. Keep equal to aspire.cli in /.config/dotnet-tools.json: the AppHost builds with that CLI. -->
     <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.1" />
     <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.1" />
+    <!-- MIT. Postgres for local development (H1): readiness check, data volume, init scripts. Keycloak and Mailpit run as plain
+         containers: Aspire's Keycloak integration is still a preview, and Mailpit has no official one. -->
+    <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="17.0.1" />
   </ItemGroup>
 
   <ItemGroup Label="Tests">
