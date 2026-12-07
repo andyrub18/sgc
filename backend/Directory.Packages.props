@@ -1,0 +1,15 @@
+<Project>
+  <!--
+    Central Package Management: every NuGet version is set here and nowhere else.
+    Before adding a package, check its license (ADR-0015) and make sure a short helper
+    can't do the job (CLAUDE.md, rule 7). Exact versions only.
+  -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Versions set here also apply to transitive dependencies. -->
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+  </ItemGroup>
+</Project>

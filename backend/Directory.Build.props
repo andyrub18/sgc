@@ -1,0 +1,36 @@
+<Project>
+  <!-- Build settings shared by every backend project. The SDK is pinned by /global.json (ADR-0017). -->
+
+  <PropertyGroup Label="Language and target">
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Quality gates">
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <!-- Makes the .editorconfig style and naming rules part of the build. -->
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- Required for the unused-using rule (IDE0005) to run in the build. Missing XML comments are not an error. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Dependencies (ADR-0015)">
+    <!-- packages.lock.json pins the full graph; CI restores in locked mode and fails on drift. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
+    <!-- Check direct and transitive packages against known vulnerabilities. -->
+    <NuGetAuditMode>all</NuGetAuditMode>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Metadata (ADR-0016)">
+    <Product>SGC</Product>
+    <Authors>Anderson Ruban</Authors>
+    <Copyright>Copyright (C) 2026 Anderson Ruban</Copyright>
+    <!-- Core license. backend/src/Ee/ will override this with the commercial license. -->
+    <PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+</Project>

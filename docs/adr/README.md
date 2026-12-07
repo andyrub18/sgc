@@ -7,6 +7,7 @@ ADR that supersedes the old one, and set the old one's status to `Superseded by 
 - Template: [0000-template.md](0000-template.md)
 - Create a new one with the `/adr` skill, or copy the template by hand.
 - Statuses: `Proposed` → `Accepted` → (`Deprecated` | `Superseded by ADR-XXXX`). `Rejected` is also valid.
+  When a later ADR changes only one detail, the old one becomes `Accepted, amended by ADR-XXXX`.
 
 ## Index
 
@@ -14,7 +15,7 @@ ADR that supersedes the old one, and set the old one's status to `Superseded by 
 | --- | --- | --- |
 | [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
 | [0002](0002-modular-monolith-dotnet.md) | Modular monolith on .NET 10 | Accepted |
-| [0003](0003-monorepo-and-rewrite-strategy.md) | Monorepo layout and rewrite strategy | Accepted |
+| [0003](0003-monorepo-and-rewrite-strategy.md) | Monorepo layout and rewrite strategy | Accepted, amended by [0017](0017-dotnet-sdk-pin-and-tools-at-repository-root.md) |
 | [0004](0004-postgresql-single-datastore.md) | PostgreSQL as the single datastore | Accepted |
 | [0005](0005-multi-tenancy-shared-database-rls.md) | Multi-tenancy: shared database, tenant column, row-level security | Accepted |
 | [0006](0006-authentication-keycloak-oidc-bff.md) | Authentication delegated to Keycloak (OIDC) behind a cookie BFF | Accepted |
@@ -28,3 +29,4 @@ ADR that supersedes the old one, and set the old one's status to `Superseded by 
 | [0014](0014-tamper-evident-audit-log.md) | Tamper-evident, hash-chained audit log | Accepted |
 | [0015](0015-dependency-licensing-policy.md) | Dependency licensing policy | Accepted |
 | [0016](0016-project-license-and-open-core.md) | Project license and open-core model (AGPL-3.0-only core + commercial `ee/`) | Accepted |
+| [0017](0017-dotnet-sdk-pin-and-tools-at-repository-root.md) | .NET SDK pin and tool manifest at the repository root | Accepted |

@@ -1,6 +1,6 @@
 # ADR-0003: Monorepo layout and rewrite strategy
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0017](0017-dotnet-sdk-pin-and-tools-at-repository-root.md) (`global.json` and the tool manifest move to the root)
 - **Date:** 2026-12-06
 - **Related:** [ADR-0002](0002-modular-monolith-dotnet.md), [ADR-0012](0012-frontend-react-spa.md), [Phase 0](../phases/00-foundations.md)
 

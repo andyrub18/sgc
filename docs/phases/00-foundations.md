@@ -36,8 +36,9 @@ audit chain, generated API client, migrated React shell, CI). Every later phase 
 ## 3. Target layout at the end of Phase 0
 
 ```text
+global.json  .config/dotnet-tools.json  # at the repository root (ADR-0017)
 backend/
-├── global.json  Sgc.slnx  Directory.Build.props  Directory.Packages.props  .config/dotnet-tools.json
+├── Sgc.slnx  Directory.Build.props  Directory.Packages.props
 ├── src/
 │   ├── Sgc.AppHost/                 # Aspire orchestration (dev only)
 │   ├── Sgc.ServiceDefaults/         # OpenTelemetry, health checks, resilience
@@ -83,13 +84,16 @@ Dockerfile
 
 ### B. Backend skeleton ([ADR-0002](../adr/0002-modular-monolith-dotnet.md))
 
-- [ ] **B1** `backend/global.json` pins SDK 10.0.x (`rollForward: latestFeature`).
+- [x] **B1** `global.json` **at the repository root** ([ADR-0017](../adr/0017-dotnet-sdk-pin-and-tools-at-repository-root.md)) pins SDK 10.0.x (`rollForward: latestFeature`).
   `Directory.Build.props`: `net10.0`, `Nullable=enable`, `ImplicitUsings=enable`, `TreatWarningsAsErrors=true`, `AnalysisLevel=latest-recommended`, `RestorePackagesWithLockFile=true`,
   `EnforceCodeStyleInBuild=true` (so the `.editorconfig` style and naming rules fail the build) and `GenerateDocumentationFile=true` with `CS1591` in `NoWarn` (required for the unused-`using` rule IDE0005).
   `Directory.Packages.props`: Central Package Management with transitive pinning.
+  *Done 2026-12-06. Checked with a throwaway project: SDK 10.0.404 resolves from the root, a clean build has zero warnings,
+  style violations fail the build, a per-project package version is rejected (NU1008), and a CI-mode locked restore passes.
+  Also sets the ADR-0016 metadata (`PackageLicenseExpression=AGPL-3.0-only`, authors, copyright).*
 - [ ] **B2** Create the projects in §3 and the solution `Sgc.slnx`. Project references follow the module rules (Host → modules; modules → Kernel, Infrastructure, and other modules' Contracts only).
 - [ ] **B3** Module registration convention: each module exposes one public static class, e.g. `TenancyModule.AddTenancyModule(IServiceCollection, IConfiguration)` and `TenancyModule.MapTenancyEndpoints(IEndpointRouteBuilder)`. Everything else is `internal`.
-- [ ] **B4** `.config/dotnet-tools.json` with `dotnet-ef` pinned.
+- [ ] **B4** `.config/dotnet-tools.json` **at the repository root** (ADR-0017) with `dotnet-ef` pinned.
 
 **Acceptance:** `dotnet build backend/Sgc.slnx` passes with zero warnings. `dotnet test` runs (even if few tests exist yet).
 
