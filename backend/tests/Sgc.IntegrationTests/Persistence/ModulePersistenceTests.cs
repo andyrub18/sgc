@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using Sgc.Shared.Infrastructure.Persistence;
+using Sgc.Shared.Infrastructure.Tenancy;
 using Sgc.Shared.Kernel;
 
 namespace Sgc.IntegrationTests.Persistence;
@@ -15,14 +15,16 @@ public sealed class ModulePersistenceTests(PostgresFixture postgres)
     {
         var connectionString = await postgres.CreateDatabaseAsync(Ct);
         await using var context = new HistoryProbeDbContext(
-            new DbContextOptionsBuilder<HistoryProbeDbContext>().UseModulePostgres(connectionString, HistoryProbeDbContext.Schema).Options);
+            new DbContextOptionsBuilder<HistoryProbeDbContext>().UseModulePostgres(connectionString, HistoryProbeDbContext.Schema).Options,
+            new TenantContext());
 
         await context.Database.MigrateAsync(Ct);
 
-        var schemas = await QueryAsync(
+        var schemas = await PostgresFixture.QueryAsync(
             connectionString,
             "SELECT table_schema FROM information_schema.tables WHERE table_name = '__ef_migrations_history'",
-            reader => reader.GetString(0));
+            reader => reader.GetString(0),
+            Ct);
         Assert.Equal([HistoryProbeDbContext.Schema], schemas);
     }
 
@@ -31,10 +33,11 @@ public sealed class ModulePersistenceTests(PostgresFixture postgres)
     {
         var connectionString = await CreateShelfDatabaseAsync();
 
-        var columns = await QueryAsync(
+        var columns = await PostgresFixture.QueryAsync(
             connectionString,
             "SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = 'shelf' AND table_name = 'shelf_items'",
-            reader => (Name: reader.GetString(0), Type: reader.GetString(1)));
+            reader => (Name: reader.GetString(0), Type: reader.GetString(1)),
+            Ct);
 
         Assert.Equal(
             [("created_at", "timestamp with time zone"), ("display_name", "text"), ("id", "uuid"), ("tenant_id", "uuid")],
@@ -113,23 +116,7 @@ public sealed class ModulePersistenceTests(PostgresFixture postgres)
     }
 
     private static ShelfDbContext Shelf(string connectionString) =>
-        new(new DbContextOptionsBuilder<ShelfDbContext>().UseModulePostgres(connectionString, ShelfDbContext.Schema).Options);
-
-    private static async Task<List<T>> QueryAsync<T>(string connectionString, string sql, Func<NpgsqlDataReader, T> read)
-    {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync(Ct);
-        await using var command = new NpgsqlCommand(sql, connection);
-        await using var reader = await command.ExecuteReaderAsync(Ct);
-
-        var rows = new List<T>();
-        while (await reader.ReadAsync(Ct))
-        {
-            rows.Add(read(reader));
-        }
-
-        return rows;
-    }
+        new(new DbContextOptionsBuilder<ShelfDbContext>().UseModulePostgres(connectionString, ShelfDbContext.Schema).Options, new TenantContext());
 
     internal sealed class ShelfItem
     {
@@ -153,7 +140,8 @@ public sealed class ModulePersistenceTests(PostgresFixture postgres)
 
     // Test contexts configure their model in ConfigureModel, never through IEntityTypeConfiguration classes:
     // ModuleDbContext applies every configuration in the assembly, and this assembly holds two contexts.
-    internal sealed class ShelfDbContext(DbContextOptions<ShelfDbContext> options) : ModuleDbContext(options, Schema)
+    internal sealed class ShelfDbContext(DbContextOptions<ShelfDbContext> options, ITenantContext tenantContext)
+        : ModuleDbContext(options, Schema, tenantContext)
     {
         internal const string Schema = "shelf";
 
@@ -166,7 +154,8 @@ public sealed class ModulePersistenceTests(PostgresFixture postgres)
     }
 
     /// <summary>A module with no tables yet: migrating it only creates its schema and its history table.</summary>
-    internal sealed class HistoryProbeDbContext(DbContextOptions<HistoryProbeDbContext> options) : ModuleDbContext(options, Schema)
+    internal sealed class HistoryProbeDbContext(DbContextOptions<HistoryProbeDbContext> options, ITenantContext tenantContext)
+        : ModuleDbContext(options, Schema, tenantContext)
     {
         internal const string Schema = "history_probe";
     }

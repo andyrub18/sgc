@@ -22,14 +22,14 @@ Below, `<Module>` is the module name given (**$ARGUMENTS**, PascalCase) and `<mo
 2. Folders: `Domain/`, `Features/`, `Infrastructure/` (with `Migrations/`), plus `Contracts/Events/`, `Contracts/Queries/`.
 3. `Contracts/Permissions.cs`: permission constants `"<module>.<resource>.<action>"` (lowercase module name), registered in the permission catalog.
 4. `Infrastructure/<Module>DbContext.cs`:
-   - `internal sealed class <Module>DbContext(DbContextOptions<<Module>DbContext> options) : ModuleDbContext(options, Schema)` with `internal const string Schema = "<module>";`
-     (lowercase letters, digits and underscores);
+   - `internal sealed class <Module>DbContext(DbContextOptions<<Module>DbContext> options, ITenantContext tenantContext) : ModuleDbContext(options, Schema, tenantContext)`
+     with `internal const string Schema = "<module>";` (lowercase letters, digits and underscores);
    - `ModuleDbContext` applies the schema, the assembly's `IEntityTypeConfiguration<T>` classes, strongly-typed id converters (module, Contracts and Kernel),
-     `timestamptz` and application-generated keys (and the tenant query filters from Phase 0 task C3). Anything else goes in `ConfigureModel`;
+     `timestamptz`, application-generated keys, and the `"tenant"` query filter on `ITenantOwned` entities. Anything else goes in `ConfigureModel`;
    - registered with `services.AddModuleDbContext<<Module>DbContext>(configuration, <Module>DbContext.Schema)`:
-     snake_case names and the migrations history table inside the module schema;
+     snake_case names, the migrations history table inside the module schema, and the tenant interceptors (stamping on save, `app.tenant_id` on each connection);
    - `Infrastructure/<Module>DesignTimeDbContextFactory.cs`: an `internal sealed` `IDesignTimeDbContextFactory<<Module>DbContext>` returning
-     `new(new DbContextOptionsBuilder<<Module>DbContext>().UseModulePostgres("Host=design-time", <Module>DbContext.Schema).Options)`,
+     `new(new DbContextOptionsBuilder<<Module>DbContext>().UseModulePostgres("Host=design-time", <Module>DbContext.Schema).Options, new TenantContext())`,
      and a `Microsoft.EntityFrameworkCore.Design` reference with `PrivateAssets="all"`, so that `dotnet ef migrations add` works.
 5. `<Module>Module.cs`, the only public implementation type:
    - `Add<Module>Module(this IServiceCollection, IConfiguration)` registers the DbContext (app role connection, tenancy and RLS interceptors), handlers, validators and Wolverine handler discovery;

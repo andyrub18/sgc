@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Sgc.Shared.Infrastructure.Tenancy;
 
 namespace Sgc.Shared.Infrastructure.Persistence;
 
@@ -15,7 +16,8 @@ public static partial class ModuleDbContextRegistration
     public const string MigrationsHistoryTable = "__ef_migrations_history";
 
     /// <summary>
-    /// Registers <typeparamref name="TContext"/> with <see cref="UseModulePostgres(DbContextOptionsBuilder, string, string)"/>.
+    /// Registers <typeparamref name="TContext"/> with <see cref="UseModulePostgres(DbContextOptionsBuilder, string, string)"/>,
+    /// and the scoped tenant context it needs.
     /// The connection string is read when the context is first resolved, so a host can start before a database is configured.
     /// </summary>
     /// <param name="services">The service collection.</param>
@@ -28,17 +30,18 @@ public static partial class ModuleDbContextRegistration
         where TContext : ModuleDbContext
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        ThrowIfInvalidSchema(schema);
+        ThrowIfInvalidIdentifier(schema, nameof(schema));
 
-        return services.AddDbContext<TContext>(options => options.UseModulePostgres(
+        return services.AddTenantContext().AddDbContext<TContext>(options => options.UseModulePostgres(
             configuration.GetConnectionString(ConnectionStringName)
                 ?? throw new InvalidOperationException($"The connection string '{ConnectionStringName}' is not configured."),
             schema));
     }
 
     /// <summary>
-    /// Configures Npgsql with snake_case names, and keeps the migrations history in <paramref name="schema"/>
-    /// (<c>&lt;schema&gt;.__ef_migrations_history</c>). Use it directly in design-time factories and tests.
+    /// Configures Npgsql with snake_case names, keeps the migrations history in <paramref name="schema"/>
+    /// (<c>&lt;schema&gt;.__ef_migrations_history</c>), and adds the tenant interceptors: tenant stamping on save,
+    /// and the row-level security setting on every connection (ADR-0005). Use it directly in design-time factories and tests.
     /// </summary>
     /// <param name="optionsBuilder">The options to configure.</param>
     /// <param name="connectionString">The Postgres connection string.</param>
@@ -49,11 +52,12 @@ public static partial class ModuleDbContextRegistration
         string schema)
     {
         ArgumentNullException.ThrowIfNull(optionsBuilder);
-        ThrowIfInvalidSchema(schema);
+        ThrowIfInvalidIdentifier(schema, nameof(schema));
 
         return optionsBuilder
             .UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable(MigrationsHistoryTable, schema))
-            .UseSnakeCaseNamingConvention();
+            .UseSnakeCaseNamingConvention()
+            .AddInterceptors(TenantSaveChangesInterceptor.Instance, TenantRlsConnectionInterceptor.Instance);
     }
 
     /// <inheritdoc cref="UseModulePostgres(DbContextOptionsBuilder, string, string)"/>
@@ -64,18 +68,18 @@ public static partial class ModuleDbContextRegistration
         where TContext : ModuleDbContext =>
         (DbContextOptionsBuilder<TContext>)UseModulePostgres((DbContextOptionsBuilder)optionsBuilder, connectionString, schema);
 
-    /// <summary>Schemas are unquoted Postgres identifiers, so that grants and SQL can name them as written.</summary>
-    internal static void ThrowIfInvalidSchema(string schema)
+    /// <summary>Schema and table names are unquoted Postgres identifiers, so that grants and SQL can name them as written.</summary>
+    internal static void ThrowIfInvalidIdentifier(string name, string paramName)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(schema);
-        if (!SchemaName().IsMatch(schema))
+        ArgumentException.ThrowIfNullOrWhiteSpace(name, paramName);
+        if (!Identifier().IsMatch(name))
         {
             throw new ArgumentException(
-                $"'{schema}' is not a valid schema name: use lowercase letters, digits and underscores, starting with a letter.",
-                nameof(schema));
+                $"'{name}' is not a valid name: use lowercase letters, digits and underscores, starting with a letter.",
+                paramName);
         }
     }
 
     [GeneratedRegex("^[a-z][a-z0-9_]*$")]
-    private static partial Regex SchemaName();
+    private static partial Regex Identifier();
 }

@@ -1,0 +1,230 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Npgsql;
+using Sgc.Shared.Infrastructure.Persistence;
+using Sgc.Shared.Infrastructure.Tenancy;
+using Sgc.Shared.Kernel;
+
+namespace Sgc.IntegrationTests.Tenancy;
+
+/// <summary>
+/// ADR-0005's two layers against a real Postgres: the EF Core query filter and interceptors, and row-level security.
+/// Each layer is also checked alone: the superuser bypasses row-level security, and raw SQL bypasses the query filter.
+/// </summary>
+public sealed class TenantIsolationTests(PostgresFixture postgres)
+{
+    private static readonly TenantId _tenantA = TenantId.New();
+    private static readonly TenantId _tenantB = TenantId.New();
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task EachTenant_SeesOnlyItsOwnRows()
+    {
+        var database = await CreateSeededDatabaseAsync();
+
+        Assert.Equal(["note of A"], await TextsAsync(database.App, _tenantA));
+        Assert.Equal(["note of B"], await TextsAsync(database.App, _tenantB));
+    }
+
+    [Fact]
+    public async Task QueryFilter_AloneKeepsTenantsApart()
+    {
+        var database = await CreateSeededDatabaseAsync();
+
+        // The superuser bypasses row-level security, so only the query filter is at work here.
+        await using var context = Notes(database.Admin, _tenantA);
+        Assert.Equal(["note of A"], await context.Notes.Select(note => note.Text).ToListAsync(Ct));
+        Assert.Equal(2, await context.Notes.IgnoreQueryFilters().CountAsync(Ct));
+    }
+
+    [Fact]
+    public async Task RowLevelSecurity_AloneKeepsTenantsApart()
+    {
+        var database = await CreateSeededDatabaseAsync();
+        await using var context = Notes(database.App, _tenantB);
+
+        Assert.Equal(["note of B"], await context.Notes.IgnoreQueryFilters().Select(note => note.Text).ToListAsync(Ct));
+        Assert.Equal(["note of B"], await context.Database.SqlQuery<string>($"SELECT text AS \"Value\" FROM notes.notes").ToListAsync(Ct));
+    }
+
+    [Fact]
+    public async Task SaveChanges_StampsTheCurrentTenantOnNewRows()
+    {
+        var database = await CreateSeededDatabaseAsync();
+
+        var tenants = await PostgresFixture.QueryAsync(
+            database.Admin, "SELECT text, tenant_id FROM notes.notes ORDER BY text", reader => (reader.GetString(0), reader.GetGuid(1)), Ct);
+
+        Assert.Equal([("note of A", _tenantA.Value), ("note of B", _tenantB.Value)], tenants);
+    }
+
+    [Fact]
+    public async Task SaveChanges_RefusesARowOfAnotherTenant()
+    {
+        var database = await CreateSeededDatabaseAsync();
+        await using var context = Notes(database.App, _tenantB);
+
+        context.Notes.Add(new Note { TenantId = _tenantA, Text = "forged" });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync(Ct));
+        Assert.Equal(2, await CountAllAsync(database.Admin));
+    }
+
+    [Fact]
+    public async Task SaveChanges_RefusesToMoveARowToAnotherTenant()
+    {
+        var database = await CreateSeededDatabaseAsync();
+        await using var context = Notes(database.App, _tenantB);
+        var note = await context.Notes.SingleAsync(Ct);
+
+        context.Entry(note).Property(nameof(Note.TenantId)).CurrentValue = _tenantA;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync(Ct));
+    }
+
+    [Fact]
+    public async Task RowLevelSecurity_RejectsAnInsertForAnotherTenant()
+    {
+        var database = await CreateSeededDatabaseAsync();
+        await using var context = Notes(database.App, _tenantB);
+
+        // Raw SQL skips the interceptor; the policy's WITH CHECK still refuses the row.
+        var error = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlAsync(
+            $"INSERT INTO notes.notes (id, tenant_id, text) VALUES ({Guid.CreateVersion7()}, {_tenantA.Value}, 'forged')", Ct));
+
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, error.SqlState);
+        Assert.Equal(2, await CountAllAsync(database.Admin));
+    }
+
+    [Fact]
+    public async Task WithoutATenant_QueriesAndWritesFail_AndRawSqlSeesNoRows()
+    {
+        var database = await CreateSeededDatabaseAsync();
+        await using var context = Notes(database.App, tenant: null);
+
+        await Assert.ThrowsAnyAsync<InvalidOperationException>(() => context.Notes.ToListAsync(Ct));
+        Assert.Empty(await context.Database.SqlQuery<string>($"SELECT text AS \"Value\" FROM notes.notes").ToListAsync(Ct));
+
+        context.Notes.Add(new Note { Text = "unscoped" });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync(Ct));
+    }
+
+    [Fact]
+    public async Task APooledConnection_NeverKeepsThePreviousTenant()
+    {
+        var database = await CreateSeededDatabaseAsync();
+
+        // One pooled connection, and no session reset when it goes back to the pool: the next context reuses its settings.
+        var pooled = new NpgsqlConnectionStringBuilder(database.App) { Pooling = true, MaxPoolSize = 1, NoResetOnClose = true }.ConnectionString;
+        try
+        {
+            Assert.Equal(["note of A"], await TextsAsync(pooled, _tenantA));
+
+            await using (var unscoped = Notes(pooled, tenant: null))
+            {
+                Assert.Empty(await unscoped.Database.SqlQuery<string>($"SELECT text AS \"Value\" FROM notes.notes").ToListAsync(Ct));
+            }
+
+            Assert.Equal(["note of B"], await TextsAsync(pooled, _tenantB));
+        }
+        finally
+        {
+            await using var connection = new NpgsqlConnection(pooled);
+            NpgsqlConnection.ClearPool(connection);
+        }
+    }
+
+    [Fact]
+    public async Task EnableTenantRls_CreatesAnEnabledAndForcedPolicy()
+    {
+        var database = await CreateSeededDatabaseAsync();
+
+        var table = await PostgresFixture.QueryAsync(
+            database.Admin,
+            "SELECT c.relrowsecurity, c.relforcerowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace"
+            + " WHERE n.nspname = 'notes' AND c.relname = 'notes'",
+            reader => (Enabled: reader.GetBoolean(0), Forced: reader.GetBoolean(1)),
+            Ct);
+        var policies = await PostgresFixture.QueryAsync(
+            database.Admin, "SELECT policyname FROM pg_policies WHERE schemaname = 'notes' AND tablename = 'notes'", reader => reader.GetString(0), Ct);
+
+        Assert.Equal([(true, true)], table);
+        Assert.Equal([TenantRlsMigrationExtensions.PolicyName], policies);
+    }
+
+    // A database with notes.notes under row-level security, readable and writable by the app role,
+    // and one note per tenant written through EF Core as that role.
+    private async Task<(string Admin, string App)> CreateSeededDatabaseAsync()
+    {
+        var admin = await postgres.CreateDatabaseAsync(Ct);
+        await using (var context = Notes(admin, tenant: null))
+        {
+            await context.Database.EnsureCreatedAsync(Ct);
+        }
+
+        var migration = new MigrationBuilder("Npgsql.EntityFrameworkCore.PostgreSQL");
+        migration.EnableTenantRls(NotesDbContext.Schema, "notes");
+        var enableRls = string.Join(Environment.NewLine, migration.Operations.Cast<SqlOperation>().Select(operation => operation.Sql));
+        await PostgresFixture.ExecuteAsync(
+            admin,
+            $"""
+            {enableRls}
+            GRANT USAGE ON SCHEMA notes TO {PostgresFixture.AppRole};
+            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA notes TO {PostgresFixture.AppRole};
+            """,
+            Ct);
+
+        var app = postgres.AsAppRole(admin);
+        foreach (var (tenant, text) in new[] { (_tenantA, "note of A"), (_tenantB, "note of B") })
+        {
+            await using var context = Notes(app, tenant);
+            context.Notes.Add(new Note { Text = text }); // TenantId left empty: the interceptor stamps it
+            await context.SaveChangesAsync(Ct);
+        }
+
+        return (admin, app);
+    }
+
+    private static async Task<List<string>> TextsAsync(string connectionString, TenantId tenant)
+    {
+        await using var context = Notes(connectionString, tenant);
+        return await context.Notes.Select(note => note.Text).ToListAsync(Ct);
+    }
+
+    private static async Task<int> CountAllAsync(string adminConnectionString) =>
+        (await PostgresFixture.QueryAsync(adminConnectionString, "SELECT count(*) FROM notes.notes", reader => reader.GetInt64(0), Ct)) is [var count]
+            ? (int)count
+            : throw new InvalidOperationException("count(*) returned no row.");
+
+    private static NotesDbContext Notes(string connectionString, TenantId? tenant)
+    {
+        var tenantContext = new TenantContext();
+        if (tenant is { } tenantId)
+        {
+            tenantContext.Set(tenantId);
+        }
+
+        return new NotesDbContext(
+            new DbContextOptionsBuilder<NotesDbContext>().UseModulePostgres(connectionString, NotesDbContext.Schema).Options,
+            tenantContext);
+    }
+
+    internal sealed class Note : ITenantOwned
+    {
+        public Guid Id { get; init; } = Guid.CreateVersion7();
+
+        public TenantId TenantId { get; init; }
+
+        public string Text { get; set; } = "";
+    }
+
+    internal sealed class NotesDbContext(DbContextOptions<NotesDbContext> options, ITenantContext tenantContext)
+        : ModuleDbContext(options, Schema, tenantContext)
+    {
+        internal const string Schema = "notes";
+
+        public DbSet<Note> Notes => Set<Note>();
+    }
+}

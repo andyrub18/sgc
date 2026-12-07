@@ -132,10 +132,24 @@ Dockerfile
     It checks the history table location, column names and types, UTC round trips, an `xmin` conflict, and a child entity added to a loaded aggregate.*
   - *Packages: `EFCore.NamingConventions` 10.0.1 (Apache-2.0); `Testcontainers.PostgreSql` 4.17.0 (MIT, tests only).
     The Npgsql provider moves from the tests to Shared.Infrastructure, together with the ASP.NET Core framework reference that `IConfiguration` needs.*
-- [ ] **C3 Tenancy plumbing** ([ADR-0005](../adr/0005-multi-tenancy-shared-database-rls.md)):
+- [x] **C3 Tenancy plumbing** ([ADR-0005](../adr/0005-multi-tenancy-shared-database-rls.md)):
   - `ITenantContext`, resolution middleware (`Single` mode implemented; a `Host` strategy exists behind the interface with unit tests);
   - `ITenantOwned` with the global query-filter convention, and a `SaveChanges` tenant stamping/guard interceptor;
   - the RLS `DbConnectionInterceptor` (`set_config('app.tenant_id', …)`) and the migration helper `EnableTenantRls(schema, table)`.
+
+  *Done 2026-12-07.*
+  - *`ITenantOwned` is in Kernel. `ITenantContext` and its scoped `TenantContext` can be set once per scope; reading it without a tenant throws (fail closed).*
+  - *`AddTenantResolution(configuration)` and `UseTenantResolution()`: `Tenancy:Mode` picks the `Single` (default) or `Host` (`{slug}.{SaasDomain}`) strategy, with options checked at startup.
+    The middleware maps the slug to a tenant through `ITenantDirectory` and answers 404 for an unknown tenant. **E1** implements the directory in the Tenancy module,
+    adds the `Tenancy` settings and puts `UseTenantResolution()` in the Host pipeline, before authentication.*
+  - *`ModuleDbContext` takes the `ITenantContext` and adds a named `"tenant"` query filter to every root `ITenantOwned` entity, after `ConfigureModel`.*
+  - *`UseModulePostgres` adds two stateless interceptors that read the tenant from the context being used.
+    One stamps the tenant on new entities and refuses another tenant's entity or a changed tenant. The other runs `set_config('app.tenant_id', …)` on every connection open,
+    with an empty value when there is no tenant, so a pooled connection never keeps the previous tenant.*
+  - *`EnableTenantRls` / `DisableTenantRls` (names checked as lowercase identifiers). The policy reads `NULLIF(current_setting('app.tenant_id', true), '')::uuid`,
+    so an unset or empty setting matches no row instead of failing the cast.*
+  - *Integration tests run as a role without superuser rights (a superuser bypasses row-level security). They cover each layer alone and both together: EF and raw SQL,
+    stamping, the guard, a `WITH CHECK` violation, no tenant, and a reused pooled connection without session reset.*
 - [ ] **C4 Errors and validation:**
   - `Result<T>`/`Error` in Kernel, mapped to RFC 9457 ProblemDetails (`AddProblemDetails`, global exception handler with no stack traces outside Development);
   - FluentValidation through a generic endpoint filter, giving `400` with field errors.
@@ -294,4 +308,7 @@ Dockerfile
 
 ## 8. Follow-ups
 
-None yet. Add items discovered during Phase 0 that belong to later phases.
+Items discovered during Phase 0 that belong to later phases.
+
+- **Phase 5, `Host` tenancy mode:** after authentication, check the user's `sgc:tenant_id` claim against the resolved tenant and answer 403 on a mismatch (ADR-0005).
+  In `Single` mode every user belongs to the one tenant, so Phase 0 doesn't need it. Also add verified custom domains to the `Host` strategy and restrict accepted host names.

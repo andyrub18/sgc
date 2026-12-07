@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Sgc.Shared.Infrastructure.Persistence;
+using Sgc.Shared.Infrastructure.Tenancy;
 using Sgc.Shared.Kernel;
 
 namespace Sgc.Shared.Tests.Persistence;
@@ -62,6 +63,20 @@ public sealed class ModuleDbContextTests
     }
 
     [Fact]
+    public void TenantOwnedEntities_GetTheTenantQueryFilter_NextToTheModulesOwnFilters()
+    {
+        var filters = Entity<ShelfItem>().GetDeclaredQueryFilters().Select(filter => filter.Key).Order(StringComparer.Ordinal);
+
+        Assert.Equal(["not_archived", ModuleDbContext.TenantQueryFilter], filters);
+    }
+
+    [Fact]
+    public void OtherEntities_GetNoTenantQueryFilter()
+    {
+        Assert.Empty(Entity<ShelfLabel>().GetDeclaredQueryFilters());
+    }
+
+    [Fact]
     public void XminConcurrencyToken_MapsToTheSystemColumn()
     {
         var xmin = Entity<ShelfItem>().FindProperty(ConcurrencyTokenExtensions.XminColumn);
@@ -77,7 +92,7 @@ public sealed class ModuleDbContextTests
     [Fact]
     public void XminConcurrencyToken_AddsNoColumn()
     {
-        using var context = new ShelfDbContext(Options());
+        using var context = new ShelfDbContext(Options(), new TenantContext());
 
         var script = context.Database.GenerateCreateScript();
 
@@ -110,7 +125,7 @@ public sealed class ModuleDbContextTests
         // As if a module registered its context with another module's schema: the history table would land there.
         var options = new DbContextOptionsBuilder<ShelfDbContext>().UseModulePostgres(ConnectionString, "other").Options;
 
-        var error = Assert.Throws<InvalidOperationException>(() => new ShelfDbContext(options));
+        var error = Assert.Throws<InvalidOperationException>(() => new ShelfDbContext(options, new TenantContext()));
         Assert.Contains("'other'", error.Message, StringComparison.Ordinal);
     }
 
@@ -119,7 +134,7 @@ public sealed class ModuleDbContextTests
     {
         var options = new DbContextOptionsBuilder<ShelfDbContext>().UseNpgsql(ConnectionString).Options;
 
-        Assert.Throws<InvalidOperationException>(() => new ShelfDbContext(options));
+        Assert.Throws<InvalidOperationException>(() => new ShelfDbContext(options, new TenantContext()));
     }
 
     [Fact]
@@ -158,7 +173,7 @@ public sealed class ModuleDbContextTests
 
     private static IModel BuildModel()
     {
-        using var context = new ShelfDbContext(Options());
+        using var context = new ShelfDbContext(Options(), new TenantContext());
         return context.GetService<IDesignTimeModel>().Model;
     }
 
@@ -178,7 +193,7 @@ public sealed class ModuleDbContextTests
         public static ShelfItemId From(Guid value) => new(value);
     }
 
-    internal sealed class ShelfItem
+    internal sealed class ShelfItem : ITenantOwned
     {
         public ShelfItemId Id { get; init; }
 
@@ -191,6 +206,8 @@ public sealed class ModuleDbContextTests
         public DateTime ImportedAt { get; init; }
 
         public DateOnly ReviewDueOn { get; init; }
+
+        public bool Archived { get; init; }
 
         public List<ShelfLabel> Labels { get; } = [];
     }
@@ -210,7 +227,8 @@ public sealed class ModuleDbContextTests
     }
 
     // Written the way new-module's template writes a module's DbContext.
-    internal sealed class ShelfDbContext(DbContextOptions<ShelfDbContext> options) : ModuleDbContext(options, Schema)
+    internal sealed class ShelfDbContext(DbContextOptions<ShelfDbContext> options, ITenantContext tenantContext)
+        : ModuleDbContext(options, Schema, tenantContext)
     {
         internal const string Schema = "shelf";
 
@@ -219,6 +237,8 @@ public sealed class ModuleDbContextTests
         public DbSet<ShelfLabel> ShelfLabels => Set<ShelfLabel>();
 
         protected override void ConfigureModel(ModelBuilder modelBuilder) =>
-            modelBuilder.Entity<ShelfItem>().HasXminConcurrencyToken();
+            modelBuilder.Entity<ShelfItem>()
+                .HasXminConcurrencyToken()
+                .HasQueryFilter("not_archived", item => !item.Archived); // a module's own filter, next to the tenant one
     }
 }
