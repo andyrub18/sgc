@@ -16,8 +16,8 @@ Modules/<Name>/Sgc.Modules.<Name>/
                      (start as a single <UseCase>.cs; split into files once it passes ~150 lines).
                      A use case that reacts to an event also holds its <Event>Handler adapter (see Messaging)
   Infrastructure/    <Name>DbContext, IEntityTypeConfiguration<T>, Migrations/, adapters
-  <Name>Module.cs    public static Add<Name>Module(...) / Map<Name>Endpoints(...). The only public type besides Contracts
-                     and message handler adapters (ADR-0019)
+  <Name>Module.cs    public static Add<Name>Module(...), Add<Name>Persistence(...) (see Migrations) and Map<Name>Endpoints(...).
+                     The only public type besides Contracts and message handler adapters (ADR-0019)
 Modules/<Name>/Sgc.Modules.<Name>.Contracts/
   Events/            integration events: public sealed records, past tense (VersionBecameEffective)
   Queries/           in-process query interfaces for other modules (I<Name>Queries)
@@ -120,11 +120,27 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/
 - `HasXminConcurrencyToken()` shows up in a migration as `AddColumn<uint>("xmin", type: "xid", rowVersion: true)`. The generated SQL has no statement for it. Leave it as it is.
 - Every new table with `tenant_id` calls `migrationBuilder.EnableTenantRls("<schema>", "<table>")` in the same migration.
   Dropping the table drops its policy; a migration that enables it on an existing table calls `DisableTenantRls` in `Down`.
+- The migration service applies them (`DatabaseMigration.RunAsync`), and the Host waits for it to complete. It runs, in order:
+  1. the default privileges for `sgc_app` (below);
+  2. Wolverine's storage;
+  3. each module's migrations, registered by `AddModuleDbContext`. Modules migrate in registration order, with no dependency between them:
+     a migration never uses another module's tables (ADR-0002);
+  4. it takes `sgc_app`'s rights away on every `__ef_migrations_history`, even when a module's migration failed;
+  5. in Development only, the development seeders.
+- The migration service calls each module's `Add<Name>Persistence` and nothing else of the module (architecture tests).
+  `Add<Name>Persistence` registers the DbContext and the development seeders only, and `Add<Name>Module` calls it.
+  Everything else (handlers, validators, hosted services, options) goes in `Add<Name>Module`: in the migration service, which runs as `sgc_migrator`,
+  it would bypass row-level security or fail on services only the Host has. The migration service never registers messaging.
+- Development data: an `internal sealed` `IDevelopmentSeeder`, registered in `Add<Name>Persistence` with `services.AddDevelopmentSeeder<T>()`.
+  - It runs on every start, so it adds only what's missing.
+  - Each seeder runs in its own scope, as `sgc_migrator`, without a tenant.
+  - It saves entities through its module's context, never raw SQL, so EF Core's tenant checks keep it to global rows.
+  - It saves nothing that raises an integration event: that throws, since messaging isn't registered.
 - Two database roles (`deploy/postgres/init/01-roles.sql`):
   - `sgc_migrator` runs the migrations and owns every schema and table. It has `BYPASSRLS`: row-level security is forced, so it applies to the owner too,
     and a data backfill in a migration is system work across every tenant. It never serves a request.
   - `sgc_app` is the Host's role: it owns nothing, and row-level security always applies to it. Never give it `BYPASSRLS`.
-  - Before anything else, the migration service sets default privileges (`DatabaseRoles.GrantAppRoleAsync`), so each object `sgc_migrator` creates
+  - Before anything else, the migration service sets default privileges, so each object `sgc_migrator` creates
     gives `sgc_app` its rights at creation: `USAGE` on schemas, `SELECT, INSERT, UPDATE, DELETE` on tables and views, `USAGE` on sequences.
     Write no `GRANT` to `sgc_app` in a migration.
   - A migration may take rights back on a table it creates, and nothing gives them back: `REVOKE UPDATE, DELETE ON <schema>.<table> FROM sgc_app`
@@ -168,7 +184,8 @@ Wolverine (ADR-0010) with a durable inbox and outbox in the `wolverine` schema. 
   - The adapter's only public members are `Task Handle(…)` or `Task HandleAsync(…)` methods with the parameters `(TEvent, IServiceProvider, CancellationToken)`,
     where `TEvent` is one concrete event. It has no fields. It's one line: the logic goes in the internal class it resolves, which the module registers.
   - Register the adapters with `services.AddMessageHandlers(typeof(<Name>Module).Assembly)`. Wolverine scans no other assembly.
-  - Resolving services from `IServiceProvider` is for adapters only. Everywhere else, take dependencies in the constructor.
+  - Resolving services from `IServiceProvider` is for adapters only, and for the migration service, which opens a scope per module and per seeder.
+    Everywhere else, take dependencies in the constructor.
 - **Idempotent:** delivery is at-least-once, so a handler may run twice. Use natural keys or a processed-message check. Keep handlers small and retry-safe.
 - **Tenant:** the handler runs in the tenant of the scope that saved its event. Its DbContext filters and stamps that tenant and sets it for row-level security.
   An event saved in a scope without a tenant is handled without one, so tenant-owned data stays out of reach.

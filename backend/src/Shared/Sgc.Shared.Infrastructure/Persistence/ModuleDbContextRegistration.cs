@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 using Sgc.Shared.Infrastructure.Messaging;
 using Sgc.Shared.Infrastructure.Tenancy;
@@ -19,7 +20,7 @@ public static partial class ModuleDbContextRegistration
 
     /// <summary>
     /// Registers <typeparamref name="TContext"/> with <see cref="UseModulePostgres(DbContextOptionsBuilder, string, string)"/>,
-    /// and the scoped tenant context it needs.
+    /// and the scoped tenant context it needs. Also registers its migrations, which the migration service applies (<see cref="DatabaseMigration"/>).
     /// The connection string is read when the context is first resolved, so a host can start before a database is configured.
     /// </summary>
     /// <param name="services">The service collection.</param>
@@ -33,6 +34,8 @@ public static partial class ModuleDbContextRegistration
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ThrowIfInvalidIdentifier(schema, nameof(schema));
+
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IModuleMigration>(new ModuleMigration<TContext>(schema)));
 
         return services.AddTenantContext().AddDbContext<TContext>(options => options.UseModulePostgres(
             configuration.GetConnectionString(ConnectionStringName)

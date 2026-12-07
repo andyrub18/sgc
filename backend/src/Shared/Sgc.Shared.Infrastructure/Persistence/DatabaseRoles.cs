@@ -4,7 +4,8 @@ namespace Sgc.Shared.Infrastructure.Persistence;
 
 /// <summary>
 /// The application's database role (ADR-0005): it reads and writes rows, owns nothing, and row-level security applies to it.
-/// The migration service creates the schemas as the role that owns them, and that role gives the application role the use of them.
+/// The migration service creates the schemas as the role that owns them, and that role gives the application role the use of them
+/// (<see cref="DatabaseMigration"/>).
 /// </summary>
 public static class DatabaseRoles
 {
@@ -36,7 +37,7 @@ public static class DatabaseRoles
     /// </remarks>
     /// <param name="connectionString">The connection, as the role that runs the migrations and owns what they create.</param>
     /// <param name="ct">Cancels the change, which runs in one transaction. The role must exist.</param>
-    public static async Task GrantAppRoleAsync(string connectionString, CancellationToken ct)
+    internal static async Task GrantAppRoleAsync(string connectionString, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
 
@@ -57,6 +58,51 @@ public static class DatabaseRoles
             connection,
             transaction);
         await command.ExecuteNonQueryAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    /// <summary>
+    /// Takes every right of <see cref="AppRole"/> away on the migration history tables the connected role owns
+    /// (<c>&lt;schema&gt;.__ef_migrations_history</c>): default privileges gave it the same rights as on any table,
+    /// but the Host never reads them, and they decide what the next migration does. Running it again changes nothing.
+    /// </summary>
+    /// <param name="connectionString">The connection, as the role that runs the migrations and owns what they create.</param>
+    /// <param name="ct">Cancels the change, which runs in one transaction.</param>
+    internal static async Task RevokeAppRoleOnMigrationsHistoryAsync(string connectionString, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+
+        // format() quotes the names, so a schema's name can't change the statement.
+        var statements = new List<string>();
+        await using (var query = new NpgsqlCommand(
+            """
+            SELECT format('REVOKE ALL ON TABLE %I.%I FROM %I', n.nspname, c.relname, @appRole)
+            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE c.relkind = 'r' AND c.relname = @history AND c.relowner = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+            ORDER BY n.nspname
+            """,
+            connection,
+            transaction))
+        {
+            query.Parameters.AddWithValue("appRole", AppRole);
+            query.Parameters.AddWithValue("history", ModuleDbContextRegistration.MigrationsHistoryTable);
+            await using var reader = await query.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                statements.Add(reader.GetString(0));
+            }
+        }
+
+        foreach (var statement in statements)
+        {
+            await using var revoke = new NpgsqlCommand(statement, connection, transaction);
+            await revoke.ExecuteNonQueryAsync(ct);
+        }
+
         await transaction.CommitAsync(ct);
     }
 }

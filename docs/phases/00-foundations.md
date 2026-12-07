@@ -304,6 +304,14 @@ Dockerfile
 - [ ] **E1** `Tenant` (global table `tenancy.tenants`): slug, display name, accent color, default locale, enabled locales, status.
   `Tenancy:Mode=Single`, `Tenancy:DefaultTenantSlug=demo`. The migration service seeds the `demo` tenant in Development.
 
+  *From H2:
+  - Register the `TenancyDbContext` and the `demo` seeder in `AddTenancyPersistence`, the seeder with `AddDevelopmentSeeder<T>()` (an `internal sealed` `IDevelopmentSeeder`).
+  - It runs after every migration, as `sgc_migrator` without a tenant, on every start of the migration service: add the tenant only when it's missing,
+    through `TenancyDbContext`.
+  - The migration service has no messaging, so creating the tenant must raise no integration event. Saving one would throw.
+  - The migration service doesn't get the Host's `Tenancy:*` settings. Read the slug the seeder uses and the one the Host resolves from one place,
+    so that they can't drift.*
+
   *From C3:*
   - *`Tenant` is configured with `IsGlobal()`;*
   - *keep the health endpoints (C7) out of tenant resolution, so liveness doesn't depend on the tenant directory;*
@@ -424,7 +432,7 @@ Dockerfile
   - *Checked by running the AppHost: every resource healthy, the `wolverine` schema owned by `sgc_migrator`, the Host connected as `sgc_app`.
     Checked again on the existing volumes, and on new ones. `DatabaseRolesTests` runs the init scripts and the grants in a container.
     `PostgresFixture`'s role is now named `sgc_app`, so that a migration naming it runs in the tests too.*
-- [ ] **H2** MigrationService: runs each module's migrations and Wolverine's storage schema as `sgc_migrator`, grants DML to `sgc_app`, seeds the dev tenant, then exits 0.
+- [x] **H2** MigrationService: runs each module's migrations and Wolverine's storage schema as `sgc_migrator`, grants DML to `sgc_app`, seeds the dev tenant, then exits 0.
 
   *From C5:
   - The worker already calls `MessagingRegistration.CreateMessageStorageAsync`, which creates or updates the `wolverine` schema and is safe to run again.
@@ -439,6 +447,29 @@ Dockerfile
   - Run the migrations after `DatabaseRoles.GrantAppRoleAsync`, which must stay first: default privileges only cover objects created after it.
   - Each `<schema>.__ef_migrations_history` gets `sgc_app`'s DML rights like any table, and the Host never needs them.
     After migrating a module, `REVOKE ALL ON <schema>.__ef_migrations_history FROM sgc_app`, with a test.*
+
+  *Done 2026-12-07. No module has a context or a migration yet, so H2 built what they plug into. The `demo` tenant comes with E1, which owns the `Tenant` entity.*
+  - *`DatabaseMigration.RunAsync` (Shared.Infrastructure) does what the worker used to do, in this order:
+    1. the default privileges for `sgc_app`;
+    2. Wolverine's storage;
+    3. each module's migrations, in registration order (`AddModuleDbContext` registers the context's migrations);
+    4. `REVOKE ALL` on every `__ef_migrations_history` from `sgc_app`, even when a module's migration failed
+       (EF Core commits the history table before the migrations);
+    5. in Development, every `IDevelopmentSeeder` (`AddDevelopmentSeeder<T>()`), each in a scope of its own.*
+  - *The worker passes `seedDevelopmentData` from the environment, and exits 1 on any failure, a stopped run included.
+    A launch profile sets Development for the migration service, as the Host's does.*
+  - *Each module now has `Add<Name>Persistence` (DbContext and seeders only), which `Add<Name>Module` calls. The migration service calls only that,
+    so it never builds the Host's services, hosted services or messaging as `sgc_migrator`. Architecture tests:
+    - `EveryModule_IsRegisteredInTheMigrationService`;
+    - `TheMigrationService_RegistersOnlyTheModulesPersistence`;
+    - `TheMigrationService_NeverRegistersMessaging`.*
+  - *`DatabaseMigrationTests` runs it as `sgc_migrator`, with two test modules (one with a migration), each test in a database of its own:
+    - each module migrated, its tables usable by `sgc_app` under row-level security;
+    - the history tables out of `sgc_app`'s reach, also after a module's migration fails;
+    - a scope per seeder;
+    - a second run changes nothing;
+    - the seeders run after the migrations, and only when asked;
+    - no connection string, no change.*
 - [ ] **H3** The Host connects as `sgc_app` **only** (verified by a test: `current_user = 'sgc_app'` and the role owns no tables).
 
   *From C3: the test also asserts `NOT rolsuper AND NOT rolbypassrls` for `sgc_app`; either one bypasses row-level security.*
@@ -467,6 +498,9 @@ Dockerfile
   - The rules exclude the `JasperFx.Generated` namespace, whose internal types the JasperFx source generator emits into every project that references Wolverine. New rules need the same exclusion.
   - Modules don't use Wolverine directly: `Module_DoesNotUseWolverineDirectly` keeps every `Wolverine.*` and `JasperFx.*` type, and `MessageTenantMiddleware`, out of module code.
   - Worth adding: modules don't call `CreateSavepoint` or `RollbackToSavepoint`. Rolling back to a savepoint doesn't drop the events saved after it (`backend.md`, Messaging).*
+
+  *From H2: only `Sgc.MigrationService` calls `DatabaseMigration.RunAsync` and `MessagingRegistration.CreateMessageStorageAsync`
+  (the Host never changes the schema). A Mono.Cecil rule, like `MigrationServiceTests`, can check it.*
 - [ ] **I2 Integration tests** (WebApplicationFactory + Testcontainers Postgres + test auth handler):
   - tenant isolation through EF **and** raw SQL;
   - every `tenant_id` table has RLS forced plus a `tenant_isolation` policy (`pg_policies`);
@@ -551,3 +585,9 @@ Items discovered during Phase 0 that belong to later phases.
   That's harmless with one tenant, but in `Host` mode (Phase 5) a handler that seeds a new tenant's data would stamp the admin's tenant.
   Decide, probably in an ADR together with the tenant scope of cross-tenant background work (ADR-0005), whether such events go out without a tenant
   and carry the target `TenantId` in their payload.
+- **Before the deploy work (compose, Helm), one migration service at a time.** EF Core's lock serializes each module's migrations,
+  but two migration services starting together can still collide on the steps around them (default privileges, the history `REVOKE`, seeders),
+  and the second exits 1. A session `pg_advisory_lock` around `DatabaseMigration.RunAsync` would serialize the whole run.
+- **First phase that seeds tenant-owned development data (sample documents, positions), a seeder's tenant.**
+  `IDevelopmentSeeder` runs without a tenant (H2), so EF Core refuses tenant-owned rows. Give such a seeder the tenant it seeds,
+  through the same internal `TenantContext.Set` the message middleware uses.

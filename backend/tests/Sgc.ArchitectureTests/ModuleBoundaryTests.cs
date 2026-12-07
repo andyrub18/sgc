@@ -20,14 +20,7 @@ public sealed class ModuleBoundaryTests
     private const string GeneratedNamespace = "JasperFx.Generated";
 
     // The modules the Host's code uses. EveryModuleFolder_IsRegisteredInTheHost makes sure none is missing.
-    private static readonly Assembly[] _modules =
-    [
-        .. Assembly.Load("Sgc.Host")
-            .GetReferencedAssemblies()
-            .Where(name => name.Name is { } n && n.StartsWith(ModulePrefix, StringComparison.Ordinal)
-                && !n.EndsWith(".Contracts", StringComparison.Ordinal))
-            .Select(Assembly.Load),
-    ];
+    private static readonly Assembly[] _modules = [.. ModulesUsedBy("Sgc.Host")];
 
     private static readonly Architecture _architecture = new ArchLoader().LoadAssemblies(_modules).Build();
 
@@ -42,6 +35,16 @@ public sealed class ModuleBoundaryTests
             .Order(StringComparer.Ordinal);
 
         Assert.Equal(onDisk, _modules.Select(ShortName).Order(StringComparer.Ordinal));
+    }
+
+    // The migration service applies the migrations of the contexts that each module's Add<Name>Persistence registers:
+    // a module it leaves out never gets its tables. MigrationServiceTests checks that it calls nothing else of the modules.
+    [Fact]
+    public void EveryModule_IsRegisteredInTheMigrationService()
+    {
+        Assert.Equal(
+            _modules.Select(ShortName).Order(StringComparer.Ordinal),
+            ModulesUsedBy("Sgc.MigrationService").Select(ShortName).Order(StringComparer.Ordinal));
     }
 
     [Theory]
@@ -141,6 +144,14 @@ public sealed class ModuleBoundaryTests
     private static Assembly Find(string module) => _modules.Single(assembly => ShortName(assembly) == module);
 
     private static string ShortName(Assembly assembly) => assembly.GetName().Name![ModulePrefix.Length..];
+
+    // A compiled assembly references only the assemblies its code uses, so these are the modules whose entry points it calls.
+    private static IEnumerable<Assembly> ModulesUsedBy(string assemblyName) =>
+        Assembly.Load(assemblyName)
+            .GetReferencedAssemblies()
+            .Where(name => name.Name is { } n && n.StartsWith(ModulePrefix, StringComparison.Ordinal)
+                && !n.EndsWith(".Contracts", StringComparison.Ordinal))
+            .Select(Assembly.Load);
 
     private static string FindBackendRoot()
     {
