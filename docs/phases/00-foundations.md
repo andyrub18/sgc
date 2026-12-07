@@ -50,10 +50,10 @@ backend/
 │       ├── Tenancy/  Sgc.Modules.Tenancy/  Sgc.Modules.Tenancy.Contracts/
 │       ├── Identity/ Sgc.Modules.Identity/ Sgc.Modules.Identity.Contracts/
 │       └── Audit/    Sgc.Modules.Audit/    Sgc.Modules.Audit.Contracts/
-└── tests/
+└── tests/                           # each test project is created with its first test
     ├── Sgc.ArchitectureTests/
-    ├── Sgc.IntegrationTests/
-    └── Sgc.Modules.Audit.Tests/
+    ├── Sgc.IntegrationTests/        # with the first integration test (C2/C3)
+    └── Sgc.Modules.Audit.Tests/     # with the first Audit unit test (F3)
 web/                                  # React SPA (moved from repo root)
 deploy/
 ├── keycloak/sgc-dev-realm.json
@@ -91,9 +91,15 @@ Dockerfile
   *Done 2026-12-06. Checked with a throwaway project: SDK 10.0.404 resolves from the root, a clean build has zero warnings,
   style violations fail the build, a per-project package version is rejected (NU1008), and a CI-mode locked restore passes.
   Also sets the ADR-0016 metadata (`PackageLicenseExpression=AGPL-3.0-only`, authors, copyright).*
-- [ ] **B2** Create the projects in §3 and the solution `Sgc.slnx`. Project references follow the module rules (Host → modules; modules → Kernel, Infrastructure, and other modules' Contracts only).
-- [ ] **B3** Module registration convention: each module exposes one public static class, e.g. `TenancyModule.AddTenancyModule(IServiceCollection, IConfiguration)` and `TenancyModule.MapTenancyEndpoints(IEndpointRouteBuilder)`. Everything else is `internal`.
-- [ ] **B4** `.config/dotnet-tools.json` **at the repository root** (ADR-0017) with `dotnet-ef` pinned.
+- [x] **B2** Create the projects in §3 and the solution `Sgc.slnx`. Project references follow the module rules (Host → modules; modules → Kernel, Infrastructure, and other modules' Contracts only).
+  *Done 2026-12-06. 13 projects. The two other test projects come with their first tests: Microsoft Testing Platform (the runner set in `global.json`) fails a project that runs no tests.
+  Aspire 17: the AppHost is a plain .NET project with `Aspire.Hosting.AppHost` and `Aspire.Hosting.Dotnet`, adds projects with `AddDotnetProject` by path,
+  and builds with the Aspire CLI pinned in the root tool manifest (`AspireCliInvocationMode=Dnx`; `dotnet tool restore` first; checked on a machine without Aspire).
+  The Host serves `/health/live`; the migration service exits 0 and the Host waits for it.*
+- [x] **B3** Module registration convention: each module exposes one public static class, e.g. `TenancyModule.AddTenancyModule(IServiceCollection, IConfiguration)` and `TenancyModule.MapTenancyEndpoints(IEndpointRouteBuilder)`. Everything else is `internal`.
+  *Done 2026-12-06. Enforced by two architecture tests (see I1).*
+- [x] **B4** `.config/dotnet-tools.json` **at the repository root** (ADR-0017) with `dotnet-ef` pinned.
+  *Done 2026-12-06: `dotnet-ef` 10.0.15 (11.x goes with EF Core 11 and .NET 11), plus `aspire.cli` 17.0.1, kept equal to the Aspire packages.*
 
 **Acceptance:** `dotnet build backend/Sgc.slnx` passes with zero warnings. `dotnet test` runs (even if few tests exist yet).
 
@@ -210,9 +216,10 @@ Dockerfile
 ### I. Quality gates and CI
 
 - [ ] **I1 Architecture tests** (ArchUnitNET):
-  - modules reference only other modules' Contracts;
+  - modules reference only other modules' Contracts (*done in B2*);
   - `Domain` namespaces don't depend on EF Core or ASP.NET Core;
-  - module implementation types are internal;
+  - module implementation types are internal (*done in B2*);
+  - `*.Contracts` and `Sgc.Shared.*` projects don't depend on module implementations;
   - `IgnoreQueryFilters` only in allow-listed types;
   - no banned packages from [ADR-0015](../adr/0015-dependency-licensing-policy.md) (MediatR, AutoMapper, MassTransit, FluentAssertions, Moq).
 - [ ] **I2 Integration tests** (WebApplicationFactory + Testcontainers Postgres + test auth handler):
@@ -224,7 +231,8 @@ Dockerfile
 - [ ] **I3 Unit tests:** canonical JSON golden files, hash chain, branding validation (contrast).
 - [ ] **I4 Web tests:** API client (CSRF header, 401 redirect, ProblemDetails mapping) and the branding form (validation, read-only state).
 - [ ] **I5 GitHub Actions** (path-filtered):
-  - `backend.yml`: restore in locked mode, build, test;
+  - `backend.yml`: `dotnet tool restore` (the AppHost builds with the pinned Aspire CLI), restore in locked mode, build, test.
+    Set `TESTINGPLATFORM_TELEMETRY_OPTOUT=1` and `DOTNET_CLI_TELEMETRY_OPTOUT=1`;
   - `web.yml`: `npm ci`, check, typecheck, test, build;
   - API drift job: build the backend, run `api:gen`, then `git diff --exit-code`;
   - `container.yml`: build the image.

@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Domain building blocks shared by every module (IDs, Result/Error). No framework or package dependencies. -->
+</Project>

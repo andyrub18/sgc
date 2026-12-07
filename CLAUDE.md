@@ -29,6 +29,7 @@ docs/      vision, adr, phases, archive
 
 > These become valid during Phase 0. Update this section in task J1 if anything differs.
 
+- Once per clone: `dotnet tool restore` (pinned `dotnet-ef` and the Aspire CLI that the AppHost builds with, from `/.config/dotnet-tools.json`).
 - Whole stack (Postgres, Keycloak, Mailpit, API, web): `dotnet run --project backend/src/Sgc.AppHost`
 - Backend:
   - `dotnet build backend/Sgc.slnx`

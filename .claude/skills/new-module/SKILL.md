@@ -29,12 +29,14 @@ Below, `<Module>` is the module name given (**$ARGUMENTS**, PascalCase) and `<mo
    - `Add<Module>Module(this IServiceCollection, IConfiguration)` registers the DbContext (app role connection, tenancy and RLS interceptors), handlers, validators and Wolverine handler discovery;
    - `Map<Module>Endpoints(this IEndpointRouteBuilder)` maps the `/api/v1/<module>` group with the CSRF filter and the default authorization requirement.
 6. Register the module in `Sgc.Host` (services and endpoints) and in `Sgc.MigrationService` (it runs this context's migrations as the migrator role and grants DML to `sgc_app`).
-7. Tests: `backend/tests/Sgc.Modules.<Module>.Tests/` for domain unit tests. Add integration tests in `Sgc.IntegrationTests` once endpoints exist.
+7. Tests: `backend/tests/Sgc.Modules.<Module>.Tests/` for domain unit tests, created together with its first test
+   (Microsoft Testing Platform fails a test project that runs no tests). Add integration tests in `Sgc.IntegrationTests` once endpoints exist.
 8. Initial migration: create the schema. Every tenant-owned table calls `EnableTenantRls`.
 
 ## Verify
 
 - `dotnet build backend/Sgc.slnx` with zero warnings.
-- `dotnet test backend/Sgc.slnx`: the architecture tests must pick up the new module automatically. If they don't, fix the test discovery, not the rule.
+- `dotnet test backend/Sgc.slnx`: the architecture tests must pick up the new module automatically. They find modules through `Sgc.Host`'s references,
+  and `EveryModuleFolder_IsRegisteredInTheHost` fails until step 6 is done. If discovery misses a registered module, fix the discovery, not the rule.
   The RLS coverage test must pass.
 - Report: the files created, where the module is registered, and the commands you ran with their results.

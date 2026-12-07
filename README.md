@@ -77,9 +77,13 @@ Prerequisites:
 ```bash
 git clone https://github.com/andyrub18/sgc.git
 cd sgc
+dotnet tool restore
 npm ci --prefix web
 dotnet run --project backend/src/Sgc.AppHost
 ```
+
+`dotnet tool restore` installs the pinned .NET tools: the EF Core CLI and the Aspire CLI the AppHost builds with.
+The first run takes a few minutes to download Aspire's orchestrator and dashboard.
 
 This starts PostgreSQL, Keycloak, Mailpit (a local mail catcher), the API and the web app.
 Open the Aspire dashboard link printed in the console, then the web app from there.
