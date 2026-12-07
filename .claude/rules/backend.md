@@ -71,7 +71,7 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/
 
 ## Tests
 
-- xUnit v3, Shouldly, NSubstitute, Testcontainers (PostgreSQL with the pgvector image), Respawn for resets.
+- xUnit v3 with its own `Assert` (no assertion library, rule 7), NSubstitute, Testcontainers (PostgreSQL with the pgvector image), Respawn for resets.
 - Unit test domain rules. Integration test each endpoint for: happy path, **403** without permission, **404** across tenants, **400** on invalid input.
 - Name tests by behavior: `Submit_WhenVersionIsNotDraft_ReturnsNotEditable`.
 

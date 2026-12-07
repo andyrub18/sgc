@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Cross-cutting infrastructure: persistence conventions, tenancy plumbing, messaging, API conventions (Phase 0, workstream C). -->
   <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Sgc.Shared.Kernel\Sgc.Shared.Kernel.csproj" />
   </ItemGroup>
 </Project>

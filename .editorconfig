@@ -129,6 +129,7 @@ dotnet_diagnostic.CA2016.severity = warning    # pass the CancellationToken down
 dotnet_diagnostic.CA2254.severity = warning    # log with a constant message template
 dotnet_diagnostic.CA1848.severity = suggestion # [LoggerMessage] delegates (hot paths)
 dotnet_diagnostic.CA2007.severity = none       # ConfigureAwait: not needed in ASP.NET Core
+dotnet_diagnostic.CA1716.severity = none       # names that are Visual Basic keywords (Shared, New): SGC is C# only and ships no library
 
 # Tests: names read as sentences (Submit_WhenVersionIsNotDraft_ReturnsNotEditable),
 # so underscores are allowed and async test methods don't take the Async suffix

@@ -10,6 +10,13 @@
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
 
+  <ItemGroup Label="Persistence">
+    <!-- MIT. Stays on 10.0.x: EF Core 11 targets .NET 11. -->
+    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
+    <!-- PostgreSQL license (allowed by ADR-0015). Requires EF Core 10.0.15 or later within 10.x. -->
+    <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+  </ItemGroup>
+
   <ItemGroup Label="Aspire (local orchestration)">
     <!-- MIT. Keep equal to aspire.cli in /.config/dotnet-tools.json: the AppHost builds with that CLI. -->
     <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.1" />
@@ -21,5 +28,8 @@
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <!-- Apache-2.0; its dependencies are MIT. Architecture tests (ADR-0002). -->
     <PackageVersion Include="TngTech.ArchUnitNET" Version="0.13.5" />
+    <!-- MIT. Already brought in by ArchUnitNET (same version); referenced directly to read method bodies in SystemClockTests.
+         Transitive pinning makes this the version ArchUnitNET gets too: bump the two together. -->
+    <PackageVersion Include="Mono.Cecil" Version="0.11.6" />
   </ItemGroup>
 </Project>

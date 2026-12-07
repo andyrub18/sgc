@@ -53,6 +53,7 @@ backend/
 │       └── Audit/    Sgc.Modules.Audit/    Sgc.Modules.Audit.Contracts/
 └── tests/                           # each test project is created with its first test
     ├── Sgc.ArchitectureTests/
+    ├── Sgc.Shared.Tests/            # Kernel and Infrastructure unit tests (C1)
     ├── Sgc.IntegrationTests/        # with the first integration test (C2/C3)
     └── Sgc.Modules.Audit.Tests/     # with the first Audit unit test (F3)
 web/                                  # React SPA (moved from repo root)
@@ -106,7 +107,13 @@ Dockerfile
 
 ### C. Cross-cutting infrastructure (`Sgc.Shared.*`)
 
-- [ ] **C1 IDs and time:** a strongly-typed ID pattern (`readonly record struct TenantId(Guid Value)` with `New()` → `Guid.CreateVersion7()`), with an EF value-converter convention. `TimeProvider` is registered, and `DateTime.Now`/`UtcNow` are banned by an analyzer rule or architecture test.
+- [x] **C1 IDs and time:** a strongly-typed ID pattern (`readonly record struct TenantId(Guid Value)` with `New()` → `Guid.CreateVersion7()`), with an EF value-converter convention. `TimeProvider` is registered, and `DateTime.Now`/`UtcNow` are banned by an analyzer rule or architecture test.
+  *Done 2026-12-06. IDs implement `IStronglyTypedId<TSelf>` (Kernel) and reject `Guid.Empty`, so a missing tenant can't turn into a shared `tenant_id` (C3). A DbContext calls `configurationBuilder.AddStronglyTypedIds(assembly)` in `ConfigureConventions`,
+  which maps every ID type in that assembly and in Kernel to `uuid`, nullable ones included. Adds EF Core 10.0.15 to Shared.Infrastructure, and the Npgsql provider to the tests only (C2 brings it to the modules).
+  `AddSharedInfrastructure()` registers `TimeProvider.System` in the Host and the migration service, and is the only code allowed to read it.
+  The ban is an architecture test, not an analyzer package: it reads the IL of every `Sgc.*` assembly with Mono.Cecil (already brought in by ArchUnitNET),
+  so lambdas, async methods, method groups and top-level statements are covered; ArchUnitNET alone missed a read in `Program.cs`.
+  Unit tests are in the new `Sgc.Shared.Tests` project.*
 - [ ] **C2 Persistence conventions:**
   - snake_case naming (`EFCore.NamingConventions`), one schema per module, `timestamptz`, `xmin` concurrency token helper;
   - per-module migrations history table (`__ef_migrations_history` in the module schema).
@@ -125,7 +132,8 @@ Dockerfile
   - `/api/v1/{module}` route groups and an `X-CSRF: 1` requirement filter on `/api`;
   - OpenAPI document at `/openapi/v1.json`, also generated at build time to `backend/artifacts/openapi/v1.json` for the drift check;
   - Scalar UI in Development only;
-  - responses declare types and ProblemDetails explicitly.
+  - responses declare types and ProblemDetails explicitly;
+  - strongly-typed IDs (C1) serialize as a plain UUID string in JSON and in the OpenAPI schema, and bind from routes and query strings (`IParsable<TSelf>`).
 - [ ] **C7 Observability:** ServiceDefaults with OpenTelemetry traces, metrics and logs (ASP.NET Core, HttpClient, Npgsql, Wolverine), `tenant.id` and `user.id` as attributes, and `/health/live` plus `/health/ready` (database check).
 - [ ] **C8** Data Protection keys persisted to Postgres (in the `identity` schema).
 
