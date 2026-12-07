@@ -5,6 +5,7 @@
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="TngTech.ArchUnitNET" />
+    <PackageReference Include="Mono.Cecil" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
@@ -12,5 +13,7 @@
   <ItemGroup>
     <!-- The Host references every module, so the tests discover the modules through it. -->
     <ProjectReference Include="..\..\src\Sgc.Host\Sgc.Host.csproj" />
+    <!-- Referenced so that SystemClockTests also scans the migration service. -->
+    <ProjectReference Include="..\..\src\Sgc.MigrationService\Sgc.MigrationService.csproj" />
   </ItemGroup>
 </Project>

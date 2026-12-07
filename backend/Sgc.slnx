@@ -24,5 +24,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Sgc.ArchitectureTests/Sgc.ArchitectureTests.csproj" />
+    <Project Path="tests/Sgc.Shared.Tests/Sgc.Shared.Tests.csproj" />
   </Folder>
 </Solution>
