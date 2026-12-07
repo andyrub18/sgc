@@ -50,15 +50,22 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/
 
 ## Persistence
 
-- One `internal sealed class <Name>DbContext` per module, `HasDefaultSchema("<name>")`, snake_case naming, `timestamptz`.
+- One `internal sealed class <Name>DbContext : ModuleDbContext` per module (architecture test), registered with `AddModuleDbContext<T>(configuration, schema)`.
+  That gives the module schema, snake_case names, `uuid` ids, `timestamptz` instants, application-generated keys (plain `Guid` keys too)
+  and `<schema>.__ef_migrations_history`. Instants are `DateTimeOffset`.
+- Entity configuration goes in `IEntityTypeConfiguration<T>` classes, or in the `ConfigureModel` override. `OnModelCreating` is sealed.
 - Reads: `AsNoTracking()` and project to DTOs in the query. No lazy loading. No `Include` chains for list endpoints.
-- Concurrency: `xmin` token on aggregates that have concurrent writers.
+- Concurrency: `builder.HasXminConcurrencyToken()` on aggregates that have concurrent writers (a shadow property, no column).
 - Raw SQL only through the module's DbContext (so the RLS connection interceptor applies), always parameterized.
 - `IgnoreQueryFilters()` is forbidden outside allow-listed system code.
 
 ## Migrations
 
 - `dotnet ef migrations add <Name> --project backend/src/Modules/<M>/Sgc.Modules.<M> --context <M>DbContext --output-dir Infrastructure/Migrations`
+- The module needs `Microsoft.EntityFrameworkCore.Design` (`PrivateAssets="all"`) and an `internal sealed` `IDesignTimeDbContextFactory<<M>DbContext>`
+  that builds options with `UseModulePostgres("Host=design-time", <M>DbContext.Schema)`. The tools create the context through it; no database is needed.
+- EF generates migrations as `public` classes. Leave them so: the architecture test exempts `Migration` subclasses.
+- `HasXminConcurrencyToken()` shows up in a migration as `AddColumn<uint>("xmin", type: "xid", rowVersion: true)`. The generated SQL has no statement for it. Leave it as it is.
 - Every new table with `tenant_id` calls `migrationBuilder.EnableTenantRls("<schema>", "<table>")` in the same migration.
 - Inspect the SQL (`dotnet ef migrations script`) before committing. Never edit an applied migration.
 - Destructive changes use expand/contract over two releases (add column → backfill → switch → drop later).
@@ -71,7 +78,8 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/
 
 ## Tests
 
-- xUnit v3 with its own `Assert` (no assertion library, rule 7), NSubstitute, Testcontainers (PostgreSQL with the pgvector image), Respawn for resets.
+- xUnit v3 with its own `Assert` (no assertion library, rule 7), NSubstitute, Testcontainers (PostgreSQL with the pgvector image).
+  Each integration test gets its own empty database from `PostgresFixture.CreateDatabaseAsync` (no Respawn).
 - Unit test domain rules. Integration test each endpoint for: happy path, **403** without permission, **404** across tenants, **400** on invalid input.
 - Name tests by behavior: `Submit_WhenVersionIsNotDraft_ReturnsNotEditable`.
 

@@ -1,5 +1,8 @@
 using ArchUnitNET.Domain;
 using ArchUnitNET.Loader;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Sgc.Shared.Infrastructure.Persistence;
 using static ArchUnitNET.Fluent.ArchRuleDefinition;
 using Assembly = System.Reflection.Assembly;
 
@@ -67,13 +70,35 @@ public sealed class ModuleBoundaryTests
     [MemberData(nameof(Modules))]
     public void Module_ExposesOnlyItsEntryClass(string module)
     {
+        // EF Core generates migrations as public classes and regenerates them on every change, so they're exempt.
+        // Found by reflection: ArchUnitNET only resolves types inside the loaded assemblies, and Migration is in EF Core.
+        var migrations = Find(module).GetTypes()
+            .Where(type => type.IsSubclassOf(typeof(Migration)))
+            .Select(type => type.FullName)
+            .ToHashSet(StringComparer.Ordinal);
+
         var rule = Types().That().ResideInAssembly(Find(module))
             .And().DoNotHaveFullName(EntryClassName(module))
+            .And().FollowCustomPredicate(type => !migrations.Contains(type.FullName), "are not EF Core migrations")
             .Should().NotBePublic()
-            .Because("implementation types are internal; a module's only public type is its entry class (ADR-0002)")
+            .Because("implementation types are internal; a module's only public types are its entry class and its migrations (ADR-0002)")
             .WithoutRequiringPositiveResults();
 
         ArchAssert.NoViolations(rule, _architecture);
+    }
+
+    [Theory]
+    [MemberData(nameof(Modules))]
+    public void Module_HasAtMostOneDbContext_DerivedFromModuleDbContext(string module)
+    {
+        var contexts = Find(module).GetTypes()
+            .Where(type => type.IsSubclassOf(typeof(DbContext)) && !type.IsAbstract)
+            .ToList();
+
+        Assert.True(contexts.Count <= 1, $"{module} has {contexts.Count} DbContexts; a module owns one schema and one DbContext (ADR-0002).");
+        Assert.All(contexts, context => Assert.True(
+            context.IsSubclassOf(typeof(ModuleDbContext)),
+            $"{context.FullName} must derive from ModuleDbContext, which applies the module schema and the persistence conventions."));
     }
 
     private static string EntryClassName(string module) => $"{ModulePrefix}{module}.{module}Module";

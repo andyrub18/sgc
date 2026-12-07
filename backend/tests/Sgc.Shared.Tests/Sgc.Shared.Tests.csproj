@@ -5,8 +5,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
-    <!-- Only to build EF Core models in tests; no database connection is made. -->
-    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Shared\Sgc.Shared.Infrastructure\Sgc.Shared.Infrastructure.csproj" />

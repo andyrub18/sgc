@@ -1,7 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Cross-cutting infrastructure: persistence conventions, tenancy plumbing, messaging, API conventions (Phase 0, workstream C). -->
   <ItemGroup>
-    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <!-- IConfiguration for the module DbContexts now; middleware and endpoint filters from C3 on. Ships with the Host, no package. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="EFCore.NamingConventions" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Sgc.Shared.Kernel\Sgc.Shared.Kernel.csproj" />
