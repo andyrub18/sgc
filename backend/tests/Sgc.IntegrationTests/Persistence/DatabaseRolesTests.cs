@@ -258,10 +258,24 @@ public sealed class RolesDatabase : IAsyncLifetime
 
     public ValueTask InitializeAsync() => new(Container.StartAsync());
 
+    /// <summary>
+    /// A new, empty database in the same container, for a test that needs one of its own: default privileges and schemas belong to a database,
+    /// while the roles belong to the whole container. Unlike <c>sgc</c>, it has no extensions.
+    /// </summary>
+    public async Task<TestDatabase> CreateDatabaseAsync(CancellationToken ct)
+    {
+        var name = $"test_{Guid.NewGuid():N}"; // generated, never input
+        await PostgresFixture.ExecuteAsync(Superuser, $"CREATE DATABASE {name}; GRANT CREATE ON DATABASE {name} TO sgc_migrator", ct);
+        return new(In(Superuser, name), In(Migrator, name), In(App, name));
+    }
+
     public ValueTask DisposeAsync() => Container.DisposeAsync();
 
     private string As(string role, string password) =>
         new NpgsqlConnectionStringBuilder(Container.GetConnectionString()) { Username = role, Password = password }.ConnectionString;
+
+    private static string In(string connectionString, string database) =>
+        new NpgsqlConnectionStringBuilder(connectionString) { Database = database }.ConnectionString;
 
     private static string InitScriptsPath()
     {
@@ -277,3 +291,6 @@ public sealed class RolesDatabase : IAsyncLifetime
         throw new InvalidOperationException($"deploy/postgres/init/01-roles.sql not found above {AppContext.BaseDirectory}.");
     }
 }
+
+/// <summary>The connection strings of one database of <see cref="RolesDatabase"/>'s container, for each role.</summary>
+public sealed record TestDatabase(string Superuser, string Migrator, string App);

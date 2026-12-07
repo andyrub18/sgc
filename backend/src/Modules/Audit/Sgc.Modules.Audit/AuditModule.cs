@@ -10,8 +10,15 @@ namespace Sgc.Modules.Audit;
 /// </summary>
 public static class AuditModule
 {
-    /// <summary>Registers the module's services.</summary>
-    public static IServiceCollection AddAuditModule(this IServiceCollection services, IConfiguration configuration) => services;
+    /// <summary>Registers the module's services, its persistence included.</summary>
+    public static IServiceCollection AddAuditModule(this IServiceCollection services, IConfiguration configuration) =>
+        services.AddAuditPersistence(configuration);
+
+    /// <summary>
+    /// Registers the module's DbContext and development seeders, and nothing else: the migration service calls only this,
+    /// so it never builds services meant for the Host.
+    /// </summary>
+    public static IServiceCollection AddAuditPersistence(this IServiceCollection services, IConfiguration configuration) => services;
 
     /// <summary>Maps the module's HTTP endpoints.</summary>
     public static IEndpointRouteBuilder MapAuditEndpoints(this IEndpointRouteBuilder endpoints) => endpoints;

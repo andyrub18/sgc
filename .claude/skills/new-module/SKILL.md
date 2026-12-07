@@ -37,12 +37,16 @@ Below, `<Module>` is the module name given (**$ARGUMENTS**, PascalCase) and `<mo
      `new(new DbContextOptionsBuilder<<Module>DbContext>().UseModulePostgres("Host=design-time", <Module>DbContext.Schema).Options, new TenantContext())`,
      and a `Microsoft.EntityFrameworkCore.Design` reference with `PrivateAssets="all"`, so that `dotnet ef migrations add` works.
 5. `<Module>Module.cs`, the only public implementation type besides message handler adapters (ADR-0019):
-   - `Add<Module>Module(this IServiceCollection, IConfiguration)` registers the DbContext (app role connection, tenancy and RLS interceptors), handlers,
+   - `Add<Module>Persistence(this IServiceCollection, IConfiguration)` registers the DbContext and the development seeders, and nothing else:
+     it's all the migration service calls;
+   - `Add<Module>Module(this IServiceCollection, IConfiguration)` calls `Add<Module>Persistence`, then registers handlers,
      request validators (`AddRequestValidators(typeof(<Module>Module).Assembly)`) and its message handler adapters (`AddMessageHandlers(typeof(<Module>Module).Assembly)`),
      even before the module has one;
    - `Map<Module>Endpoints(this IEndpointRouteBuilder)` maps the `/api/v1/<module>` group with the CSRF filter, then `.WithRequestValidation()` (filters run in that order),
      and the default authorization requirement.
-6. Register the module in `Sgc.Host` (services and endpoints) and in `Sgc.MigrationService` (it runs this context's migrations as the migrator role and grants DML to `sgc_app`).
+6. Register the module in `Sgc.Host` (`Add<Module>Module` and `Map<Module>Endpoints`) and in `Sgc.MigrationService` (`Add<Module>Persistence` only:
+   it applies the context's migrations as `sgc_migrator`, and default privileges give `sgc_app` its rights). Architecture tests check both.
+   Development data goes in an `IDevelopmentSeeder` registered in `Add<Module>Persistence` with `services.AddDevelopmentSeeder<T>()` (see `backend.md`, Migrations).
 7. Tests: `backend/tests/Sgc.Modules.<Module>.Tests/` for domain unit tests, created together with its first test
    (Microsoft Testing Platform fails a test project that runs no tests). Add integration tests in `Sgc.IntegrationTests` once endpoints exist.
 8. Initial migration: create the schema. Every tenant-owned table calls `EnableTenantRls`.
@@ -51,6 +55,6 @@ Below, `<Module>` is the module name given (**$ARGUMENTS**, PascalCase) and `<mo
 
 - `dotnet build backend/Sgc.slnx` with zero warnings.
 - `dotnet test backend/Sgc.slnx`: the architecture tests must pick up the new module automatically. They find modules through `Sgc.Host`'s references,
-  and `EveryModuleFolder_IsRegisteredInTheHost` fails until step 6 is done. If discovery misses a registered module, fix the discovery, not the rule.
+  and `EveryModuleFolder_IsRegisteredInTheHost` and `EveryModule_IsRegisteredInTheMigrationService` fail until step 6 is done. If discovery misses a registered module, fix the discovery, not the rule.
   The RLS coverage test must pass.
 - Report: the files created, where the module is registered, and the commands you ran with their results.

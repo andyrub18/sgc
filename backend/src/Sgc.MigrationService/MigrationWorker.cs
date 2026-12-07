@@ -1,17 +1,14 @@
-using Sgc.Shared.Infrastructure.Messaging;
 using Sgc.Shared.Infrastructure.Persistence;
 
 namespace Sgc.MigrationService;
 
 /// <summary>
-/// Changes the database schema, then stops the process so the Host can start (it waits for this one to complete).
-/// The Host never changes the schema itself. Runs as the role that owns the schemas (<c>sgc_migrator</c>): gives the application role
-/// the use of everything it creates (H1), then creates Wolverine's message storage (C5).
-/// The module migrations and the development data arrive with Phase 0 task H2.
+/// Brings the database up to date (<see cref="DatabaseMigration"/>), then stops the process so the Host can start
+/// (it waits for this one to complete). Adds development data in the Development environment only.
 /// </summary>
 internal sealed partial class MigrationWorker(
-    IConfiguration configuration,
-    ILoggerFactory loggerFactory,
+    IServiceProvider services,
+    IHostEnvironment environment,
     IHostApplicationLifetime lifetime,
     ILogger<MigrationWorker> logger)
     : BackgroundService
@@ -20,16 +17,16 @@ internal sealed partial class MigrationWorker(
     {
         try
         {
-            // First: each schema, table and sequence gets the application role's grants when it's created.
-            var connectionString = configuration.GetConnectionString(ModuleDbContextRegistration.ConnectionStringName)
-                ?? throw new InvalidOperationException($"The connection string '{ModuleDbContextRegistration.ConnectionStringName}' is not configured.");
-            await DatabaseRoles.GrantAppRoleAsync(connectionString, stoppingToken);
-            LogAppRoleGranted(logger, DatabaseRoles.AppRole);
-
-            await MessagingRegistration.CreateMessageStorageAsync(configuration, loggerFactory, stoppingToken);
-            LogMessageStorageReady(logger, MessagingRegistration.Schema);
+            LogStarting(logger, environment.EnvironmentName);
+            await DatabaseMigration.RunAsync(services, seedDevelopmentData: environment.IsDevelopment(), stoppingToken);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // Stopped before the end: some modules may be migrated and others not, so it isn't a success either.
+            LogMigrationCanceled(logger);
+            Environment.ExitCode = 1;
+        }
+        catch (Exception exception)
         {
             LogMigrationFailed(logger, exception);
             Environment.ExitCode = 1; // the Host waits for a successful completion
@@ -40,11 +37,11 @@ internal sealed partial class MigrationWorker(
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Message storage is ready in schema {Schema}")]
-    private static partial void LogMessageStorageReady(ILogger logger, string schema);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Migrating the database in the {Environment} environment")]
+    private static partial void LogStarting(ILogger logger, string environment);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Role {AppRole} can use every schema, table and sequence the migration creates")]
-    private static partial void LogAppRoleGranted(ILogger logger, string appRole);
+    [LoggerMessage(Level = LogLevel.Error, Message = "The database migration was stopped before it completed")]
+    private static partial void LogMigrationCanceled(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Critical, Message = "The database migration failed")]
     private static partial void LogMigrationFailed(ILogger logger, Exception exception);
