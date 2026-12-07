@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using Sgc.Shared.Infrastructure.Persistence;
+using Sgc.Shared.Infrastructure.Tenancy;
 using Sgc.Shared.Kernel;
 
 namespace Sgc.IntegrationTests.Persistence;
@@ -8,6 +8,8 @@ namespace Sgc.IntegrationTests.Persistence;
 /// <summary>The C2 persistence conventions, checked against a real Postgres.</summary>
 public sealed class ModulePersistenceTests(PostgresFixture postgres)
 {
+    private static readonly TenantId _tenant = TenantId.New();
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -15,14 +17,16 @@ public sealed class ModulePersistenceTests(PostgresFixture postgres)
     {
         var connectionString = await postgres.CreateDatabaseAsync(Ct);
         await using var context = new HistoryProbeDbContext(
-            new DbContextOptionsBuilder<HistoryProbeDbContext>().UseModulePostgres(connectionString, HistoryProbeDbContext.Schema).Options);
+            new DbContextOptionsBuilder<HistoryProbeDbContext>().UseModulePostgres(connectionString, HistoryProbeDbContext.Schema).Options,
+            new TenantContext());
 
         await context.Database.MigrateAsync(Ct);
 
-        var schemas = await QueryAsync(
+        var schemas = await PostgresFixture.QueryAsync(
             connectionString,
             "SELECT table_schema FROM information_schema.tables WHERE table_name = '__ef_migrations_history'",
-            reader => reader.GetString(0));
+            reader => reader.GetString(0),
+            Ct);
         Assert.Equal([HistoryProbeDbContext.Schema], schemas);
     }
 
@@ -31,10 +35,11 @@ public sealed class ModulePersistenceTests(PostgresFixture postgres)
     {
         var connectionString = await CreateShelfDatabaseAsync();
 
-        var columns = await QueryAsync(
+        var columns = await PostgresFixture.QueryAsync(
             connectionString,
             "SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = 'shelf' AND table_name = 'shelf_items'",
-            reader => (Name: reader.GetString(0), Type: reader.GetString(1)));
+            reader => (Name: reader.GetString(0), Type: reader.GetString(1)),
+            Ct);
 
         Assert.Equal(
             [("created_at", "timestamp with time zone"), ("display_name", "text"), ("id", "uuid"), ("tenant_id", "uuid")],
@@ -46,7 +51,7 @@ public sealed class ModulePersistenceTests(PostgresFixture postgres)
     {
         var connectionString = await CreateShelfDatabaseAsync();
         var createdAt = new DateTimeOffset(2026, 12, 6, 15, 30, 0, TimeSpan.Zero);
-        var item = new ShelfItem { Id = Guid.CreateVersion7(), TenantId = TenantId.New(), DisplayName = "SOP-001", CreatedAt = createdAt };
+        var item = new ShelfItem { Id = Guid.CreateVersion7(), DisplayName = "SOP-001", CreatedAt = createdAt };
 
         await using (var writer = Shelf(connectionString))
         {
@@ -58,7 +63,7 @@ public sealed class ModulePersistenceTests(PostgresFixture postgres)
         var stored = await reader.ShelfItems.SingleAsync(Ct);
         Assert.Equal(createdAt, stored.CreatedAt);
         Assert.Equal(TimeSpan.Zero, stored.CreatedAt.Offset);
-        Assert.Equal(item.TenantId, stored.TenantId);
+        Assert.Equal(_tenant, stored.TenantId); // stamped on save
     }
 
     [Fact]
@@ -67,7 +72,7 @@ public sealed class ModulePersistenceTests(PostgresFixture postgres)
         var connectionString = await CreateShelfDatabaseAsync();
         await using (var setup = Shelf(connectionString))
         {
-            setup.ShelfItems.Add(new ShelfItem { Id = Guid.CreateVersion7(), TenantId = TenantId.New(), DisplayName = "Draft" });
+            setup.ShelfItems.Add(new ShelfItem { Id = Guid.CreateVersion7(), DisplayName = "Draft" });
             await setup.SaveChangesAsync(Ct);
         }
 
@@ -89,7 +94,7 @@ public sealed class ModulePersistenceTests(PostgresFixture postgres)
         var connectionString = await CreateShelfDatabaseAsync();
         await using (var setup = Shelf(connectionString))
         {
-            setup.ShelfItems.Add(new ShelfItem { Id = Guid.CreateVersion7(), TenantId = TenantId.New(), DisplayName = "SOP-002" });
+            setup.ShelfItems.Add(new ShelfItem { Id = Guid.CreateVersion7(), DisplayName = "SOP-002" });
             await setup.SaveChangesAsync(Ct);
         }
 
@@ -112,26 +117,14 @@ public sealed class ModulePersistenceTests(PostgresFixture postgres)
         return connectionString;
     }
 
-    private static ShelfDbContext Shelf(string connectionString) =>
-        new(new DbContextOptionsBuilder<ShelfDbContext>().UseModulePostgres(connectionString, ShelfDbContext.Schema).Options);
-
-    private static async Task<List<T>> QueryAsync<T>(string connectionString, string sql, Func<NpgsqlDataReader, T> read)
+    private static ShelfDbContext Shelf(string connectionString)
     {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync(Ct);
-        await using var command = new NpgsqlCommand(sql, connection);
-        await using var reader = await command.ExecuteReaderAsync(Ct);
-
-        var rows = new List<T>();
-        while (await reader.ReadAsync(Ct))
-        {
-            rows.Add(read(reader));
-        }
-
-        return rows;
+        var tenantContext = new TenantContext();
+        tenantContext.Set(_tenant);
+        return new(new DbContextOptionsBuilder<ShelfDbContext>().UseModulePostgres(connectionString, ShelfDbContext.Schema).Options, tenantContext);
     }
 
-    internal sealed class ShelfItem
+    internal sealed class ShelfItem : ITenantOwned
     {
         public Guid Id { get; init; }
 
@@ -144,16 +137,19 @@ public sealed class ModulePersistenceTests(PostgresFixture postgres)
         public List<ShelfLabel> Labels { get; } = [];
     }
 
-    internal sealed class ShelfLabel
+    internal sealed class ShelfLabel : ITenantOwned
     {
         public Guid Id { get; init; }
+
+        public TenantId TenantId { get; init; }
 
         public string Text { get; init; } = "";
     }
 
     // Test contexts configure their model in ConfigureModel, never through IEntityTypeConfiguration classes:
     // ModuleDbContext applies every configuration in the assembly, and this assembly holds two contexts.
-    internal sealed class ShelfDbContext(DbContextOptions<ShelfDbContext> options) : ModuleDbContext(options, Schema)
+    internal sealed class ShelfDbContext(DbContextOptions<ShelfDbContext> options, ITenantContext tenantContext)
+        : ModuleDbContext(options, Schema, tenantContext)
     {
         internal const string Schema = "shelf";
 
@@ -166,7 +162,8 @@ public sealed class ModulePersistenceTests(PostgresFixture postgres)
     }
 
     /// <summary>A module with no tables yet: migrating it only creates its schema and its history table.</summary>
-    internal sealed class HistoryProbeDbContext(DbContextOptions<HistoryProbeDbContext> options) : ModuleDbContext(options, Schema)
+    internal sealed class HistoryProbeDbContext(DbContextOptions<HistoryProbeDbContext> options, ITenantContext tenantContext)
+        : ModuleDbContext(options, Schema, tenantContext)
     {
         internal const string Schema = "history_probe";
     }

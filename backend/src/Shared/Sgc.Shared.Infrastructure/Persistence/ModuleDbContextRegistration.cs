@@ -2,6 +2,8 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using Sgc.Shared.Infrastructure.Tenancy;
 
 namespace Sgc.Shared.Infrastructure.Persistence;
 
@@ -15,7 +17,8 @@ public static partial class ModuleDbContextRegistration
     public const string MigrationsHistoryTable = "__ef_migrations_history";
 
     /// <summary>
-    /// Registers <typeparamref name="TContext"/> with <see cref="UseModulePostgres(DbContextOptionsBuilder, string, string)"/>.
+    /// Registers <typeparamref name="TContext"/> with <see cref="UseModulePostgres(DbContextOptionsBuilder, string, string)"/>,
+    /// and the scoped tenant context it needs.
     /// The connection string is read when the context is first resolved, so a host can start before a database is configured.
     /// </summary>
     /// <param name="services">The service collection.</param>
@@ -28,18 +31,23 @@ public static partial class ModuleDbContextRegistration
         where TContext : ModuleDbContext
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        ThrowIfInvalidSchema(schema);
+        ThrowIfInvalidIdentifier(schema, nameof(schema));
 
-        return services.AddDbContext<TContext>(options => options.UseModulePostgres(
+        return services.AddTenantContext().AddDbContext<TContext>(options => options.UseModulePostgres(
             configuration.GetConnectionString(ConnectionStringName)
                 ?? throw new InvalidOperationException($"The connection string '{ConnectionStringName}' is not configured."),
             schema));
     }
 
     /// <summary>
-    /// Configures Npgsql with snake_case names, and keeps the migrations history in <paramref name="schema"/>
-    /// (<c>&lt;schema&gt;.__ef_migrations_history</c>). Use it directly in design-time factories and tests.
+    /// Configures Npgsql with snake_case names, keeps the migrations history in <paramref name="schema"/>
+    /// (<c>&lt;schema&gt;.__ef_migrations_history</c>), and adds the tenant interceptors: tenant stamping on save,
+    /// and the row-level security setting on every connection (ADR-0005). Use it directly in design-time factories and tests.
     /// </summary>
+    /// <remarks>
+    /// The tenant setting lives in the database session, so each connection must belong to one session at a time:
+    /// Npgsql <c>Multiplexing</c> and <c>No Reset On Close</c> are refused, and a pooler in front of Postgres must use session pooling.
+    /// </remarks>
     /// <param name="optionsBuilder">The options to configure.</param>
     /// <param name="connectionString">The Postgres connection string.</param>
     /// <param name="schema">The module's schema.</param>
@@ -49,11 +57,13 @@ public static partial class ModuleDbContextRegistration
         string schema)
     {
         ArgumentNullException.ThrowIfNull(optionsBuilder);
-        ThrowIfInvalidSchema(schema);
+        ThrowIfInvalidIdentifier(schema, nameof(schema));
+        ThrowIfSessionCanBeShared(connectionString);
 
         return optionsBuilder
             .UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable(MigrationsHistoryTable, schema))
-            .UseSnakeCaseNamingConvention();
+            .UseSnakeCaseNamingConvention()
+            .AddInterceptors(TenantSaveChangesInterceptor.Instance, TenantRlsConnectionInterceptor.Instance);
     }
 
     /// <inheritdoc cref="UseModulePostgres(DbContextOptionsBuilder, string, string)"/>
@@ -64,18 +74,31 @@ public static partial class ModuleDbContextRegistration
         where TContext : ModuleDbContext =>
         (DbContextOptionsBuilder<TContext>)UseModulePostgres((DbContextOptionsBuilder)optionsBuilder, connectionString, schema);
 
-    /// <summary>Schemas are unquoted Postgres identifiers, so that grants and SQL can name them as written.</summary>
-    internal static void ThrowIfInvalidSchema(string schema)
+    // With multiplexing, commands of different contexts share a connection; without the reset on close, a connection
+    // opened outside EF Core (which the interceptor doesn't see) keeps the previous tenant's session setting.
+    private static void ThrowIfSessionCanBeShared(string connectionString)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(schema);
-        if (!SchemaName().IsMatch(schema))
+        var settings = new NpgsqlConnectionStringBuilder(connectionString);
+        if (settings.Multiplexing || settings.NoResetOnClose)
         {
             throw new ArgumentException(
-                $"'{schema}' is not a valid schema name: use lowercase letters, digits and underscores, starting with a letter.",
-                nameof(schema));
+                "Multiplexing and No Reset On Close can't be used: the tenant setting for row-level security belongs to the database session (ADR-0005).",
+                nameof(connectionString));
+        }
+    }
+
+    /// <summary>Schema and table names are unquoted Postgres identifiers, so that grants and SQL can name them as written.</summary>
+    internal static void ThrowIfInvalidIdentifier(string name, string paramName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name, paramName);
+        if (!Identifier().IsMatch(name))
+        {
+            throw new ArgumentException(
+                $"'{name}' is not a valid name: use lowercase letters, digits and underscores, starting with a letter.",
+                paramName);
         }
     }
 
     [GeneratedRegex("^[a-z][a-z0-9_]*$")]
-    private static partial Regex SchemaName();
+    private static partial Regex Identifier();
 }

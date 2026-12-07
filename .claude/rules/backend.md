@@ -38,6 +38,8 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/
   A private parameterless constructor exists for EF only.
 - Expected failures return `Result`/`Error` with a stable code (`documents.version.not_editable`). Exceptions are for bugs and infrastructure faults.
 - Aggregates collect domain and integration events. They're dispatched on save (see the outbox ADR).
+- Tenant-owned entities implement `ITenantOwned` (Kernel) with `public TenantId TenantId { get; private set; }`. Domain code never sets it:
+  saving stamps the current tenant, and refuses an entity of another tenant or a changed tenant.
 
 ## Endpoints
 
@@ -51,22 +53,40 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/
 ## Persistence
 
 - One `internal sealed class <Name>DbContext : ModuleDbContext` per module (architecture test), registered with `AddModuleDbContext<T>(configuration, schema)`.
+  Its constructor takes `(DbContextOptions<T> options, ITenantContext tenantContext)` and passes both to the base.
   That gives the module schema, snake_case names, `uuid` ids, `timestamptz` instants, application-generated keys (plain `Guid` keys too)
   and `<schema>.__ef_migrations_history`. Instants are `DateTimeOffset`.
 - Entity configuration goes in `IEntityTypeConfiguration<T>` classes, or in the `ConfigureModel` override. `OnModelCreating` is sealed.
+- Tenancy (ADR-0005) is automatic. Every `ITenantOwned` entity gets the named `"tenant"` query filter, and its `TenantId` becomes a concurrency token
+  (UPDATE and DELETE also match the original tenant). Every connection EF Core opens gets `app.tenant_id` for row-level security.
+  Read the tenant from `ITenantContext`. `TenantContext.Set` is internal to Shared.Infrastructure (its middleware, later its messaging and jobs code).
+  Without a tenant, EF Core queries and saves of tenant-owned entities throw, and raw SQL sees no rows.
+- Every entity declares its tenancy, or building the model fails: it implements `ITenantOwned`, or it's a global table configured with `.IsGlobal()` in `ConfigureModel`.
+  - Children of a tenant-owned aggregate are `ITenantOwned` too.
+  - No implicit many-to-many: map the join table as an explicit `ITenantOwned` entity.
+  - `OwnsOne` stays in the owner's row. `OwnsMany` is stored with `.ToJson()`, or becomes an `ITenantOwned` entity.
+  - A type derived from a global type can't be tenant-owned.
 - Reads: `AsNoTracking()` and project to DTOs in the query. No lazy loading. No `Include` chains for list endpoints.
 - Concurrency: `builder.HasXminConcurrencyToken()` on aggregates that have concurrent writers (a shadow property, no column).
-- Raw SQL only through the module's DbContext (so the RLS connection interceptor applies), always parameterized.
+- Raw SQL only through the DbContext's `Database.SqlQuery`, `ExecuteSql` or `FromSql`, always parameterized, so the RLS connection interceptor applies.
+  Never open `Database.GetDbConnection()` yourself, and no Dapper: a connection EF Core doesn't open never gets `app.tenant_id`.
+- `ExecuteUpdate` and `ExecuteDelete` go through the query filter. Never `SetProperty` on `TenantId`: only row-level security would stop it.
+- Connections use session pooling. `UseModulePostgres` refuses `Multiplexing` and `No Reset On Close`. Never put transaction-mode PgBouncer in front:
+  `app.tenant_id` is a session setting, and another transaction could get it.
 - `IgnoreQueryFilters()` is forbidden outside allow-listed system code.
 
 ## Migrations
 
 - `dotnet ef migrations add <Name> --project backend/src/Modules/<M>/Sgc.Modules.<M> --context <M>DbContext --output-dir Infrastructure/Migrations`
 - The module needs `Microsoft.EntityFrameworkCore.Design` (`PrivateAssets="all"`) and an `internal sealed` `IDesignTimeDbContextFactory<<M>DbContext>`
-  that builds options with `UseModulePostgres("Host=design-time", <M>DbContext.Schema)`. The tools create the context through it; no database is needed.
+  that builds options with `UseModulePostgres("Host=design-time", <M>DbContext.Schema)` and passes `new TenantContext()` (no tenant).
+  The tools create the context through it; no database is needed.
 - EF generates migrations as `public` classes. Leave them so: the architecture test exempts `Migration` subclasses.
 - `HasXminConcurrencyToken()` shows up in a migration as `AddColumn<uint>("xmin", type: "xid", rowVersion: true)`. The generated SQL has no statement for it. Leave it as it is.
 - Every new table with `tenant_id` calls `migrationBuilder.EnableTenantRls("<schema>", "<table>")` in the same migration.
+  Dropping the table drops its policy; a migration that enables it on an existing table calls `DisableTenantRls` in `Down`.
+- Row-level security is forced, so it applies to the table owner too: a data backfill in a migration sees no tenant rows
+  unless it sets `app.tenant_id` or the migrator role has `BYPASSRLS`.
 - Inspect the SQL (`dotnet ef migrations script`) before committing. Never edit an applied migration.
 - Destructive changes use expand/contract over two releases (add column → backfill → switch → drop later).
 

@@ -11,4 +11,9 @@
   <ItemGroup>
     <ProjectReference Include="..\Sgc.Shared.Kernel\Sgc.Shared.Kernel.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Tests set the tenant (TenantContext.Set is internal) and test the internal strategies directly. -->
+    <InternalsVisibleTo Include="Sgc.Shared.Tests" />
+    <InternalsVisibleTo Include="Sgc.IntegrationTests" />
+  </ItemGroup>
 </Project>

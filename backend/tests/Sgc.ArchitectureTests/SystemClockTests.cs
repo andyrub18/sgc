@@ -24,13 +24,7 @@ public sealed class SystemClockTests
         "Sgc.Shared.Infrastructure.SharedInfrastructureExtensions::AddSharedInfrastructure",
         "System.TimeProvider::get_System");
 
-    // Every SGC assembly next to the tests (Host, migration service, modules, Contracts, Shared), except the tests themselves.
-    // Ee assemblies (ADR-0016) are scanned once this project references them.
-    private static readonly string[] _sgcAssemblies =
-    [
-        .. Directory.GetFiles(AppContext.BaseDirectory, "Sgc.*.dll")
-            .Where(path => !Path.GetFileName(path).StartsWith("Sgc.ArchitectureTests", StringComparison.Ordinal)),
-    ];
+    private static readonly string[] _sgcAssemblies = SgcAssemblies.Paths;
 
     [Fact]
     public void ScannedAssemblies_IncludeTheHostAndTheMigrationService()

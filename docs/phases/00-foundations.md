@@ -132,17 +132,47 @@ Dockerfile
     It checks the history table location, column names and types, UTC round trips, an `xmin` conflict, and a child entity added to a loaded aggregate.*
   - *Packages: `EFCore.NamingConventions` 10.0.1 (Apache-2.0); `Testcontainers.PostgreSql` 4.17.0 (MIT, tests only).
     The Npgsql provider moves from the tests to Shared.Infrastructure, together with the ASP.NET Core framework reference that `IConfiguration` needs.*
-- [ ] **C3 Tenancy plumbing** ([ADR-0005](../adr/0005-multi-tenancy-shared-database-rls.md)):
+- [x] **C3 Tenancy plumbing** ([ADR-0005](../adr/0005-multi-tenancy-shared-database-rls.md)):
   - `ITenantContext`, resolution middleware (`Single` mode implemented; a `Host` strategy exists behind the interface with unit tests);
   - `ITenantOwned` with the global query-filter convention, and a `SaveChanges` tenant stamping/guard interceptor;
   - the RLS `DbConnectionInterceptor` (`set_config('app.tenant_id', …)`) and the migration helper `EnableTenantRls(schema, table)`.
+
+  *Done 2026-12-07.*
+  - *`ITenantOwned` is in Kernel. `ITenantContext` and its scoped `TenantContext` can be set once per scope; reading it without a tenant throws (fail closed).
+    `TenantContext.Set` is internal to Shared.Infrastructure, and an architecture test keeps `TenantContext` the only `ITenantContext` implementation.*
+  - *`AddTenantResolution(configuration)` and `UseTenantResolution()`: `Tenancy:Mode` picks the strategy, with options checked at startup. `Single` (default) is implemented.
+    The `Host` strategy (`{slug}.{SaasDomain}`) exists with unit tests, but startup refuses `Host` mode until Phase 5 checks the user's tenant (see Follow-ups).
+    The middleware maps the slug to a tenant through `ITenantDirectory` and answers 404 for an unknown tenant. **E1** implements the directory in the Tenancy module,
+    adds the `Tenancy` settings and puts `UseTenantResolution()` in the Host pipeline, before authentication.*
+  - *`ModuleDbContext` takes the `ITenantContext`. After `ConfigureModel`, it adds a named `"tenant"` query filter to every root `ITenantOwned` entity
+    and makes its `TenantId` a concurrency token, so an UPDATE or DELETE also matches the original tenant, even where row-level security doesn't apply.*
+  - *Every entity declares its tenancy (`ITenantOwned`, or `IsGlobal()` for a global table), or building the model fails. The model also fails on an implicit many-to-many join,
+    an owned collection in a table of its own, and a tenant-owned type derived from a global one: each would be a table without `tenant_id`.*
+  - *`UseModulePostgres` adds two stateless interceptors that read the tenant from the context being used. The `ModuleDbContext` constructor refuses options without them.
+    One stamps the tenant on new entities and refuses another tenant's entity or a changed tenant. The other runs `set_config('app.tenant_id', …)` on every connection EF Core opens,
+    with an empty value when there is no tenant, so a pooled connection never keeps the previous tenant.
+    `UseModulePostgres` also refuses `Multiplexing` and `No Reset On Close`, where one session's `app.tenant_id` could reach another.*
+  - *`EnableTenantRls` / `DisableTenantRls` (names checked as lowercase identifiers). The policy reads `NULLIF(current_setting('app.tenant_id', true), '')::uuid`,
+    so an unset or empty setting matches no row instead of failing the cast.*
+  - *Integration tests run as a role without superuser rights (a superuser bypasses row-level security). They cover each layer alone and both together: EF and raw SQL,
+    stamping, the guard, a `WITH CHECK` violation, no tenant, `ExecuteUpdate` and `ExecuteDelete`, an overwrite stopped by the concurrency token alone,
+    and the policy being enabled and forced.*
+  - *Reviewed by `architecture-reviewer`. What it found for later tasks is noted under C4, C5, E1, H1, H3, I1 and I2.*
 - [ ] **C4 Errors and validation:**
   - `Result<T>`/`Error` in Kernel, mapped to RFC 9457 ProblemDetails (`AddProblemDetails`, global exception handler with no stack traces outside Development);
   - FluentValidation through a generic endpoint filter, giving `400` with field errors.
+
+  *From C3: the tenant resolution middleware answers a bare 404; make it a ProblemDetails response.*
 - [ ] **C5 Messaging** ([ADR-0010](../adr/0010-domain-events-outbox-wolverine.md)):
   - Wolverine with PostgreSQL durable storage (its own `wolverine` schema, **created by the migration service, not at host startup**) and EF Core transactional outbox;
   - the tenant id is propagated on envelopes and restored in handlers;
   - a `SaveChanges` interceptor publishes collected integration events to the outbox.
+
+  *From C3:*
+  - *register the outbox interceptor after the tenant interceptors, so the tenant guard has run before events are published;*
+  - *a handler restores the tenant before its DbContext opens a connection, since `app.tenant_id` is set when the connection opens.
+    `TenantContext.Set` is internal, so the code that restores it lives in Shared.Infrastructure;*
+  - *Wolverine entities mapped into a module DbContext are global: configure them with `IsGlobal()`, or building the model fails.*
 - [ ] **C6 API conventions:**
   - `/api/v1/{module}` route groups and an `X-CSRF: 1` requirement filter on `/api`;
   - OpenAPI document at `/openapi/v1.json`, also generated at build time to `backend/artifacts/openapi/v1.json` for the drift check;
@@ -180,6 +210,11 @@ Dockerfile
 
 - [ ] **E1** `Tenant` (global table `tenancy.tenants`): slug, display name, accent color, default locale, enabled locales, status.
   `Tenancy:Mode=Single`, `Tenancy:DefaultTenantSlug=demo`. The migration service seeds the `demo` tenant in Development.
+
+  *From C3:*
+  - *`Tenant` is configured with `IsGlobal()`;*
+  - *keep the health endpoints (C7) out of tenant resolution, so liveness doesn't depend on the tenant directory;*
+  - *turn on `ValidateScopes` and `ValidateOnBuild` in every environment, so a singleton that captures the scoped `TenantContext` fails at startup.*
 - [ ] **E2** `GET /api/v1/tenant/branding` (any authenticated user) and `PUT /api/v1/tenant/branding` (permission `tenancy.branding.manage`).
   Validation: display name 2–80 characters. Accent color is a hex value with **WCAG contrast ≥ 4.5:1 against white or near-black text**; return a helpful error otherwise.
 - [ ] **E3** Publish `TenantBrandingChanged { before, after }` (audited).
@@ -234,8 +269,13 @@ Dockerfile
   - Postgres (`pgvector/pgvector` image at PG 18, data volume, database `sgc`, init script `deploy/postgres/init/01-roles.sql` creating `sgc_migrator` and `sgc_app`);
   - Keycloak (realm import, data volume) and Mailpit;
   - MigrationService (`WaitFor` Postgres), Host (`WaitForCompletion` of migrations, references Keycloak), web (Vite, references Host).
+
+  *From C3: row-level security is forced, so it applies to `sgc_migrator` as the table owner. Unless that role has `BYPASSRLS`,
+  a data backfill in a migration sees no tenant rows. Decide which, and write it down in `backend.md`.*
 - [ ] **H2** MigrationService: runs each module's migrations and Wolverine's storage schema as `sgc_migrator`, grants DML to `sgc_app`, seeds the dev tenant, then exits 0.
 - [ ] **H3** The Host connects as `sgc_app` **only** (verified by a test: `current_user = 'sgc_app'` and the role owns no tables).
+
+  *From C3: the test also asserts `NOT rolsuper AND NOT rolbypassrls` for `sgc_app`; either one bypasses row-level security.*
 
 ### I. Quality gates and CI
 
@@ -246,9 +286,13 @@ Dockerfile
   - `*.Contracts` and `Sgc.Shared.*` projects don't depend on module implementations;
   - `IgnoreQueryFilters` only in allow-listed types;
   - no banned packages from [ADR-0015](../adr/0015-dependency-licensing-policy.md) (MediatR, AutoMapper, MassTransit, FluentAssertions, Moq).
+
+  *From C3: the `IgnoreQueryFilters` rule covers every overload, the named-filter one included. `Database.GetDbConnection()` is allow-listed the same way:
+  a connection that EF Core doesn't open never gets `app.tenant_id`.*
 - [ ] **I2 Integration tests** (WebApplicationFactory + Testcontainers Postgres + test auth handler):
   - tenant isolation through EF **and** raw SQL;
   - every `tenant_id` table has RLS forced plus a `tenant_isolation` policy (`pg_policies`);
+    and no other permissive policy (*from C3*: Postgres ORs permissive policies, so another one would widen access);
   - every endpoint has authorization metadata (allow-list for health and BFF);
   - CSRF header required; 401 rather than redirect on `/api`;
   - branding update → audit entry appended → chain verifies; a tampered row → verify reports it.
@@ -294,4 +338,8 @@ Dockerfile
 
 ## 8. Follow-ups
 
-None yet. Add items discovered during Phase 0 that belong to later phases.
+Items discovered during Phase 0 that belong to later phases.
+
+- **Phase 5, `Host` tenancy mode:** after authentication, check the user's `sgc:tenant_id` claim against the resolved tenant and answer 403 on a mismatch (ADR-0005).
+  In `Single` mode every user belongs to the one tenant, so Phase 0 doesn't need it. Also add verified custom domains to the `Host` strategy and restrict accepted host names.
+  Until then `AddTenantResolution` refuses `Host` mode at startup; remove that check together with adding this one.
