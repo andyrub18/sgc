@@ -74,8 +74,9 @@ Dockerfile
 - [x] **A3** Root `.gitignore`: add .NET (`bin/`, `obj/`, `*.user`, `.vs/`), `**/appsettings.*.local.json`, `web/dist/`, `backend/src/Sgc.Host/wwwroot/` (build output), `.claude/settings.local.json`, `CLAUDE.local.md`.
   Add a root `.editorconfig` (C# conventions; tabs for web, matching Biome) and `.gitattributes` (`* text=auto eol=lf`).
   *Done 2026-12-06. The C# rules were checked on a throwaway project: naming, file-scoped namespaces, sealing, token forwarding.*
-- [ ] **A4** Rewrite `README.md`: what SGC is, status, quickstart (prerequisites: .NET 10 SDK, Node 24+, Docker), links to docs.
+- [x] **A4** Rewrite `README.md`: what SGC is, status, quickstart (prerequisites: .NET 10 SDK, Node 24+, Docker), links to docs.
   Include a license section (AGPL-3.0-only core, commercial `ee/`, with the copyright holder's legal name). `LICENSE` (AGPL-3.0 text) is already added per [ADR-0016](../adr/0016-project-license-and-open-core.md).
+  *Done 2026-12-06. The quickstart is marked as working once Phase 0 is complete. D1 adds the dev accounts to the README, and J1 checks the commands.*
 - [x] **A5** Delete `.github/copilot-instructions.md` (its old rules contradicted the new conventions; `CLAUDE.md` is the single source).
 
 **Acceptance:** `git log --follow web/src/components/SideBar.tsx` shows the prototype history. No prototype server code remains.
@@ -228,7 +229,7 @@ Dockerfile
 
 ### J. Agent tooling
 
-- [ ] **J1** Update the `Commands` section of `CLAUDE.md` to the real commands. Remove the "before Phase 0" notes.
+- [ ] **J1** Update the `Commands` section of `CLAUDE.md` and the README's *Getting started* to the real commands. Remove the "before Phase 0" notes in both.
 - [ ] **J2** Add `PostToolUse` format hooks to `.claude/settings.json`: Biome for edited `web/**` files, `dotnet format whitespace --include <file>` for edited `.cs` files. Pipe-test them before committing.
 
 ## 5. Definition of done
