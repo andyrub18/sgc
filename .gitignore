@@ -1,17 +1,40 @@
-node_modules
+# OS and editors
 .DS_Store
-dist
-dist-ssr
-*.local
+Thumbs.db
+*.swp
+.vs/
+.idea/
+*.user
+*.suo
+
+# Secrets and machine-local config: never committed (CLAUDE.md, rule 9)
 .env
-.nitro
-.tanstack
-.wrangler
-.output
-.vinxi
-__unconfig*
-todos.json
-/web/src/paraglide
+.env.*
+!.env.example
+*.local
+**/appsettings.*.local.json
+*.pfx
+*.p12
+*.key
+*.pem
+
+# .NET
+bin/
+obj/
+TestResults/
+*.trx
+# SPA build output, copied into the host at build time
+backend/src/Sgc.Host/wwwroot/
+
+# Web
+node_modules/
+web/dist/
+web/coverage/
+# Paraglide compiler output, regenerated from web/messages/
+/web/src/paraglide/
+.tanstack/
+*.tsbuildinfo
+
 # Claude Code (personal, not shared)
 .claude/settings.local.json
 CLAUDE.local.md

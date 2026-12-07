@@ -71,8 +71,9 @@ Dockerfile
   Delete: `drizzle/`, `drizzle.config.ts`, `.cta.json`, `src/db/`, `src/integrations/better-auth/`, `src/lib/auth/`, `src/lib/document/`, `src/routes/api/`, `src/server.ts`.
   *Done 2026-12-06. The `.gitignore` entry for generated Paraglide output moved to `/web/src/paraglide`.
   The web app doesn't build again until G1 rewires the files that imported deleted code (listed in G1).*
-- [ ] **A3** Root `.gitignore`: add .NET (`bin/`, `obj/`, `*.user`, `.vs/`), `**/appsettings.*.local.json`, `web/dist/`, `backend/src/Sgc.Host/wwwroot/` (build output), `.claude/settings.local.json`, `CLAUDE.local.md`.
+- [x] **A3** Root `.gitignore`: add .NET (`bin/`, `obj/`, `*.user`, `.vs/`), `**/appsettings.*.local.json`, `web/dist/`, `backend/src/Sgc.Host/wwwroot/` (build output), `.claude/settings.local.json`, `CLAUDE.local.md`.
   Add a root `.editorconfig` (C# conventions; tabs for web, matching Biome) and `.gitattributes` (`* text=auto eol=lf`).
+  *Done 2026-12-06. The C# rules were checked on a throwaway project: naming, file-scoped namespaces, sealing, token forwarding.*
 - [ ] **A4** Rewrite `README.md`: what SGC is, status, quickstart (prerequisites: .NET 10 SDK, Node 24+, Docker), links to docs.
   Include a license section (AGPL-3.0-only core, commercial `ee/`, with the copyright holder's legal name). `LICENSE` (AGPL-3.0 text) is already added per [ADR-0016](../adr/0016-project-license-and-open-core.md).
 - [x] **A5** Delete `.github/copilot-instructions.md` (its old rules contradicted the new conventions; `CLAUDE.md` is the single source).
@@ -82,7 +83,8 @@ Dockerfile
 ### B. Backend skeleton ([ADR-0002](../adr/0002-modular-monolith-dotnet.md))
 
 - [ ] **B1** `backend/global.json` pins SDK 10.0.x (`rollForward: latestFeature`).
-  `Directory.Build.props`: `net10.0`, `Nullable=enable`, `ImplicitUsings=enable`, `TreatWarningsAsErrors=true`, `AnalysisLevel=latest-recommended`, `RestorePackagesWithLockFile=true`.
+  `Directory.Build.props`: `net10.0`, `Nullable=enable`, `ImplicitUsings=enable`, `TreatWarningsAsErrors=true`, `AnalysisLevel=latest-recommended`, `RestorePackagesWithLockFile=true`,
+  `EnforceCodeStyleInBuild=true` (so the `.editorconfig` style and naming rules fail the build) and `GenerateDocumentationFile=true` with `CS1591` in `NoWarn` (required for the unused-`using` rule IDE0005).
   `Directory.Packages.props`: Central Package Management with transitive pinning.
 - [ ] **B2** Create the projects in §3 and the solution `Sgc.slnx`. Project references follow the module rules (Host → modules; modules → Kernel, Infrastructure, and other modules' Contracts only).
 - [ ] **B3** Module registration convention: each module exposes one public static class, e.g. `TenancyModule.AddTenancyModule(IServiceCollection, IConfiguration)` and `TenancyModule.MapTenancyEndpoints(IEndpointRouteBuilder)`. Everything else is `internal`.
