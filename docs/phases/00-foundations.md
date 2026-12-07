@@ -470,12 +470,25 @@ Dockerfile
     - a second run changes nothing;
     - the seeders run after the migrations, and only when asked;
     - no connection string, no change.*
-- [ ] **H3** The Host connects as `sgc_app` **only** (verified by a test: `current_user = 'sgc_app'` and the role owns no tables).
+- [x] **H3** The Host connects as `sgc_app` **only** (verified by a test: `current_user = 'sgc_app'` and the role owns no tables).
 
   *From C3: the test also asserts `NOT rolsuper AND NOT rolbypassrls` for `sgc_app`; either one bypasses row-level security.*
 
   *From H1: `DatabaseRolesTests` already checks the roles the init script creates (`sgc_app` can't bypass row-level security and owns nothing).
   H3 still needs the Host side: the AppHost passes the Host a `sgc_app` connection string, and nothing should let it use another role.*
+
+  *Done 2026-12-07. A test alone wouldn't stop a misconfigured deployment, so the Host checks its connection at startup and refuses to start.*
+  - *`AddAppRoleCheck()` (Shared.Infrastructure), first in the Host's `Program.cs`: an `IHostedLifecycleService` whose `StartingAsync` runs
+    before any hosted service starts, Wolverine and the web server included. It throws, without the connection string, when:
+    - `current_user` isn't `sgc_app`;
+    - the role, or a role it's a member of, is superuser or `BYPASSRLS` (a member can `SET ROLE`);
+    - the role, or a role it's a member of, owns a schema, a table or anything else (an owner can turn row-level security off).*
+  - *`AppRoleCheckTests` (6 tests, in the roles container):
+    - `sgc_app` passes in a database the migrator built, and `current_user` is `sgc_app`;
+    - the migrator, a superuser, an `sgc_app` that owns a table, and one that can become the migrator each fail;
+    - a host with the check doesn't start any other service when the check fails, even one registered before it.*
+  - *`HostTests.TheHost_ChecksItsDatabaseRole` (architecture) checks that the Host registers it.
+    Checked by running the AppHost: the Host logs the check and starts.*
 
 ### I. Quality gates and CI
 
@@ -514,6 +527,9 @@ Dockerfile
 
   *From C5: the fixture creates the message storage (`MessagingRegistration.CreateMessageStorageAsync`) before the Host starts, or the Host refuses to start.
   `OutboxTests.StartAsync` shows the steps.*
+
+  *From H3: the Host refuses to start unless it connects as `sgc_app`, owning nothing. Give the `WebApplicationFactory` the
+  `PostgresFixture.AsAppRole(…)` connection string, and create the tables as another role, as the fixture's superuser already does.*
 
   *From H1: `sgc_migrator` bypasses row-level security, so the schema test also fails on:
   - a view in a module schema without `security_invoker=true` in `pg_class.reloptions`;

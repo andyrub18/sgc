@@ -62,6 +62,54 @@ public static class DatabaseRoles
     }
 
     /// <summary>
+    /// What makes the connection unfit for the Host (Phase 0 task H3), or nothing when it's connected as <see cref="AppRole"/>
+    /// and row-level security always applies to it. The Host refuses to start otherwise (<see cref="AppRoleCheckRegistration.AddAppRoleCheck"/>).
+    /// </summary>
+    /// <remarks>
+    /// Membership counts as much as the role itself: a member can take a role's rights (<c>SET ROLE</c>), and a role's objects too.
+    /// Superuser and <c>BYPASSRLS</c> each skip row-level security, and an owner can turn it off on its tables.
+    /// </remarks>
+    /// <param name="connectionString">The Host's connection.</param>
+    /// <param name="ct">Cancels the check.</param>
+    internal static async Task<IReadOnlyList<string>> FindAppRoleProblemsAsync(string connectionString, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(ct);
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT current_user::text,
+                   (SELECT string_agg(r.rolname, ', ' ORDER BY r.rolname) FROM pg_roles r
+                    WHERE pg_has_role(current_user, r.oid, 'MEMBER') AND (r.rolsuper OR r.rolbypassrls)),
+                   (SELECT count(*) FROM pg_namespace n WHERE pg_has_role(current_user, n.nspowner, 'MEMBER'))
+                   + (SELECT count(*) FROM pg_class c WHERE pg_has_role(current_user, c.relowner, 'MEMBER'))
+            """,
+            connection);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        await reader.ReadAsync(ct);
+
+        var role = reader.GetString(0);
+        var problems = new List<string>();
+        if (role != AppRole)
+        {
+            problems.Add($"it is connected as {role}, not {AppRole}");
+        }
+
+        if (!await reader.IsDBNullAsync(1, ct))
+        {
+            problems.Add($"{role} skips row-level security as, or through, {reader.GetString(1)} (superuser or BYPASSRLS)");
+        }
+
+        if (reader.GetInt64(2) is var owned and > 0)
+        {
+            problems.Add($"{role} owns {owned} schemas, tables or other objects, directly or through a role it belongs to");
+        }
+
+        return problems;
+    }
+
+    /// <summary>
     /// Takes every right of <see cref="AppRole"/> away on the migration history tables the connected role owns
     /// (<c>&lt;schema&gt;.__ef_migrations_history</c>): default privileges gave it the same rights as on any table,
     /// but the Host never reads them, and they decide what the next migration does. Running it again changes nothing.
