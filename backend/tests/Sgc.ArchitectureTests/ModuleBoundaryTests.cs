@@ -1,7 +1,10 @@
 using ArchUnitNET.Domain;
+using ArchUnitNET.Fluent;
+using ArchUnitNET.Fluent.Syntax.Elements.Types;
 using ArchUnitNET.Loader;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Sgc.Shared.Infrastructure.Messaging;
 using Sgc.Shared.Infrastructure.Persistence;
 using static ArchUnitNET.Fluent.ArchRuleDefinition;
 using Assembly = System.Reflection.Assembly;
@@ -12,6 +15,9 @@ namespace Sgc.ArchitectureTests;
 public sealed class ModuleBoundaryTests
 {
     private const string ModulePrefix = "Sgc.Modules.";
+
+    // Wolverine's source generators (JasperFx.SourceGenerator) emit internal types with the same names into every assembly that references it.
+    private const string GeneratedNamespace = "JasperFx.Generated";
 
     // The modules the Host's code uses. EveryModuleFolder_IsRegisteredInTheHost makes sure none is missing.
     private static readonly Assembly[] _modules =
@@ -49,8 +55,8 @@ public sealed class ModuleBoundaryTests
             return;
         }
 
-        var rule = Types().That().ResideInAssembly(self)
-            .Should().NotDependOnAny(Types().That().ResideInAssembly(others[0], others[1..]))
+        var rule = Types().That().ResideInAssembly(self).And().DoNotResideInNamespace(GeneratedNamespace)
+            .Should().NotDependOnAny(Types().That().ResideInAssembly(others[0], others[1..]).And().DoNotResideInNamespace(GeneratedNamespace))
             .Because("a module may use another module only through its Contracts (ADR-0002)");
 
         ArchAssert.NoViolations(rule, _architecture);
@@ -71,20 +77,41 @@ public sealed class ModuleBoundaryTests
     public void Module_ExposesOnlyItsEntryClass(string module)
     {
         // EF Core generates migrations as public classes and regenerates them on every change, so they're exempt.
+        // Wolverine calls only public handler classes: the adapters ADR-0019 allows are exempt too.
         // Found by reflection: ArchUnitNET only resolves types inside the loaded assemblies, and Migration is in EF Core.
-        var migrations = Find(module).GetTypes()
-            .Where(type => type.IsSubclassOf(typeof(Migration)))
+        var exempt = Find(module).GetTypes()
+            .Where(type => type.IsSubclassOf(typeof(Migration)) || MessageHandlerAdapters.IsAdapter(type))
             .Select(type => type.FullName)
             .ToHashSet(StringComparer.Ordinal);
 
         var rule = Types().That().ResideInAssembly(Find(module))
             .And().DoNotHaveFullName(EntryClassName(module))
-            .And().FollowCustomPredicate(type => !migrations.Contains(type.FullName), "are not EF Core migrations")
+            .And().FollowCustomPredicate(type => !exempt.Contains(type.FullName), "are not EF Core migrations or message handler adapters")
             .Should().NotBePublic()
-            .Because("implementation types are internal; a module's only public types are its entry class and its migrations (ADR-0002)")
+            .Because("implementation types are internal; a module's only public types are its entry class, its migrations (ADR-0002) "
+                + "and its message handler adapters (ADR-0019)")
             .WithoutRequiringPositiveResults();
 
         ArchAssert.NoViolations(rule, _architecture);
+    }
+
+    [Theory]
+    [MemberData(nameof(Modules))]
+    public void Module_DoesNotUseWolverineDirectly(string module)
+    {
+        var rule = DoNotUseWolverineDirectly(Types().That().ResideInAssembly(Find(module)).And().DoNotResideInNamespace(GeneratedNamespace));
+
+        ArchAssert.NoViolations(rule, _architecture);
+    }
+
+    [Fact]
+    public void TheWolverineRule_SeesWolverineTypes()
+    {
+        // Shared.Infrastructure uses Wolverine: the rule must see it there, or a module could break it unseen.
+        var infrastructure = typeof(MessagingRegistration).Assembly;
+        var rule = DoNotUseWolverineDirectly(Types().That().ResideInAssembly(infrastructure).And().DoNotResideInNamespace(GeneratedNamespace));
+
+        Assert.False(rule.HasNoViolations(new ArchLoader().LoadAssemblies(infrastructure).Build()));
     }
 
     [Theory]
@@ -100,6 +127,14 @@ public sealed class ModuleBoundaryTests
             context.IsSubclassOf(typeof(ModuleDbContext)),
             $"{context.FullName} must derive from ModuleDbContext, which applies the module schema and the persistence conventions."));
     }
+
+    // ADR-0019: a module publishes by raising events on its aggregates and handles them through adapters. Used directly, Wolverine would publish
+    // outside the business transaction (IMessageBus), read every tenant's envelopes (its tables are global), or set any tenant on a scope.
+    private static ArchRule<IType> DoNotUseWolverineDirectly(GivenTypesConjunction types) => types
+        .Should().NotDependOnAnyTypesThat().ResideInNamespaceMatching(@"^(Wolverine|JasperFx)(\.(?!Generated$).+)?$") // all but GeneratedNamespace
+        .AndShould().NotDependOnAnyTypesThat().HaveFullName(typeof(MessageTenantMiddleware).FullName!)
+        .Because("modules publish integration events by raising them on aggregates, and handle them through adapters (ADR-0010, ADR-0019)")
+        .WithoutRequiringPositiveResults();
 
     private static string EntryClassName(string module) => $"{ModulePrefix}{module}.{module}Module";
 

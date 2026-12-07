@@ -18,12 +18,12 @@ Your job is to find **real violations of accepted decisions** in a change, with 
 
 | Area | Check | ADR |
 | --- | --- | --- |
-| Boundaries | A module references only other modules' `*.Contracts`; no cross-schema SQL; implementation types are `internal`; `Domain/` has no EF/ASP.NET usings | 0002 |
+| Boundaries | A module references only other modules' `*.Contracts`; no cross-schema SQL; implementation types are `internal` except message handler adapters; `Domain/` has no EF/ASP.NET usings | 0002, 0019 |
 | Tenancy | New tenant tables have `tenant_id`, an `ITenantOwned` entity, and `EnableTenantRls` in the migration; no tenant id read from request input; no `IgnoreQueryFilters` outside the allow-list; raw SQL goes through the module DbContext | 0005 |
 | Authorization | Every new endpoint has `RequirePermission`; resource-level checks for single-resource operations; list queries apply the permission predicate in SQL **before** paging; delegation never grants permissions | 0007 |
 | Lifecycle | Content edits only in `Draft`; one effective version per document; the promotion/supersession transaction | 0008 |
 | Workflows | Approver resolution happens at stage activation; separation of duties; no auto-approve on empty resolution; timers idempotent | 0009 |
-| Messaging | Cross-module effects go through the outbox in the business transaction; handlers idempotent; events evolve additively | 0010 |
+| Messaging | Cross-module effects go through the outbox in the business transaction (an aggregate's `Raise`, then `SaveChangesAsync`; never `IMessageBus` from a feature); handlers idempotent; a handler is a one-line public static adapter that resolves internal code; events evolve additively | 0010, 0019 |
 | Audit | Security, configuration, lifecycle, decision and export actions emit an audit fact | 0014 |
 | API | ProblemDetails with stable codes; `pageSize` capped; OpenAPI metadata present; the API client regenerated if endpoints changed | 0012 |
 | Dependencies | New packages comply with the license policy; exact versions; nothing from the avoid list. Flag any new package that a short helper could replace, or that the current phase doesn't use yet (`CLAUDE.md`, rule 7) | 0015 |

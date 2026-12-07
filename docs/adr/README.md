@@ -14,10 +14,10 @@ ADR that supersedes the old one, and set the old one's status to `Superseded by 
 | # | Decision | Status |
 | --- | --- | --- |
 | [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
-| [0002](0002-modular-monolith-dotnet.md) | Modular monolith on .NET 10 | Accepted |
+| [0002](0002-modular-monolith-dotnet.md) | Modular monolith on .NET 10 | Accepted, amended by [0019](0019-message-handlers-public-adapters-runtime-codegen.md) |
 | [0003](0003-monorepo-and-rewrite-strategy.md) | Monorepo layout and rewrite strategy | Accepted, amended by [0017](0017-dotnet-sdk-pin-and-tools-at-repository-root.md) and [0018](0018-task-branches-merged-continuously.md) |
 | [0004](0004-postgresql-single-datastore.md) | PostgreSQL as the single datastore | Accepted |
-| [0005](0005-multi-tenancy-shared-database-rls.md) | Multi-tenancy: shared database, tenant column, row-level security | Accepted |
+| [0005](0005-multi-tenancy-shared-database-rls.md) | Multi-tenancy: shared database, tenant column, row-level security | Accepted, amended by [0019](0019-message-handlers-public-adapters-runtime-codegen.md) |
 | [0006](0006-authentication-keycloak-oidc-bff.md) | Authentication delegated to Keycloak (OIDC) behind a cookie BFF | Accepted |
 | [0007](0007-authorization-scoped-rbac-positions.md) | Authorization: in-app scoped RBAC anchored on positions | Accepted |
 | [0008](0008-document-lifecycle-and-versioning.md) | Document lifecycle: status on the version, effective version pointer | Accepted |
@@ -31,3 +31,4 @@ ADR that supersedes the old one, and set the old one's status to `Superseded by 
 | [0016](0016-project-license-and-open-core.md) | Project license and open-core model (AGPL-3.0-only core + commercial `ee/`) | Accepted |
 | [0017](0017-dotnet-sdk-pin-and-tools-at-repository-root.md) | .NET SDK pin and tool manifest at the repository root | Accepted |
 | [0018](0018-task-branches-merged-continuously.md) | One short-lived branch and pull request per task, merged into main continuously | Accepted |
+| [0019](0019-message-handlers-public-adapters-runtime-codegen.md) | Message handlers are public adapters, compiled at runtime | Accepted |

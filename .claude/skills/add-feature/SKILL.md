@@ -18,7 +18,7 @@ The files to add or change, the tests to write, the migrations, the events, the 
 
 ## 2. Backend
 
-1. **Domain:** add the behavior as an aggregate method that enforces its invariants and raises events.
+1. **Domain:** add the behavior as an aggregate method that enforces its invariants and raises events (`Raise(…)`; aggregates derive from `AggregateRoot`).
    Write the unit tests first (happy path and each rule violation).
 2. **Persistence:** entity configuration and a migration. New tenant-owned tables call `EnableTenantRls`. Read the generated SQL.
 3. **Endpoint** in `Features/<UseCase>/`:
@@ -28,10 +28,14 @@ The files to add or change, the tests to write, the migrations, the events, the 
      returned with `error.ToProblem()`, and OpenAPI metadata (`Produces`, `ProducesProblem`).
    - Lists: server paging, a capped `pageSize`, and the permission predicate **in SQL**.
 4. **Side effects:**
-   - integration events through the outbox for other modules;
+   - integration events for other modules: a `public sealed record` in the Contracts' `Events/` implementing `IIntegrationEvent`, raised by the aggregate.
+     `SaveChangesAsync` puts it in the outbox in the same transaction. Never publish through `IMessageBus`;
    - an audit fact (`IAuditFact`) if the action is security-, configuration-, lifecycle-, decision- or export-related;
-   - idempotent handlers.
+   - reacting to another module's event: a public static `<Event>Handler` adapter in the reacting use case's folder, whose one-line
+     `HandleAsync(TEvent, IServiceProvider, CancellationToken)` resolves an internal class that holds the logic (`backend.md`, Messaging; ADR-0019).
+     The internal class is idempotent: delivery is at-least-once.
 5. **Integration tests:** 200/201 happy path, **403** without permission, **404** for another tenant's resource, **400** on invalid input, and the audit entry if one is expected.
+   For each handler: it runs in the event's tenant, and running it twice changes nothing more than running it once.
 
 ## 3. API client
 

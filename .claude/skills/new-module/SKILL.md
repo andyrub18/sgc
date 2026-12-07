@@ -31,13 +31,15 @@ Below, `<Module>` is the module name given (**$ARGUMENTS**, PascalCase) and `<mo
    - every entity declares its tenancy, or building the model fails: `ITenantOwned` (aggregate children included), or `.IsGlobal()` in `ConfigureModel` for a global table.
      No implicit many-to-many (map the join as an `ITenantOwned` entity), and `OwnsMany` is stored with `.ToJson()`;
    - registered with `services.AddModuleDbContext<<Module>DbContext>(configuration, <Module>DbContext.Schema)`:
-     snake_case names, the migrations history table inside the module schema, and the tenant interceptors (stamping on save, `app.tenant_id` on each connection);
+     snake_case names, the migrations history table inside the module schema, the tenant interceptors (stamping on save, `app.tenant_id` on each connection)
+     and the outbox interceptor (an aggregate's raised integration events are stored on `SaveChangesAsync`);
    - `Infrastructure/<Module>DesignTimeDbContextFactory.cs`: an `internal sealed` `IDesignTimeDbContextFactory<<Module>DbContext>` returning
      `new(new DbContextOptionsBuilder<<Module>DbContext>().UseModulePostgres("Host=design-time", <Module>DbContext.Schema).Options, new TenantContext())`,
      and a `Microsoft.EntityFrameworkCore.Design` reference with `PrivateAssets="all"`, so that `dotnet ef migrations add` works.
-5. `<Module>Module.cs`, the only public implementation type:
+5. `<Module>Module.cs`, the only public implementation type besides message handler adapters (ADR-0019):
    - `Add<Module>Module(this IServiceCollection, IConfiguration)` registers the DbContext (app role connection, tenancy and RLS interceptors), handlers,
-     request validators (`AddRequestValidators(typeof(<Module>Module).Assembly)`) and Wolverine handler discovery;
+     request validators (`AddRequestValidators(typeof(<Module>Module).Assembly)`) and its message handler adapters (`AddMessageHandlers(typeof(<Module>Module).Assembly)`),
+     even before the module has one;
    - `Map<Module>Endpoints(this IEndpointRouteBuilder)` maps the `/api/v1/<module>` group with the CSRF filter, then `.WithRequestValidation()` (filters run in that order),
      and the default authorization requirement.
 6. Register the module in `Sgc.Host` (services and endpoints) and in `Sgc.MigrationService` (it runs this context's migrations as the migrator role and grants DML to `sgc_app`).
