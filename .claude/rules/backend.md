@@ -37,6 +37,25 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/
 - Aggregates enforce their invariants: private setters, intention-revealing methods (`version.Submit(...)`), factory methods.
   A private parameterless constructor exists for EF only.
 - Expected failures return `Result`/`Error` with a stable code (`documents.version.not_editable`). Exceptions are for bugs and infrastructure faults.
+- Each module lists its errors in `Domain/<Name>Errors.cs`, an `internal static class <Name>Errors`:
+  - a `public static readonly Error` field per expected failure, with fixed text as its description (the caller already knows the ids it sent);
+  - a `public const string` per validation code of the module's own;
+  - codes start with the module's name.
+
+  Code returns these (`return DocumentsErrors.VersionNotEditable;`) and never builds an `Error` or a code anywhere else.
+  The list is where the codes are found: by the web app's translations, and by the test that each code has an FR/HT/EN message.
+
+  ```csharp
+  internal static class DocumentsErrors
+  {
+      public static readonly Error VersionNotEditable = Error.Conflict("documents.version.not_editable", "Only a draft version can be edited.");
+
+      public static readonly Error DocumentNotFound = Error.NotFound("documents.document.not_found", "The document doesn't exist.");
+
+      public const string ReferenceFormat = "documents.document.reference_format"; // a validation code
+  }
+  ```
+
 - Aggregates collect domain and integration events. They're dispatched on save (see the outbox ADR).
 - Tenant-owned entities implement `ITenantOwned` (Kernel) with `public TenantId TenantId { get; private set; }`. Domain code never sets it:
   saving stamps the current tenant, and refuses an entity of another tenant or a changed tenant.
@@ -44,10 +63,23 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/
 ## Endpoints
 
 - Minimal APIs inside the module's route group `/api/v1/<module>`. Return `TypedResults`.
-- Every endpoint: `.RequirePermission(<Module>Permissions.X)`, `.WithName(...)`, `.Produces<T>()`, `.ProducesProblem(...)`.
+- Every endpoint: `.RequirePermission(<Module>Permissions.X)`, `.WithName(...)`, `.Produces<T>()`, `.ProducesProblem(...)`,
+  and `.ProducesValidationProblem()` when its request has a validator.
   Resource-level checks go in the handler through `IAuthorizationService` with the resource.
-- Errors are RFC 9457 ProblemDetails carrying the error `code`. Validation errors include field names.
-- Request validation uses FluentValidation validators. Business rules live in the domain, not in validators.
+- Errors are RFC 9457 ProblemDetails with a stable `code`. A handler gets an expected failure as a `Result`/`Result<T>` holding an `Error`
+  (`Error.NotFound("documents.document.not_found", "…")`) and returns `error.ToProblem()`: `Invalid` → 400, `NotFound` → 404, `Conflict` → 409, `Forbidden` → 403.
+  Error responses come only from `error.ToProblem()`: never `Results.Problem`, `BadRequest(obj)` or `StatusCode(4xx)` with a body.
+  - Codes are `<module>.<resource>.<reason>` and keep their meaning once shipped: the web app shows its own FR/HT/EN message for each code.
+  - The description is English, for developers, and reaches the client as `detail`. Never put an exception message, SQL, or data the caller may not see in it.
+- The Host calls `AddErrorHandling()` and, first in the pipeline, `UseErrorHandling()`. A status the framework sets gets the code `http.<reason>` (`http.not_found`).
+  Outside Development, an unhandled exception is a 500 without its message or stack trace.
+- Request validation: one `internal sealed` `IRequestValidator<TRequest>` per request type, next to its endpoint, registered with
+  `services.AddRequestValidators(typeof(<Name>Module).Assembly)` and run by `.WithRequestValidation()` on the module's route group.
+  - It's stateless and never queries the database. Rules computed from the request alone go there: `errors.Required(…)`, `Length`, `Range`, `Matches`,
+    and custom checks such as a color's contrast through `Add(field, code)`. Rules that need stored state (uniqueness, lifecycle) live in the domain and return a `Result`.
+  - A failure is a 400 problem with the code `validation.failed`, whose `errors` map each camelCase field to one code.
+    Codes carry no arguments: the web form's zod schema already knows the limits.
+  - Put `Length` before `Matches`, so that oversized text never reaches the pattern. A null argument, such as an optional body that wasn't sent, isn't validated.
 - Lists: server-side paging (keyset for large or append-only sets), `pageSize` capped (≤ 100), sorting by an allow-listed column, permission predicate in SQL.
 
 ## Persistence
@@ -108,4 +140,4 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/
 MediatR, AutoMapper, MassTransit, FluentAssertions, Moq, Duende packages, and any package not checked against the license policy.
 
 Few dependencies (`CLAUDE.md`, rule 7): no package for what the BCL or a short helper does. That means hand-written mapping (no Mapster),
-our own `Result`/`Error` type (no FluentResults or ErrorOr), and the BCL's `ThrowIf…` guards (`ArgumentNullException.ThrowIfNull`, `ArgumentOutOfRangeException.ThrowIfNegative`…), not guard libraries.
+our own `Result`/`Error` type (no FluentResults or ErrorOr), our own request validators (no FluentValidation), and the BCL's `ThrowIf…` guards (`ArgumentNullException.ThrowIfNull`, `ArgumentOutOfRangeException.ThrowIfNegative`…), not guard libraries.

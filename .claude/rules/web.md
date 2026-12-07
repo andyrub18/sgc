@@ -33,6 +33,7 @@ web/
 - Define query-key factories in `features/<f>/queries.ts`. Mutations invalidate precise keys.
 - Paging, sorting and filtering happen **on the server**. Tables use TanStack Table with `manual*` options.
 - Forms use TanStack Form with a zod schema mirroring the server validator. Show ProblemDetails field errors next to their fields.
+  Server errors are codes, not text: a problem's `code`, and in a `validation.failed` problem one code per field in `errors`. Show the message `messages/*.json` keeps for the code.
 - After any backend endpoint change: `npm run api:gen` and commit `schema.d.ts`.
 
 ## i18n

@@ -1,8 +1,11 @@
+using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Sgc.Shared.Infrastructure.Http;
 using Sgc.Shared.Infrastructure.Tenancy;
 using Sgc.Shared.Kernel;
 
@@ -78,7 +81,7 @@ public sealed class TenantResolutionTests
 
         Assert.False(request.ReachedNext);
         Assert.False(request.Tenant.HasTenant);
-        Assert.Equal(StatusCodes.Status404NotFound, request.StatusCode);
+        AssertTenantNotFoundProblem(request);
     }
 
     [Fact]
@@ -87,11 +90,19 @@ public sealed class TenantResolutionTests
         var request = await SendAsync(new() { ["Tenancy:DefaultTenantSlug"] = "demo" }, "sgc.example", new HostTenantStrategy("sgc.example"));
 
         Assert.False(request.ReachedNext);
+        AssertTenantNotFoundProblem(request);
+    }
+
+    private static void AssertTenantNotFoundProblem(Outcome request)
+    {
         Assert.Equal(StatusCodes.Status404NotFound, request.StatusCode);
+        Assert.Equal("application/problem+json", request.ContentType);
+        using var problem = JsonDocument.Parse(request.Body);
+        Assert.Equal("tenancy.tenant.not_found", problem.RootElement.GetProperty("code").GetString());
     }
 
     // Runs one request through UseTenantResolution, with a directory that knows only the "demo" tenant.
-    private static async Task<(bool ReachedNext, ITenantContext Tenant, int StatusCode)> SendAsync(
+    private static async Task<Outcome> SendAsync(
         Dictionary<string, string?> settings,
         string host,
         ITenantResolutionStrategy? strategy = null)
@@ -105,6 +116,7 @@ public sealed class TenantResolutionTests
         await using var provider = services
             .AddTenantResolution(new ConfigurationBuilder().AddInMemoryCollection(settings).Build())
             .AddSingleton<ITenantDirectory>(new Directory(("demo", _demo)))
+            .AddErrorHandling() // as in the Host, so the problem goes through the problem details service
             .AddLogging()
             .BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
@@ -120,9 +132,16 @@ public sealed class TenantResolutionTests
 
         var context = Request(host);
         context.RequestServices = scope.ServiceProvider;
+        await using var body = new MemoryStream();
+        context.Response.Body = body;
         await app.Build()(context);
 
-        return (reachedNext, scope.ServiceProvider.GetRequiredService<ITenantContext>(), context.Response.StatusCode);
+        return new(
+            reachedNext,
+            scope.ServiceProvider.GetRequiredService<ITenantContext>(),
+            context.Response.StatusCode,
+            context.Response.ContentType,
+            Encoding.UTF8.GetString(body.ToArray()));
     }
 
     private static ITenantResolutionStrategy Strategy(Dictionary<string, string?> settings)
@@ -137,6 +156,8 @@ public sealed class TenantResolutionTests
             .BuildServiceProvider();
 
     private static DefaultHttpContext Request(string host) => new() { Request = { Host = new HostString(host) } };
+
+    private sealed record Outcome(bool ReachedNext, ITenantContext Tenant, int StatusCode, string? ContentType, string Body);
 
     private sealed class Directory(params (string Slug, TenantId Id)[] tenants) : ITenantDirectory
     {

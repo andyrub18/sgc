@@ -158,11 +158,33 @@ Dockerfile
     stamping, the guard, a `WITH CHECK` violation, no tenant, `ExecuteUpdate` and `ExecuteDelete`, an overwrite stopped by the concurrency token alone,
     and the policy being enabled and forced.*
   - *Reviewed by `architecture-reviewer`. What it found for later tasks is noted under C4, C5, E1, H1, H3, I1 and I2.*
-- [ ] **C4 Errors and validation:**
+- [x] **C4 Errors and validation:**
   - `Result<T>`/`Error` in Kernel, mapped to RFC 9457 ProblemDetails (`AddProblemDetails`, global exception handler with no stack traces outside Development);
   - FluentValidation through a generic endpoint filter, giving `400` with field errors.
 
-  *From C3: the tenant resolution middleware answers a bare 404; make it a ProblemDetails response.*
+  *Done 2026-12-07.*
+  - *Kernel: `Error` (kind, a code checked as lowercase dot-separated segments, an English description that reaches the client as `detail`)
+    and `Result` / `Result<T>`, with conversions so that a method can `return error;` or `return value;` (`Result.Success(value)` for an interface-typed value).*
+  - *`error.ToProblem()` maps `Invalid`, `NotFound`, `Conflict` and `Forbidden` to 400, 404, 409 and 403, with a `code` member.
+    With `AddErrorHandling()` and `UseErrorHandling()`, a client that accepts JSON gets a problem body with a `code` and a `traceId` from `ToProblem()`,
+    from a status the framework set (`http.<reason>`: unknown route, 405, 401) and from an exception. Plain-text and HTML clients may get the framework's own bodies.
+    Outside Development, an unhandled exception is a 500 without its message or stack trace, and a `BadHttpRequestException` keeps its status.
+    In Development the developer exception page shows the details. Another `AddProblemDetails` customization can't remove the code,
+    and `UseErrorHandling()` fails at startup without `AddErrorHandling()`. The Host calls both.*
+  - *Validation is our own code instead of FluentValidation (the owner's decision on 2026-12-07, `CLAUDE.md` rule 7): `IRequestValidator<TRequest>`, `ValidationErrors`
+    (at most one code per camelCase field; `Required`, `Length`, `Range`, `Matches`, `Add`), `AddRequestValidators(assembly)` and the `WithRequestValidation()` filter for a route group.
+    A failure is a 400 problem with the code `validation.failed` and `errors` mapping each field to its code (`validation.required`, `.length`, `.range`, `.format`, or a module's own).
+    The web app translates codes, so the server has no messages to localize. A `Nullable<T>` argument is validated as a `T`; a null argument isn't validated.
+    `WithRequestValidation()` marks the endpoints it covers, and `FindUnvalidatedEndpoints` lists the endpoints whose request has a validator but no mark.*
+  - *The tenant resolution middleware answers an unknown tenant with a 404 problem whose code is `tenancy.tenant.not_found` (from C3).*
+  - *Tests run a real Kestrel app on a free port, so no test server package is needed. They cover the status mapping, problem bodies, exceptions in both environments,
+    malformed JSON, unknown routes and validation (argument positions, several validated arguments, `Nullable<T>`, an optional body).
+    Removing each piece of Shared.Infrastructure in turn made a test fail; the Host's wiring gets its tests in I2.*
+  - *Reviewed by `architecture-reviewer`. What it found for later tasks is noted under C6, D4, G3 and I2.*
+  - *OneOf and Ardalis.SmartEnum were considered and set aside with the owner: every OneOf use in the reference project was an error-or-value pair,
+    which `Result<T>` already is, and one central SmartEnum list of codes would cross module boundaries.
+    Instead each module lists its errors in a `<Name>Errors` class (`backend.md`, Domain), and G8 tests that each code has its messages.
+    C# 15 unions need .NET 11; revisit them with the next LTS.*
 - [ ] **C5 Messaging** ([ADR-0010](../adr/0010-domain-events-outbox-wolverine.md)):
   - Wolverine with PostgreSQL durable storage (its own `wolverine` schema, **created by the migration service, not at host startup**) and EF Core transactional outbox;
   - the tenant id is propagated on envelopes and restored in handlers;
@@ -179,6 +201,10 @@ Dockerfile
   - Scalar UI in Development only;
   - responses declare types and ProblemDetails explicitly;
   - strongly-typed IDs (C1) serialize as a plain UUID string in JSON and in the OpenAPI schema, and bind from routes and query strings (`IParsable<TSelf>`).
+
+  *From C4: the module route group helper applies `WithRequestValidation()` once, after the CSRF filter, so that a request without `X-CSRF` is refused before validation.
+  Endpoints with a validator declare `.ProducesValidationProblem()`. The OpenAPI problem schemas declare the `code` member
+  (and `errors` for `validation.failed`), so the generated client types them.*
 - [ ] **C7 Observability:** ServiceDefaults with OpenTelemetry traces, metrics and logs (ASP.NET Core, HttpClient, Npgsql, Wolverine), `tenant.id` and `user.id` as attributes, and `/health/live` plus `/health/ready` (database check).
 - [ ] **C8** Data Protection keys persisted to Postgres (in the `identity` schema).
 
@@ -203,6 +229,9 @@ Dockerfile
   - `RequirePermission("…")` endpoint extension backed by an `IPermissionResolver`;
   - the Phase 0 implementation maps a Keycloak realm role `sgc-admin` to all permissions, and authenticated users to read permissions;
   - **mark it clearly with a `// PHASE-1: replace with Access module` comment.**
+
+  *From C4: implement `RequirePermission` as authorization metadata (checked by the authorization middleware), not as an endpoint filter.
+  The group's validation filter runs before an endpoint's own filters, so an unauthorized caller would get 400 with field codes instead of 403.*
 
 **Acceptance:** sign-in and sign-out work through the Vite dev origin. `GET /api/v1/tenant/branding` without a cookie gives 401, and without `X-CSRF` gives 400 or 403.
 
@@ -248,6 +277,10 @@ Dockerfile
   - `src/api/schema.d.ts` (generated, committed);
   - `src/api/client.ts` (openapi-fetch, `X-CSRF`, ProblemDetails mapping, 401 → `/bff/login?returnUrl=`);
   - per-feature query hooks.
+
+  *From C4: every problem has a `code`. A 400 with the code `validation.failed` has `errors`, which map each camelCase field to one code
+  (`validation.required`, `validation.length`, `validation.range`, `validation.format`, or a module's own). The UI shows the message `messages/*.json` keeps for each code.
+  Codes carry no arguments, since the form's zod schema knows the limits. A 400 can also be `http.bad_request` with no `errors` (malformed JSON, missing body).*
 - [ ] **G4** Session:
   - `useCurrentUser()` on `/bff/user`; `_main` `beforeLoad` redirects anonymous users to the landing page `/`;
   - the landing page reuses the prototype's left panel with a **Sign in** button (no password form);
@@ -261,6 +294,10 @@ Dockerfile
   - Audit log (TanStack Table, server pagination, **Verify chain** button).
 - [ ] **G7** Theming: tenant accent color as a CSS variable. Remove the hardcoded hex colors from the landing page (use tokens from `styles.css`).
 - [ ] **G8** i18n: every new string in `fr`, `ht`, `en`. HT strings drafted by an agent are listed in the PR under **"Creole review needed"**.
+
+  *From C4: a backend test lists every error code (the `static readonly Error` fields of each module's `<Name>Errors`), the modules' validation codes
+  (its `const string` fields) and `ValidationCodes`, then fails when `web/messages/{fr,ht,en}.json` lacks a message for one.
+  G3 decides how a code maps to a message key.*
 - [ ] **G9** Dev proxy: Vite proxies `/api`, `/bff`, `/signin-oidc`, `/signout-callback-oidc` to the Host URL injected by the AppHost (with a documented fallback).
 
 ### H. Local environment (Aspire)
@@ -289,6 +326,9 @@ Dockerfile
 
   *From C3: the `IgnoreQueryFilters` rule covers every overload, the named-filter one included. `Database.GetDbConnection()` is allow-listed the same way:
   a connection that EF Core doesn't open never gets `app.tenant_id`.*
+
+  *From C4: in a module, `Error`'s factories (`Invalid`, `NotFound`, `Conflict`, `Forbidden`) are called only from its `<Name>Errors` class.
+  Check it by reading the IL, like the clock rule.*
 - [ ] **I2 Integration tests** (WebApplicationFactory + Testcontainers Postgres + test auth handler):
   - tenant isolation through EF **and** raw SQL;
   - every `tenant_id` table has RLS forced plus a `tenant_isolation` policy (`pg_policies`);
@@ -296,6 +336,9 @@ Dockerfile
   - every endpoint has authorization metadata (allow-list for health and BFF);
   - CSRF header required; 401 rather than redirect on `/api`;
   - branding update → audit entry appended → chain verifies; a tampered row → verify reports it.
+
+  *From C4: the Host's error handling. An unknown route is a 404 problem with `http.not_found`, and an exception is a 500 without its details in Production
+  (`WebApplicationFactory` defaults to Development, so set Production). `RequestValidationExtensions.FindUnvalidatedEndpoints` finds none of the Host's endpoints.*
 - [ ] **I3 Unit tests:** canonical JSON golden files, hash chain, branding validation (contrast).
 - [ ] **I4 Web tests:** API client (CSRF header, 401 redirect, ProblemDetails mapping) and the branding form (validation, read-only state).
 - [ ] **I5 GitHub Actions** (path-filtered):

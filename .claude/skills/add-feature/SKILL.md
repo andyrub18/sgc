@@ -22,9 +22,10 @@ The files to add or change, the tests to write, the migrations, the events, the 
    Write the unit tests first (happy path and each rule violation).
 2. **Persistence:** entity configuration and a migration. New tenant-owned tables call `EnableTenantRls`. Read the generated SQL.
 3. **Endpoint** in `Features/<UseCase>/`:
-   - request/response records and a FluentValidation validator;
+   - request/response records and an `IRequestValidator<TRequest>` for the request's shape;
    - the handler, with `.RequirePermission(...)` and a resource-level `IAuthorizationService` check where a specific resource is involved;
-   - ProblemDetails errors with stable codes, and OpenAPI metadata (`Produces`, `ProducesProblem`).
+   - expected failures as `Result`/`Error`, with each new error or validation code added to the module's `<Module>Errors` list,
+     returned with `error.ToProblem()`, and OpenAPI metadata (`Produces`, `ProducesProblem`).
    - Lists: server paging, a capped `pageSize`, and the permission predicate **in SQL**.
 4. **Side effects:**
    - integration events through the outbox for other modules;
@@ -41,6 +42,7 @@ Build the backend, then `npm --prefix web run api:gen`. Commit the regenerated `
 1. In `web/src/features/<feature>/`, write query-key factories and hooks, then the components. Forms use TanStack Form with a zod schema mirroring the validator.
 2. Routes: add or extend a TanStack Router file route under `_main`, and hide actions the user lacks permission for (the API still enforces it).
 3. Strings: every one comes from `m.<key>()` and is added to `fr.json`, `ht.json` and `en.json`. Note the drafted HT strings for review.
+   That includes a message for each new `Error` code and module validation code, because the server sends codes, not text.
 4. Styling: tokens only (no raw hex), responsive, accessible (labels, focus, keyboard).
 5. Component tests for non-trivial behavior (validation, permission-dependent rendering).
 

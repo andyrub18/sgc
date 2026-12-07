@@ -1,13 +1,17 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using Sgc.Shared.Infrastructure.Http;
+using Sgc.Shared.Kernel;
 
 namespace Sgc.Shared.Infrastructure.Tenancy;
 
 /// <summary>
-/// Sets the request's tenant once, before authentication (ADR-0005). A request for an unknown tenant gets 404.
+/// Sets the request's tenant once, before authentication (ADR-0005). A request for an unknown tenant gets a 404 problem.
 /// </summary>
 internal sealed partial class TenantResolutionMiddleware(RequestDelegate next, ILogger<TenantResolutionMiddleware> logger)
 {
+    internal static readonly Error TenantNotFound = Error.NotFound("tenancy.tenant.not_found", "No active tenant matches this request.");
+
     public async Task InvokeAsync(
         HttpContext context,
         ITenantResolutionStrategy strategy,
@@ -19,7 +23,7 @@ internal sealed partial class TenantResolutionMiddleware(RequestDelegate next, I
         if (tenantId is null)
         {
             LogUnknownTenant(logger, slug);
-            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            await TenantNotFound.ToProblem().ExecuteAsync(context);
             return;
         }
 

@@ -21,6 +21,8 @@ Below, `<Module>` is the module name given (**$ARGUMENTS**, PascalCase) and `<mo
    - `backend/src/Modules/<Module>/Sgc.Modules.<Module>.Contracts/` references `Sgc.Shared.Kernel` only.
 2. Folders: `Domain/`, `Features/`, `Infrastructure/` (with `Migrations/`), plus `Contracts/Events/`, `Contracts/Queries/`.
 3. `Contracts/Permissions.cs`: permission constants `"<module>.<resource>.<action>"` (lowercase module name), registered in the permission catalog.
+   `Domain/<Module>Errors.cs`: `internal static class <Module>Errors`, the module's list of errors (`static readonly Error` fields, and `const string` validation codes),
+   with codes starting `<module>.` (see `backend.md`, Domain). It starts empty.
 4. `Infrastructure/<Module>DbContext.cs`:
    - `internal sealed class <Module>DbContext(DbContextOptions<<Module>DbContext> options, ITenantContext tenantContext) : ModuleDbContext(options, Schema, tenantContext)`
      with `internal const string Schema = "<module>";` (lowercase letters, digits and underscores);
@@ -34,8 +36,10 @@ Below, `<Module>` is the module name given (**$ARGUMENTS**, PascalCase) and `<mo
      `new(new DbContextOptionsBuilder<<Module>DbContext>().UseModulePostgres("Host=design-time", <Module>DbContext.Schema).Options, new TenantContext())`,
      and a `Microsoft.EntityFrameworkCore.Design` reference with `PrivateAssets="all"`, so that `dotnet ef migrations add` works.
 5. `<Module>Module.cs`, the only public implementation type:
-   - `Add<Module>Module(this IServiceCollection, IConfiguration)` registers the DbContext (app role connection, tenancy and RLS interceptors), handlers, validators and Wolverine handler discovery;
-   - `Map<Module>Endpoints(this IEndpointRouteBuilder)` maps the `/api/v1/<module>` group with the CSRF filter and the default authorization requirement.
+   - `Add<Module>Module(this IServiceCollection, IConfiguration)` registers the DbContext (app role connection, tenancy and RLS interceptors), handlers,
+     request validators (`AddRequestValidators(typeof(<Module>Module).Assembly)`) and Wolverine handler discovery;
+   - `Map<Module>Endpoints(this IEndpointRouteBuilder)` maps the `/api/v1/<module>` group with the CSRF filter, then `.WithRequestValidation()` (filters run in that order),
+     and the default authorization requirement.
 6. Register the module in `Sgc.Host` (services and endpoints) and in `Sgc.MigrationService` (it runs this context's migrations as the migrator role and grants DML to `sgc_app`).
 7. Tests: `backend/tests/Sgc.Modules.<Module>.Tests/` for domain unit tests, created together with its first test
    (Microsoft Testing Platform fails a test project that runs no tests). Add integration tests in `Sgc.IntegrationTests` once endpoints exist.
