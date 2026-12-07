@@ -5,8 +5,9 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 namespace Sgc.Shared.Infrastructure.Persistence;
 
 /// <summary>
-/// ADR-0005, layer 2: sets <c>app.tenant_id</c>, which the row-level security policies read, every time a connection opens.
-/// Without a tenant it sets an empty value, which matches no row; a pooled connection never keeps the previous tenant.
+/// ADR-0005, layer 2: sets <c>app.tenant_id</c>, which the row-level security policies read, every time EF Core opens a connection.
+/// Without a tenant it sets an empty value, which matches no row. A connection opened outside EF Core isn't seen here:
+/// raw SQL goes through the DbContext only (<c>backend.md</c>).
 /// </summary>
 internal sealed class TenantRlsConnectionInterceptor : DbConnectionInterceptor
 {

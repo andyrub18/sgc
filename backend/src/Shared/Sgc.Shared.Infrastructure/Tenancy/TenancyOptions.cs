@@ -25,6 +25,6 @@ public enum TenancyMode
     [SuppressMessage("Naming", "CA1720:Identifier contains type name", Justification = "The configuration value is Tenancy:Mode=Single (Phase 0 spec, E1).")]
     Single,
 
-    /// <summary>The tenant is the subdomain: <c>{slug}.{SaasDomain}</c> (SaaS, Phase 5).</summary>
+    /// <summary>The tenant is the subdomain: <c>{slug}.{SaasDomain}</c> (SaaS). Refused at startup until Phase 5 adds the membership check.</summary>
     Host,
 }

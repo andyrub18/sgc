@@ -37,22 +37,29 @@ public sealed class TenantResolutionTests
     [InlineData("acmesgc.example", null)]
     [InlineData("acme.sgc.example.evil.test", null)]
     [InlineData("localhost", null)]
-    public void HostMode_ResolvesTheSubdomainOfTheSaasDomain(string host, string? slug)
+    public void HostStrategy_ResolvesTheSubdomainOfTheSaasDomain(string host, string? slug)
     {
-        var strategy = Strategy(new() { ["Tenancy:Mode"] = "Host", ["Tenancy:SaasDomain"] = "sgc.example" });
+        var strategy = new HostTenantStrategy("sgc.example");
 
         Assert.Equal(slug, strategy.ResolveSlug(Request(host)));
     }
 
-    [Theory]
-    [InlineData("Single", "Tenancy:DefaultTenantSlug")]
-    [InlineData("Host", "Tenancy:SaasDomain")]
-    public void Options_RequireTheSettingOfTheirMode(string mode, string missingSetting)
+    [Fact]
+    public void Options_RequireTheTenantSlug_InSingleMode()
     {
-        using var provider = Services(new() { ["Tenancy:Mode"] = mode });
+        using var provider = Services(new() { ["Tenancy:Mode"] = "Single" });
 
         var error = Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<TenancyOptions>>().Value);
-        Assert.Contains(missingSetting, error.Message, StringComparison.Ordinal);
+        Assert.Contains("Tenancy:DefaultTenantSlug", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Options_RefuseHostMode_UntilPhase5()
+    {
+        using var provider = Services(new() { ["Tenancy:Mode"] = "Host", ["Tenancy:SaasDomain"] = "sgc.example" });
+
+        var error = Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<TenancyOptions>>().Value);
+        Assert.Contains("Phase 5", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -77,7 +84,7 @@ public sealed class TenantResolutionTests
     [Fact]
     public async Task Middleware_AnswersNotFound_WhenTheRequestNamesNoTenant()
     {
-        var request = await SendAsync(new() { ["Tenancy:Mode"] = "Host", ["Tenancy:SaasDomain"] = "sgc.example" }, "sgc.example");
+        var request = await SendAsync(new() { ["Tenancy:DefaultTenantSlug"] = "demo" }, "sgc.example", new HostTenantStrategy("sgc.example"));
 
         Assert.False(request.ReachedNext);
         Assert.Equal(StatusCodes.Status404NotFound, request.StatusCode);
@@ -86,9 +93,16 @@ public sealed class TenantResolutionTests
     // Runs one request through UseTenantResolution, with a directory that knows only the "demo" tenant.
     private static async Task<(bool ReachedNext, ITenantContext Tenant, int StatusCode)> SendAsync(
         Dictionary<string, string?> settings,
-        string host)
+        string host,
+        ITenantResolutionStrategy? strategy = null)
     {
-        await using var provider = new ServiceCollection()
+        var services = new ServiceCollection();
+        if (strategy is not null)
+        {
+            services.AddSingleton(strategy); // registered first, so AddTenantResolution keeps it
+        }
+
+        await using var provider = services
             .AddTenantResolution(new ConfigurationBuilder().AddInMemoryCollection(settings).Build())
             .AddSingleton<ITenantDirectory>(new Directory(("demo", _demo)))
             .AddLogging()

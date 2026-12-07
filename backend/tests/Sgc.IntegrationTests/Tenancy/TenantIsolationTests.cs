@@ -112,28 +112,41 @@ public sealed class TenantIsolationTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task APooledConnection_NeverKeepsThePreviousTenant()
+    public async Task SaveChanges_CannotOverwriteAnotherTenantsRow_EvenWithoutRowLevelSecurity()
     {
         var database = await CreateSeededDatabaseAsync();
+        var idOfA = await IdOfAsync(database.Admin, "note of A");
 
-        // One pooled connection, and no session reset when it goes back to the pool: the next context reuses its settings.
-        var pooled = new NpgsqlConnectionStringBuilder(database.App) { Pooling = true, MaxPoolSize = 1, NoResetOnClose = true }.ConnectionString;
-        try
-        {
-            Assert.Equal(["note of A"], await TextsAsync(pooled, _tenantA));
+        // The superuser bypasses row-level security; tenant_id as a concurrency token still limits the UPDATE to tenant B's rows.
+        await using var context = Notes(database.Admin, _tenantB);
+        context.Notes.Update(new Note { Id = idOfA, TenantId = _tenantB, Text = "overwritten by B" });
 
-            await using (var unscoped = Notes(pooled, tenant: null))
-            {
-                Assert.Empty(await unscoped.Database.SqlQuery<string>($"SELECT text AS \"Value\" FROM notes.notes").ToListAsync(Ct));
-            }
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => context.SaveChangesAsync(Ct));
+        Assert.Equal(
+            ["note of A"],
+            await PostgresFixture.QueryAsync(database.Admin, $"SELECT text FROM notes.notes WHERE id = '{idOfA}'", reader => reader.GetString(0), Ct));
+    }
 
-            Assert.Equal(["note of B"], await TextsAsync(pooled, _tenantB));
-        }
-        finally
-        {
-            await using var connection = new NpgsqlConnection(pooled);
-            NpgsqlConnection.ClearPool(connection);
-        }
+    [Fact]
+    public async Task ExecuteUpdate_CannotMoveRowsToAnotherTenant()
+    {
+        var database = await CreateSeededDatabaseAsync();
+        await using var context = Notes(database.App, _tenantB);
+
+        var error = await Assert.ThrowsAsync<PostgresException>(() =>
+            context.Notes.ExecuteUpdateAsync(setters => setters.SetProperty(note => note.TenantId, _tenantA), Ct));
+
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, error.SqlState);
+    }
+
+    [Fact]
+    public async Task ExecuteDelete_ReachesOnlyTheCurrentTenantsRows()
+    {
+        var database = await CreateSeededDatabaseAsync();
+        await using var context = Notes(database.App, _tenantB);
+
+        Assert.Equal(1, await context.Notes.ExecuteDeleteAsync(Ct));
+        Assert.Equal(["note of A"], await TextsAsync(database.App, _tenantA));
     }
 
     [Fact]
@@ -192,6 +205,9 @@ public sealed class TenantIsolationTests(PostgresFixture postgres)
         await using var context = Notes(connectionString, tenant);
         return await context.Notes.Select(note => note.Text).ToListAsync(Ct);
     }
+
+    private static async Task<Guid> IdOfAsync(string adminConnectionString, string text) =>
+        (await PostgresFixture.QueryAsync(adminConnectionString, $"SELECT id FROM notes.notes WHERE text = '{text}'", reader => reader.GetGuid(0), Ct)).Single();
 
     private static async Task<int> CountAllAsync(string adminConnectionString) =>
         (await PostgresFixture.QueryAsync(adminConnectionString, "SELECT count(*) FROM notes.notes", reader => reader.GetInt64(0), Ct)) is [var count]

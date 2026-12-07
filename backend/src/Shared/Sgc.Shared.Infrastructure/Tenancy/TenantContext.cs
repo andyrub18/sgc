@@ -3,9 +3,9 @@ using Sgc.Shared.Kernel;
 namespace Sgc.Shared.Infrastructure.Tenancy;
 
 /// <summary>
-/// The scoped <see cref="ITenantContext"/>. System code sets the tenant once per scope: the resolution middleware for a request,
-/// the messaging pipeline for a message, a background job for each tenant it processes.
-/// A design-time DbContext factory passes a new instance, which has no tenant.
+/// The scoped <see cref="ITenantContext"/>, its only implementation (an architecture test checks it). Only this assembly
+/// sets the tenant, once per scope: the resolution middleware for a request, later the messaging pipeline for a message
+/// and a tenant scope for background jobs. A design-time DbContext factory passes a new instance, which has no tenant.
 /// </summary>
 public sealed class TenantContext : ITenantContext
 {
@@ -20,7 +20,7 @@ public sealed class TenantContext : ITenantContext
     /// <summary>Sets the tenant of this scope.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="tenantId"/> is empty (<c>default</c>).</exception>
     /// <exception cref="InvalidOperationException">Another tenant is already set: a scope never changes tenant.</exception>
-    public void Set(TenantId tenantId)
+    internal void Set(TenantId tenantId)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(tenantId.Value, Guid.Empty, nameof(tenantId));
         if (_tenantId is { } current && current != tenantId)

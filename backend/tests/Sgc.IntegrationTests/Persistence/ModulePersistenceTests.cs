@@ -8,6 +8,8 @@ namespace Sgc.IntegrationTests.Persistence;
 /// <summary>The C2 persistence conventions, checked against a real Postgres.</summary>
 public sealed class ModulePersistenceTests(PostgresFixture postgres)
 {
+    private static readonly TenantId _tenant = TenantId.New();
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -49,7 +51,7 @@ public sealed class ModulePersistenceTests(PostgresFixture postgres)
     {
         var connectionString = await CreateShelfDatabaseAsync();
         var createdAt = new DateTimeOffset(2026, 12, 6, 15, 30, 0, TimeSpan.Zero);
-        var item = new ShelfItem { Id = Guid.CreateVersion7(), TenantId = TenantId.New(), DisplayName = "SOP-001", CreatedAt = createdAt };
+        var item = new ShelfItem { Id = Guid.CreateVersion7(), DisplayName = "SOP-001", CreatedAt = createdAt };
 
         await using (var writer = Shelf(connectionString))
         {
@@ -61,7 +63,7 @@ public sealed class ModulePersistenceTests(PostgresFixture postgres)
         var stored = await reader.ShelfItems.SingleAsync(Ct);
         Assert.Equal(createdAt, stored.CreatedAt);
         Assert.Equal(TimeSpan.Zero, stored.CreatedAt.Offset);
-        Assert.Equal(item.TenantId, stored.TenantId);
+        Assert.Equal(_tenant, stored.TenantId); // stamped on save
     }
 
     [Fact]
@@ -70,7 +72,7 @@ public sealed class ModulePersistenceTests(PostgresFixture postgres)
         var connectionString = await CreateShelfDatabaseAsync();
         await using (var setup = Shelf(connectionString))
         {
-            setup.ShelfItems.Add(new ShelfItem { Id = Guid.CreateVersion7(), TenantId = TenantId.New(), DisplayName = "Draft" });
+            setup.ShelfItems.Add(new ShelfItem { Id = Guid.CreateVersion7(), DisplayName = "Draft" });
             await setup.SaveChangesAsync(Ct);
         }
 
@@ -92,7 +94,7 @@ public sealed class ModulePersistenceTests(PostgresFixture postgres)
         var connectionString = await CreateShelfDatabaseAsync();
         await using (var setup = Shelf(connectionString))
         {
-            setup.ShelfItems.Add(new ShelfItem { Id = Guid.CreateVersion7(), TenantId = TenantId.New(), DisplayName = "SOP-002" });
+            setup.ShelfItems.Add(new ShelfItem { Id = Guid.CreateVersion7(), DisplayName = "SOP-002" });
             await setup.SaveChangesAsync(Ct);
         }
 
@@ -115,10 +117,14 @@ public sealed class ModulePersistenceTests(PostgresFixture postgres)
         return connectionString;
     }
 
-    private static ShelfDbContext Shelf(string connectionString) =>
-        new(new DbContextOptionsBuilder<ShelfDbContext>().UseModulePostgres(connectionString, ShelfDbContext.Schema).Options, new TenantContext());
+    private static ShelfDbContext Shelf(string connectionString)
+    {
+        var tenantContext = new TenantContext();
+        tenantContext.Set(_tenant);
+        return new(new DbContextOptionsBuilder<ShelfDbContext>().UseModulePostgres(connectionString, ShelfDbContext.Schema).Options, tenantContext);
+    }
 
-    internal sealed class ShelfItem
+    internal sealed class ShelfItem : ITenantOwned
     {
         public Guid Id { get; init; }
 
@@ -131,9 +137,11 @@ public sealed class ModulePersistenceTests(PostgresFixture postgres)
         public List<ShelfLabel> Labels { get; } = [];
     }
 
-    internal sealed class ShelfLabel
+    internal sealed class ShelfLabel : ITenantOwned
     {
         public Guid Id { get; init; }
+
+        public TenantId TenantId { get; init; }
 
         public string Text { get; init; } = "";
     }

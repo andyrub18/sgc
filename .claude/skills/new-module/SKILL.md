@@ -26,6 +26,8 @@ Below, `<Module>` is the module name given (**$ARGUMENTS**, PascalCase) and `<mo
      with `internal const string Schema = "<module>";` (lowercase letters, digits and underscores);
    - `ModuleDbContext` applies the schema, the assembly's `IEntityTypeConfiguration<T>` classes, strongly-typed id converters (module, Contracts and Kernel),
      `timestamptz`, application-generated keys, and the `"tenant"` query filter on `ITenantOwned` entities. Anything else goes in `ConfigureModel`;
+   - every entity declares its tenancy, or building the model fails: `ITenantOwned` (aggregate children included), or `.IsGlobal()` in `ConfigureModel` for a global table.
+     No implicit many-to-many (map the join as an `ITenantOwned` entity), and `OwnsMany` is stored with `.ToJson()`;
    - registered with `services.AddModuleDbContext<<Module>DbContext>(configuration, <Module>DbContext.Schema)`:
      snake_case names, the migrations history table inside the module schema, and the tenant interceptors (stamping on save, `app.tenant_id` on each connection);
    - `Infrastructure/<Module>DesignTimeDbContextFactory.cs`: an `internal sealed` `IDesignTimeDbContextFactory<<Module>DbContext>` returning

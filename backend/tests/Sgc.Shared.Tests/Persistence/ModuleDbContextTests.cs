@@ -71,9 +71,22 @@ public sealed class ModuleDbContextTests
     }
 
     [Fact]
-    public void OtherEntities_GetNoTenantQueryFilter()
+    public void AggregateChildren_AreTenantOwnedToo()
     {
-        Assert.Empty(Entity<ShelfLabel>().GetDeclaredQueryFilters());
+        Assert.Equal([ModuleDbContext.TenantQueryFilter], Entity<ShelfLabel>().GetDeclaredQueryFilters().Select(filter => filter.Key));
+    }
+
+    [Fact]
+    public void GlobalEntities_GetNoTenantQueryFilter()
+    {
+        Assert.Empty(Entity<ShelfCatalogEntry>().GetDeclaredQueryFilters());
+    }
+
+    [Fact]
+    public void TenantId_IsAConcurrencyToken()
+    {
+        // UPDATE and DELETE then include "AND tenant_id = @original".
+        Assert.True(Entity<ShelfItem>().FindProperty(nameof(ShelfItem.TenantId))?.IsConcurrencyToken);
     }
 
     [Fact]
@@ -135,6 +148,26 @@ public sealed class ModuleDbContextTests
         var options = new DbContextOptionsBuilder<ShelfDbContext>().UseNpgsql(ConnectionString).Options;
 
         Assert.Throws<InvalidOperationException>(() => new ShelfDbContext(options, new TenantContext()));
+    }
+
+    [Fact]
+    public void Constructor_RejectsOptionsWithoutTheTenantInterceptors()
+    {
+        var options = new DbContextOptionsBuilder<ShelfDbContext>()
+            .UseNpgsql(ConnectionString, npgsql => npgsql.MigrationsHistoryTable("__ef_migrations_history", ShelfDbContext.Schema))
+            .Options;
+
+        var error = Assert.Throws<InvalidOperationException>(() => new ShelfDbContext(options, new TenantContext()));
+        Assert.Contains("interceptors", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Host=db;Multiplexing=true")]
+    [InlineData("Host=db;No Reset On Close=true")]
+    public void UseModulePostgres_RefusesConnectionsWhoseSessionCanBeShared(string connectionString)
+    {
+        Assert.Throws<ArgumentException>(() =>
+            new DbContextOptionsBuilder<ShelfDbContext>().UseModulePostgres(connectionString, ShelfDbContext.Schema));
     }
 
     [Fact]
@@ -212,13 +245,22 @@ public sealed class ModuleDbContextTests
         public List<ShelfLabel> Labels { get; } = [];
     }
 
-    internal sealed class ShelfLabel
+    internal sealed class ShelfLabel : ITenantOwned
     {
         public Guid Id { get; init; }
+
+        public TenantId TenantId { get; init; }
 
         public ShelfItemId ShelfItemId { get; init; }
 
         public string Text { get; init; } = "";
+    }
+
+    internal sealed class ShelfCatalogEntry
+    {
+        public Guid Id { get; init; }
+
+        public string Name { get; init; } = "";
     }
 
     internal sealed class ShelfLabelConfiguration : IEntityTypeConfiguration<ShelfLabel>
@@ -236,9 +278,14 @@ public sealed class ModuleDbContextTests
 
         public DbSet<ShelfLabel> ShelfLabels => Set<ShelfLabel>();
 
-        protected override void ConfigureModel(ModelBuilder modelBuilder) =>
+        public DbSet<ShelfCatalogEntry> ShelfCatalog => Set<ShelfCatalogEntry>();
+
+        protected override void ConfigureModel(ModelBuilder modelBuilder)
+        {
             modelBuilder.Entity<ShelfItem>()
                 .HasXminConcurrencyToken()
                 .HasQueryFilter("not_archived", item => !item.Archived); // a module's own filter, next to the tenant one
+            modelBuilder.Entity<ShelfCatalogEntry>().IsGlobal();
+        }
     }
 }

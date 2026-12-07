@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Sgc.Shared.Infrastructure.Tenancy;
 
 namespace Sgc.Shared.Infrastructure.Persistence;
@@ -43,6 +44,10 @@ public static partial class ModuleDbContextRegistration
     /// (<c>&lt;schema&gt;.__ef_migrations_history</c>), and adds the tenant interceptors: tenant stamping on save,
     /// and the row-level security setting on every connection (ADR-0005). Use it directly in design-time factories and tests.
     /// </summary>
+    /// <remarks>
+    /// The tenant setting lives in the database session, so each connection must belong to one session at a time:
+    /// Npgsql <c>Multiplexing</c> and <c>No Reset On Close</c> are refused, and a pooler in front of Postgres must use session pooling.
+    /// </remarks>
     /// <param name="optionsBuilder">The options to configure.</param>
     /// <param name="connectionString">The Postgres connection string.</param>
     /// <param name="schema">The module's schema.</param>
@@ -53,6 +58,7 @@ public static partial class ModuleDbContextRegistration
     {
         ArgumentNullException.ThrowIfNull(optionsBuilder);
         ThrowIfInvalidIdentifier(schema, nameof(schema));
+        ThrowIfSessionCanBeShared(connectionString);
 
         return optionsBuilder
             .UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable(MigrationsHistoryTable, schema))
@@ -67,6 +73,19 @@ public static partial class ModuleDbContextRegistration
         string schema)
         where TContext : ModuleDbContext =>
         (DbContextOptionsBuilder<TContext>)UseModulePostgres((DbContextOptionsBuilder)optionsBuilder, connectionString, schema);
+
+    // With multiplexing, commands of different contexts share a connection; without the reset on close, a connection
+    // opened outside EF Core (which the interceptor doesn't see) keeps the previous tenant's session setting.
+    private static void ThrowIfSessionCanBeShared(string connectionString)
+    {
+        var settings = new NpgsqlConnectionStringBuilder(connectionString);
+        if (settings.Multiplexing || settings.NoResetOnClose)
+        {
+            throw new ArgumentException(
+                "Multiplexing and No Reset On Close can't be used: the tenant setting for row-level security belongs to the database session (ADR-0005).",
+                nameof(connectionString));
+        }
+    }
 
     /// <summary>Schema and table names are unquoted Postgres identifiers, so that grants and SQL can name them as written.</summary>
     internal static void ThrowIfInvalidIdentifier(string name, string paramName)

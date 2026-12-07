@@ -33,6 +33,9 @@ public static class TenancyRegistration
             .Validate(
                 options => options.Mode != TenancyMode.Host || !string.IsNullOrWhiteSpace(options.SaasDomain),
                 "Tenancy:SaasDomain is required when Tenancy:Mode is Host.")
+            .Validate(
+                options => options.Mode != TenancyMode.Host,
+                "Tenancy:Mode=Host comes with SaaS in Phase 5: it first needs the check that the signed-in user belongs to the resolved tenant (ADR-0005).")
             .ValidateOnStart();
 
         services.TryAddSingleton<ITenantResolutionStrategy>(provider =>
