@@ -42,8 +42,8 @@ Below, `<Module>` is the module name given (**$ARGUMENTS**, PascalCase) and `<mo
    - `Add<Module>Module(this IServiceCollection, IConfiguration)` calls `Add<Module>Persistence`, then registers handlers,
      request validators (`AddRequestValidators(typeof(<Module>Module).Assembly)`) and its message handler adapters (`AddMessageHandlers(typeof(<Module>Module).Assembly)`),
      even before the module has one;
-   - `Map<Module>Endpoints(this IEndpointRouteBuilder)` maps the `/api/v1/<module>` group with the CSRF filter, then `.WithRequestValidation()` (filters run in that order),
-     and the default authorization requirement.
+   - `Map<Module>Endpoints(this IEndpointRouteBuilder)` maps its groups with `endpoints.MapApiGroup("<resource>")` (`/api/v1/<resource>`, which adds the CSRF filter,
+     then request validation), and the default authorization requirement.
 6. Register the module in `Sgc.Host` (`Add<Module>Module` and `Map<Module>Endpoints`) and in `Sgc.MigrationService` (`Add<Module>Persistence` only:
    it applies the context's migrations as `sgc_migrator`, and default privileges give `sgc_app` its rights). Architecture tests check both.
    Development data goes in an `IDevelopmentSeeder` registered in `Add<Module>Persistence` with `services.AddDevelopmentSeeder<T>()` (see `backend.md`, Migrations).

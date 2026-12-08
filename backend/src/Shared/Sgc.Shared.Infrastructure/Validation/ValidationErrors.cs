@@ -48,6 +48,18 @@ public sealed class ValidationErrors
         !Has(field) && string.IsNullOrWhiteSpace(value) ? Add(field, ValidationCodes.Required) : this;
 
     /// <summary>
+    /// <see cref="ValidationCodes.Required"/> when <paramref name="value"/> is the empty id: what a request body gets for an id property it doesn't send.
+    /// </summary>
+    public ValidationErrors Required<TId>(string field, TId value)
+        where TId : struct, IStronglyTypedId<TId> =>
+        !Has(field) && value.Value == Guid.Empty ? Add(field, ValidationCodes.Required) : this;
+
+    /// <summary><see cref="ValidationCodes.Required"/> when <paramref name="value"/> is null or the empty id.</summary>
+    public ValidationErrors Required<TId>(string field, TId? value)
+        where TId : struct, IStronglyTypedId<TId> =>
+        !Has(field) && (value is null || value.Value.Value == Guid.Empty) ? Add(field, ValidationCodes.Required) : this;
+
+    /// <summary>
     /// <see cref="ValidationCodes.Length"/> when <paramref name="value"/> has fewer than <paramref name="min"/> or more than <paramref name="max"/> characters.
     /// A null value passes: combine with <see cref="Required"/>.
     /// </summary>

@@ -45,6 +45,22 @@ public sealed class HostTests
         }
     }
 
+    // Task C6: the Host serves the OpenAPI document, and its build writes it (Sgc.Host.csproj) right before the app would run,
+    // so that no endpoint is mapped after the document is written.
+    [Fact]
+    public void TheHost_ServesTheApiDocument_AndWritesItAfterMappingEveryEndpoint()
+    {
+        var calls = MethodCalls.Of("Sgc.Host").Select(call => call.Member).ToList();
+        var write = calls.IndexOf("Sgc.Shared.Infrastructure.Http.ApiExtensions::TryWriteApiDocumentAsync");
+        var run = calls.IndexOf("Microsoft.AspNetCore.Builder.WebApplication::Run");
+
+        Assert.Contains("Sgc.Shared.Infrastructure.Http.ApiExtensions::AddApi", calls);
+        Assert.Contains("Sgc.Shared.Infrastructure.Http.ApiExtensions::MapApiDocumentation", calls);
+        Assert.InRange(write, 0, int.MaxValue);
+        Assert.InRange(run, write + 1, int.MaxValue);
+        Assert.DoesNotContain(calls.GetRange(write + 1, run - write - 1), member => member.Contains("::Map", StringComparison.Ordinal));
+    }
+
     // AddAuthentication, AddAuthenticationCore, AddAuthorization, AddAuthorizationCore, AddAuthorizationBuilder…, from any SGC assembly.
     private static bool AnySgcAssemblyCalls(string memberPrefix) =>
         SgcAssemblies.Paths

@@ -247,7 +247,7 @@ Dockerfile
     - It found that a concurrency conflict, an exception while storing events, or a transaction disposed without a commit let a later save or commit publish events of a change that never committed.
     - Fixed, with a test for each. Its reproductions failed before the fix.
     - What it found for later tasks is noted under C7, I1, I6 and the Follow-ups.*
-- [ ] **C6 API conventions:**
+- [x] **C6 API conventions:**
   - `/api/v1/{module}` route groups and an `X-CSRF: 1` requirement filter on `/api`;
   - OpenAPI document at `/openapi/v1.json`, also generated at build time to `backend/artifacts/openapi/v1.json` for the drift check;
   - Scalar UI in Development only;
@@ -257,6 +257,48 @@ Dockerfile
   *From C4: the module route group helper applies `WithRequestValidation()` once, after the CSRF filter, so that a request without `X-CSRF` is refused before validation.
   Endpoints with a validator declare `.ProducesValidationProblem()`. The OpenAPI problem schemas declare the `code` member
   (and `errors` for `validation.failed`), so the generated client types them.*
+
+  *Done 2026-12-07.*
+  - *`AddApi()` and `MapApiDocumentation()` live in Shared.Infrastructure (`Http/ApiExtensions`). `endpoints.MapApiGroup("<resource>")` maps `/api/v1/<resource>` with:
+    - the `X-CSRF: 1` filter first (a 403 with `csrf.header_missing`: the request may be well formed, but nothing shows the SPA sent it), then `WithRequestValidation()`;
+    - the resource as the operations' tag, and a 403 problem response.
+
+    It takes a resource, not the module's name: E2 is `/api/v1/tenant` and D3 is `/api/v1/me`.*
+  - *Strongly-typed ids: `IStronglyTypedId<TSelf>` now extends `IParsable<TSelf>`, which each id implements through `StronglyTypedId.Parse`/`TryParse`.
+    An id is read as a non-empty UUID with hyphens, in either case (RFC 9562), without braces or spaces, and always written in lowercase.
+    A JSON converter writes ids as UUID strings, also in collections and as dictionary keys, and refuses any other value with a 400.
+    An id property that a body leaves out keeps the empty id: `errors.Required(field, id)` gives it `validation.required`.
+    The document describes ids as `string`/`uuid`, in schemas, collections, and route and query parameters.*
+  - *A `TenantId` is never bound from a request (ADR-0005). C6 made it parsable, so the build-time export refuses any operation that binds one (see below).*
+  - *JSON reads numbers only as JSON numbers (`JsonNumberHandling.Strict`), so the document types integers as `integer` and not "integer or string".*
+  - *The document (`/openapi/v1.json`, OpenAPI 3.1) is served in every environment except Production, where it would lay out the whole API
+    (owner decision, 2026-12-07). Integrations use a sandbox environment, and the web client is generated from the copy the build writes. It has:
+    - the title "SGC API", no `servers`, and its tags sorted by name, so that it doesn't depend on the order endpoints were mapped;
+    - a required `code` on `ProblemDetails` and `HttpValidationProblemDetails`, which also has `errors`;
+    - an `apiKey` security scheme `csrf` (header `X-CSRF`), on the `/api` operations only.*
+  - *Build-time document: after each build that changed the Host, a library it uses, or the Host's project file, the build runs the Host with `--write-openapi-document <path>`.
+    The Host writes `backend/artifacts/openapi/v1.json` and exits without starting (`TryWriteApiDocumentAsync`). The file is replaced in one move, so a failed run leaves the old one,
+    and it's committed, so that an API change shows in review.
+    Before writing, the export checks three rules on the mapped endpoints, and fails the build when one is broken:
+    every `/api` endpoint is in a `MapApiGroup` group, every request validator runs, and no operation binds a `TenantId`.
+    `Microsoft.Extensions.ApiDescription.Server` was tried and dropped: it starts the Host, whose role check and Wolverine need the database, and whose Tenancy options need a slug.
+    Making it work would mean skipping those checks during generation. The owner agreed with this approach (2026-12-07).*
+  - *Scalar is at `/scalar/v1`, in Development only, through `Scalar.AspNetCore`, which serves its assets from the Host.
+    Its telemetry, its AI chat (Agent Scalar) and its MCP integration reach Scalar's servers, so all three are off.
+    It fills in `X-CSRF: 1` from the `csrf` security scheme. A hand-written page loading Scalar from a CDN was tried first; the owner asked for the package (rule 7 is about heavy libraries
+    for a tiny feature, not about avoiding the standard package for a feature the spec asks for).*
+  - *Packages:
+    - `Microsoft.AspNetCore.OpenApi` 10.0.15 (MIT, by Microsoft; keep it equal to the runtime), which brings `Microsoft.OpenApi` 2.13.0 (MIT): about 790 KB;
+    - `Scalar.AspNetCore` 3.4.3 (MIT, by Scalar; no dependency besides ASP.NET Core): 1.9 MB, mostly the embedded UI. Scalar releases every few days.*
+  - *Tests:
+    - `ApiConventionsTests`: the CSRF header (missing, a wrong value, refused before validation), id binding (route, query, repeated query) and JSON
+      (values, collections, dictionary keys, a left-out id), strict numbers, the document's ids, collections, integers, problems, security and title,
+      the document outside Production only and Scalar in Development only (its own assets, nothing sent to Scalar),
+      and the build-time document: equal to the served one, written without starting the app, refused when a rule is broken;
+    - `TenantIdTests` and `ValidationErrorsTests`: parsing, and `Required` for ids;
+    - `HostTests`: the Host writes the document right before `Run()`, with no endpoint mapped in between.*
+  - *Reviewed by `architecture-reviewer`, whose findings are fixed above: collections of ids, tenant ids from requests, left-out ids, integer types,
+    the atomic write and the build-time rules (and the hand-written Scalar page's hash, before the package replaced it).*
 - [ ] **C7 Observability:** ServiceDefaults with OpenTelemetry traces, metrics and logs (ASP.NET Core, HttpClient, Npgsql, Wolverine), `tenant.id` and `user.id` as attributes, and `/health/live` plus `/health/ready` (database check).
 
   *From C5:
@@ -305,6 +347,11 @@ Dockerfile
   The group's validation filter runs before an endpoint's own filters, so an unauthorized caller would get 400 with field codes instead of 403.*
 
   *From E1: call `app.UseAuthorization()` explicitly, after `UseTenantResolution()` (and after `UseAuthentication()`). `HostTests` checks it, as for D2.*
+
+  *From C6:
+  - On `/api`, authorization runs before the group's CSRF filter: no cookie gives 401, and a cookie without `X-CSRF` gives 403 with `csrf.header_missing`,
+    as the acceptance below expects. A missing permission is a 403 too, with its own code.
+  - Add `/openapi/v1.json` (served outside Production only) and, in Development, `/scalar` to the allow-list with health and the BFF.*
 
 **Acceptance:** sign-in and sign-out work through the Vite dev origin. `GET /api/v1/tenant/branding` without a cookie gives 401, and without `X-CSRF` gives 400 or 403.
 
@@ -361,7 +408,8 @@ Dockerfile
     Load the tenant to change only by `ITenantContext.TenantId`, never by an id from the route or the body,
     and add an integration test with two tenants showing that a `PUT` changes only the resolved tenant's row.
     A write-only policy (`id` matching `app.tenant_id`, reads left open for the directory) would add a database layer, but ADR-0005 says global tables have none: that needs an ADR;*
-  - *decide whether two administrators saving at once needs `HasXminConcurrencyToken()` on `Tenant`.*
+  - *decide whether two administrators saving at once needs `HasXminConcurrencyToken()` on `Tenant`;*
+  - *map the endpoints with `endpoints.MapApiGroup("tenant")` (C6).*
 - [ ] **E2** `GET /api/v1/tenant/branding` (any authenticated user) and `PUT /api/v1/tenant/branding` (permission `tenancy.branding.manage`).
   Validation: display name 2–80 characters. Accent color is a hex value with **WCAG contrast ≥ 4.5:1 against white or near-black text**; return a helpful error otherwise.
 - [ ] **E3** Publish `TenantBrandingChanged { before, after }` (audited).
@@ -417,6 +465,14 @@ Dockerfile
   *From C4: every problem has a `code`. A 400 with the code `validation.failed` has `errors`, which map each camelCase field to one code
   (`validation.required`, `validation.length`, `validation.range`, `validation.format`, or a module's own). The UI shows the message `messages/*.json` keeps for each code.
   Codes carry no arguments, since the form's zod schema knows the limits. A 400 can also be `http.bad_request` with no `errors` (malformed JSON, missing body).*
+
+  *From C6:
+  - `api:gen` reads `backend/artifacts/openapi/v1.json`, which the backend build writes.
+  - Ids are UUID strings, and every problem has a required `code`.
+  - The `csrf` security scheme documents the header, but `openapi-typescript` ignores security schemes, so `client.ts` adds `X-CSRF: 1` to every request.
+    A 403 with `csrf.header_missing` means a request went out without it; tell it apart from a missing permission (D4, also 403) by its code.
+    A request without the header can also get 400 `http.bad_request` first, when its route, query or body doesn't bind.
+  - Numbers go out as JSON numbers: the API refuses `"3"` where it expects `3`.*
 - [ ] **G4** Session:
   - `useCurrentUser()` on `/bff/user`; `_main` `beforeLoad` redirects anonymous users to the landing page `/`;
   - the landing page reuses the prototype's left panel with a **Sign in** button (no password form);
@@ -437,6 +493,8 @@ Dockerfile
 
   *From E1: that test also needs the codes outside the modules' `<Name>Errors` classes. `tenancy.tenant.not_found` is defined in Shared.Infrastructure
   (`TenantResolutionMiddleware`) and now reaches the SPA, and so do the `http.<reason>` codes of the error handling (C4).*
+
+  *From C6: and `csrf.header_missing` (`CsrfHeaderFilter`).*
 - [ ] **G9** Dev proxy: Vite proxies `/api`, `/bff`, `/signin-oidc`, `/signout-callback-oidc` to the Host URL injected by the AppHost (with a documented fallback).
 
   *From H1: the AppHost has no web resource yet, since the web app can't run before G1. Add it with G1 or here, with `WithReference` to the Host
@@ -588,6 +646,9 @@ Dockerfile
   - a materialized view that `sgc_app` can read;
   - a function owned by `sgc_migrator` with `prosecdef`.*
 
+  *From C6: each build of the Host already refuses an `/api` endpoint outside `MapApiGroup`, request validators that never run, and an operation that binds a `TenantId`
+  (`TryWriteApiDocumentAsync`). The served `/openapi/v1.json` equals the committed document; a test on the real Host can check both through the factory.*
+
   *From E1:
   - The Host's options validation needs `Tenancy:DefaultTenantSlug`, and every request but `/health/live` needs an active tenant with that slug.
     The fixture sets the slug and creates the tenant (`DatabaseMigration.RunAsync` with `seedDevelopmentData: true` does both through `DemoTenantSeeder`).
@@ -601,6 +662,9 @@ Dockerfile
   - `web.yml`: `npm ci`, check, typecheck, test, build, then `npm run size` (the frontend budget, G2);
   - API drift job: build the backend, run `api:gen`, then `git diff --exit-code`;
   - `container.yml`: build the image.
+
+  *From C6: the backend build rewrites the committed `backend/artifacts/openapi/v1.json`, so the drift job's `git diff` also catches an API change whose document wasn't committed.
+  Run the job on a fresh checkout, or build with `--no-incremental`: with cached `bin`/`obj`, the build can skip writing the document.*
 - [ ] **I6** `Dockerfile`, multi-stage: build the web app → `dotnet publish` the Host with the SPA in `wwwroot` → `aspnet:10.0` runtime image, non-root user, health check.
 
   *From C5 ([ADR-0019](../adr/0019-message-handlers-public-adapters-runtime-codegen.md)):
@@ -609,11 +673,16 @@ Dockerfile
   - `WolverineFx.EntityFrameworkCore` declares EF Core Design, Roslyn's workspace packages and MSBuild tasks, which nothing loads at runtime.
     Check whether they reach the published output, and leave them out (`PrunePackageReference` or `ExcludeAssets`) if the tests still pass.
   - Weasel brings `NetTopologySuite` 2.5.0 and `Npgsql.NetTopologySuite` 9.0.4 (built for Npgsql 9, next to Npgsql 10), which SGC doesn't use. Prune them too.*
+
+  *From C6: `Microsoft.AspNetCore.OpenApi`, `Microsoft.OpenApi` and `Scalar.AspNetCore` (about 2.7 MB) reach the migration service's output through Shared.Infrastructure,
+  though it serves no HTTP. Prune them from its image, or move the OpenAPI code (`AddApi`, `MapApiDocumentation`, the export and the transformers) into the Host.*
 - [ ] **I7** *(stretch)* License gate (NuGet and npm reports checked against ADR-0015). Playwright smoke test of the exit demo.
 
 ### J. Agent tooling
 
 - [ ] **J1** Update the `Commands` section of `CLAUDE.md` and the README's *Getting started* to the real commands. Remove the "before Phase 0" notes in both.
+
+  *From C6: the backend build writes `backend/artifacts/openapi/v1.json`, and `api:gen` reads it. After an endpoint change, commit both the document and `schema.d.ts`.*
 - [ ] **J2** Add `PostToolUse` format hooks to `.claude/settings.json`: Biome for edited `web/**` files, `dotnet format whitespace --include <file>` for edited `.cs` files. Pipe-test them before committing.
 
 ## 5. Definition of done
@@ -665,6 +734,8 @@ Items discovered during Phase 0 that belong to later phases.
 - **First phase that seeds tenant-owned development data (sample documents, positions), a seeder's tenant.**
   `IDevelopmentSeeder` runs without a tenant (H2), so EF Core refuses tenant-owned rows. Give such a seeder the tenant it seeds,
   through the same internal `TenantContext.Set` the message middleware uses.
+- **Phase 2, file uploads in an API group.** An `IFormFile` or form endpoint in a `MapApiGroup` group fails with a 500: ASP.NET Core adds antiforgery metadata
+  to form endpoints, and the Host has no antiforgery middleware. `X-CSRF: 1` is SGC's defence (ADR-0006), so such endpoints call `.DisableAntiforgery()`; decide it with the first upload.
 - **Phase 5, on-premise: creating the one tenant outside Development.** The Host's `appsettings.json` sets `Tenancy:Mode=Single`,
   but only the Development seeder creates a tenant (E1). A production install that sets `Tenancy:DefaultTenantSlug` would answer every request
   with a 404 `tenancy.tenant.not_found`. The installer, or a step of the migration service, creates the tenant that the setting names, and audits it.

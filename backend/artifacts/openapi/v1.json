@@ -1,0 +1,18 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "SGC API",
+    "version": "v1"
+  },
+  "paths": { },
+  "components": {
+    "securitySchemes": {
+      "csrf": {
+        "type": "apiKey",
+        "description": "Every /api request carries the header X-CSRF: 1 (ADR-0006).",
+        "name": "X-CSRF",
+        "in": "header"
+      }
+    }
+  }
+}

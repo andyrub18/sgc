@@ -284,6 +284,10 @@ public sealed class ModuleDbContextTests
         public static ShelfItemId New() => new(Guid.CreateVersion7());
 
         public static ShelfItemId From(Guid value) => new(value);
+
+        public static ShelfItemId Parse(string s, IFormatProvider? provider) => StronglyTypedId.Parse<ShelfItemId>(s);
+
+        public static bool TryParse(string? s, IFormatProvider? provider, out ShelfItemId result) => StronglyTypedId.TryParse(s, out result);
     }
 
     internal sealed class ShelfItem : AggregateRoot, ITenantOwned

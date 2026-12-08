@@ -33,6 +33,14 @@
     <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="6.67.1" />
   </ItemGroup>
 
+  <ItemGroup Label="API (C6)">
+    <!-- MIT, by Microsoft; keep it equal to the ASP.NET Core runtime. The OpenAPI document (ADR-0012), served at /openapi/v1.json and written at build time.
+         Brings Microsoft.OpenApi (MIT). Microsoft.Extensions.ApiDescription.Server isn't used: it starts the Host to write the document. -->
+    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
+    <!-- MIT, by Scalar; no dependency besides ASP.NET Core. The API reference UI for that document, outside Production, with its assets embedded (no CDN). -->
+    <PackageVersion Include="Scalar.AspNetCore" Version="3.4.3" />
+  </ItemGroup>
+
   <ItemGroup Label="Aspire (local orchestration)">
     <!-- MIT. Keep equal to aspire.cli in /.config/dotnet-tools.json: the AppHost builds with that CLI. -->
     <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.1" />
