@@ -58,6 +58,10 @@ public sealed class StronglyTypedIdConventionsTests
         public static SampleId New() => new(Guid.CreateVersion7());
 
         public static SampleId From(Guid value) => new(value);
+
+        public static SampleId Parse(string s, IFormatProvider? provider) => StronglyTypedId.Parse<SampleId>(s);
+
+        public static bool TryParse(string? s, IFormatProvider? provider, out SampleId result) => StronglyTypedId.TryParse(s, out result);
     }
 
     internal sealed class Sample

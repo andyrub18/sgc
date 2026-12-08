@@ -39,7 +39,8 @@ The files to add or change, the tests to write, the migrations, the events, the 
 
 ## 3. API client
 
-Build the backend, then `npm --prefix web run api:gen`. Commit the regenerated `web/src/api/schema.d.ts`.
+Build the backend: the Host's build writes the OpenAPI document to `backend/artifacts/openapi/v1.json`. Then run `npm --prefix web run api:gen`.
+Commit both the document and the regenerated `web/src/api/schema.d.ts`.
 
 ## 4. Web
 

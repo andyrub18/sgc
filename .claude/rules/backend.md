@@ -65,7 +65,23 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/
 
 ## Endpoints
 
-- Minimal APIs inside the module's route group `/api/v1/<module>`. Return `TypedResults`.
+- Minimal APIs in groups made with `endpoints.MapApiGroup("<resource>")`: `/api/v1/<resource>`, such as `/api/v1/tenant` or `/api/v1/me`. Return `TypedResults`.
+  - The group refuses a request without the header `X-CSRF: 1` (ADR-0006) with a 403 problem (`csrf.header_missing`), then runs the request validators,
+    in that order, and tags the operations with the resource. Both are endpoint filters, so they run after binding: a request that doesn't bind gets 400 `http.bad_request`.
+    Never map an `/api` endpoint outside such a group.
+  - Strongly-typed ids bind from routes and query strings, and are UUID strings in JSON (also in collections and as dictionary keys) and in the OpenAPI document.
+    Ids are read in either case (RFC 9562) and always written in lowercase. An id given in another form (empty, without hyphens, with braces or spaces)
+    is a 400 (`http.bad_request`). An id property that a body leaves out isn't read: it keeps
+    the empty id, so the validator checks it with `errors.Required(nameof(request.OwnerId), request.OwnerId)`.
+    A new id type implements `IParsable<TSelf>` through `StronglyTypedId.Parse`/`TryParse`, like `TenantId`.
+  - A `TenantId` is never bound from a request (ADR-0005): not from a route, a query string, a header or a body. Read it from `ITenantContext`.
+  - JSON reads numbers only as JSON numbers, not as strings, so the document types integers as `integer`.
+  - The OpenAPI document is served at `/openapi/v1.json` in every environment except Production, where it would lay out the whole API; integrations use a sandbox.
+    The Scalar API reference is at `/scalar/v1` in Development, with its telemetry, AI chat and MCP integration off. Each build of the Host writes the document to
+    `backend/artifacts/openapi/v1.json`, which the web client is generated from: commit it with the regenerated client.
+    The Host writes it with `--write-openapi-document <path>` and exits without starting, so it maps every endpoint before `TryWriteApiDocumentAsync`.
+    That build also fails when an endpoint breaks one of three rules: an `/api` endpoint outside `MapApiGroup`, request validators that never run,
+    or a `TenantId` bound from the request.
 - Every endpoint: `.RequirePermission(<Module>Permissions.X)`, `.WithName(...)`, `.Produces<T>()`, `.ProducesProblem(...)`,
   and `.ProducesValidationProblem()` when its request has a validator.
   Resource-level checks go in the handler through `IAuthorizationService` with the resource.

@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <!-- Composition root: API, BFF and SPA hosting in one process (ADR-0002). -->
+  <PropertyGroup>
+    <!-- C6: the OpenAPI document, from which the web client is generated (npm run api:gen, ADR-0012). Committed, so that a change shows in review. -->
+    <OpenApiDocumentPath>$(MSBuildThisFileDirectory)../../artifacts/openapi/v1.json</OpenApiDocumentPath>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Sgc.ServiceDefaults\Sgc.ServiceDefaults.csproj" />
     <ProjectReference Include="..\Shared\Sgc.Shared.Infrastructure\Sgc.Shared.Infrastructure.csproj" />
@@ -7,4 +11,18 @@
     <ProjectReference Include="..\Modules\Identity\Sgc.Modules.Identity\Sgc.Modules.Identity.csproj" />
     <ProjectReference Include="..\Modules\Audit\Sgc.Modules.Audit\Sgc.Modules.Audit.csproj" />
   </ItemGroup>
+
+  <!-- Writes the OpenAPI document after each build that changed the Host, a library it uses or this file. The Host maps its endpoints, checks the API rules
+       they must follow, writes the document and exits without starting (ApiExtensions.TryWriteApiDocumentAsync), so no database is needed.
+       A broken rule fails the build. Not in the IDE's design-time builds. -->
+  <Target Name="WriteOpenApiDocument" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'"
+          Inputs="$(MSBuildProjectFullPath);$(TargetPath);@(ReferenceCopyLocalPaths)" Outputs="$(OpenApiDocumentPath)">
+    <PropertyGroup>
+      <_DotnetHost>$(DOTNET_HOST_PATH)</_DotnetHost>
+      <_DotnetHost Condition="'$(_DotnetHost)' == ''">dotnet</_DotnetHost>
+    </PropertyGroup>
+    <Exec Command="&quot;$(_DotnetHost)&quot; &quot;$(TargetPath)&quot; --write-openapi-document &quot;$(OpenApiDocumentPath)&quot;"
+          WorkingDirectory="$(MSBuildProjectDirectory)"
+          EnvironmentVariables="DOTNET_ENVIRONMENT=Production;ASPNETCORE_ENVIRONMENT=Production;Logging__LogLevel__Default=Warning" />
+  </Target>
 </Project>

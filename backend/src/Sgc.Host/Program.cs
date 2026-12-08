@@ -16,6 +16,7 @@ builder.AddServiceDefaults();
 builder.Services
     .AddAppRoleCheck()
     .AddErrorHandling()
+    .AddApi()
     .AddSharedInfrastructure()
     .AddMessaging()
     .AddTenancyModule(builder.Configuration)
@@ -31,8 +32,15 @@ app.UseErrorHandling();
 app.UseTenantResolution();
 
 app.MapDefaultEndpoints();
+app.MapApiDocumentation();
 app.MapTenancyEndpoints();
 app.MapIdentityEndpoints();
 app.MapAuditEndpoints();
+
+// The build writes the OpenAPI document this way (Sgc.Host.csproj), without starting the app.
+if (await app.TryWriteApiDocumentAsync(args))
+{
+    return;
+}
 
 app.Run();

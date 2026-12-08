@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Sgc.Shared.Infrastructure.Validation;
+using Sgc.Shared.Kernel;
 
 namespace Sgc.Shared.Tests.Validation;
 
@@ -12,6 +13,15 @@ public sealed partial class ValidationErrorsTests
     public void Required_FailsOnMissingOrBlankText(string? value)
     {
         Assert.Equal(Codes(("name", ValidationCodes.Required)), new ValidationErrors().Required("Name", value).Codes);
+    }
+
+    [Fact]
+    public void Required_FailsOnTheEmptyId_WhichAMissingIdPropertyLeaves()
+    {
+        Assert.Equal(Codes(("ownerId", ValidationCodes.Required)), new ValidationErrors().Required("OwnerId", default(TenantId)).Codes);
+        Assert.Equal(Codes(("ownerId", ValidationCodes.Required)), new ValidationErrors().Required("OwnerId", (TenantId?)null).Codes);
+        Assert.Equal(Codes(), new ValidationErrors().Required("OwnerId", TenantId.New()).Codes);
+        Assert.Equal(Codes(), new ValidationErrors().Required("OwnerId", (TenantId?)TenantId.New()).Codes);
     }
 
     [Theory]

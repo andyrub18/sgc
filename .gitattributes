@@ -22,5 +22,6 @@
 # Generated files: collapsed in GitHub diffs and left out of language statistics
 web/src/routeTree.gen.ts linguist-generated=true
 web/src/api/schema.d.ts linguist-generated=true
+backend/artifacts/openapi/v1.json linguist-generated=true
 backend/**/Migrations/*.Designer.cs linguist-generated=true
 backend/**/Migrations/*ModelSnapshot.cs linguist-generated=true
