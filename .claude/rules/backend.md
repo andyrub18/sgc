@@ -222,6 +222,19 @@ Wolverine (ADR-0010) with a durable inbox and outbox in the `wolverine` schema. 
   and it refuses to start when the schema is missing.
 - **Tests:** an integration test per handler, with a real host (`TrackActivity(…).ExecuteAndWaitAsync(…)`). A missing registration only fails when the first message arrives.
 
+## Observability
+
+OpenTelemetry (C7) is set up by `AddServiceDefaults`, for the Host and the migration service. The AppHost points it at the Aspire dashboard.
+
+- `tenant.id` and `user.id` (`TelemetryAttributes`) are on the spans: the tenant resolution middleware tags the request's span, from `SgcClaimTypes.UserId`
+  for the user, and Wolverine tags each handler's span. Every log record copies them from the nearest span that has them (ADR-0005).
+- Never put personal data or document content in a span or a log (see C# style). Never set Npgsql's `Include Error Detail` outside Development:
+  Npgsql's spans and the logs carry exception messages, and with it a `PostgresException`'s detail carries row values.
+- A library that publishes its own `ActivitySource` or `Meter` is added to `ServiceDefaultsExtensions.Sources` or `Meters`.
+- Npgsql commands without a parent span (background polling) aren't recorded. Work that runs outside a request or a message, such as a job,
+  starts a span from `SgcTelemetry.Source` so that its queries are, as each migration run does.
+- `/health/live` is the process alone. `/health/ready` runs every registered health check: register a check for each dependency the Host can't serve without.
+
 ## Tests
 
 - xUnit v3 with its own `Assert` (no assertion library, rule 7), NSubstitute, Testcontainers (PostgreSQL with the pgvector image).

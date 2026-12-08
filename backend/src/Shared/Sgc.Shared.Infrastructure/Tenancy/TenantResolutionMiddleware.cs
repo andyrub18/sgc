@@ -1,12 +1,14 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Sgc.Shared.Infrastructure.Http;
+using Sgc.Shared.Infrastructure.Telemetry;
 using Sgc.Shared.Kernel;
 
 namespace Sgc.Shared.Infrastructure.Tenancy;
 
 /// <summary>
 /// Sets the request's tenant once, before authentication (ADR-0005). A request for an unknown tenant gets a 404 problem.
+/// It also ties the request's telemetry to the tenant and the user (<see cref="RequestTelemetry"/>, C7).
 /// </summary>
 internal sealed partial class TenantResolutionMiddleware(RequestDelegate next, ILogger<TenantResolutionMiddleware> logger)
 {
@@ -28,7 +30,7 @@ internal sealed partial class TenantResolutionMiddleware(RequestDelegate next, I
         }
 
         tenantContext.Set(tenantId.Value);
-        await next(context);
+        await RequestTelemetry.TrackAsync(context, tenantId.Value, next);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "No active tenant for slug {Slug}")]

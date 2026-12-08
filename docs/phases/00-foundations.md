@@ -299,7 +299,7 @@ Dockerfile
     - `HostTests`: the Host writes the document right before `Run()`, with no endpoint mapped in between.*
   - *Reviewed by `architecture-reviewer`, whose findings are fixed above: collections of ids, tenant ids from requests, left-out ids, integer types,
     the atomic write and the build-time rules (and the hand-written Scalar page's hash, before the package replaced it).*
-- [ ] **C7 Observability:** ServiceDefaults with OpenTelemetry traces, metrics and logs (ASP.NET Core, HttpClient, Npgsql, Wolverine), `tenant.id` and `user.id` as attributes, and `/health/live` plus `/health/ready` (database check).
+- [x] **C7 Observability:** ServiceDefaults with OpenTelemetry traces, metrics and logs (ASP.NET Core, HttpClient, Npgsql, Wolverine), `tenant.id` and `user.id` as attributes, and `/health/live` plus `/health/ready` (database check).
 
   *From C5:
   - Wolverine already tags its activities and metrics with `tenant.id` from the envelope (`*DEFAULT*` for a message without a tenant).
@@ -311,6 +311,51 @@ Dockerfile
 
   *From E1: map `/health/ready` with `.ShortCircuit()` like `/health/live`. Otherwise each probe goes through tenant resolution,
   and readiness fails whenever the default tenant can't be found.*
+
+  *Done 2026-12-08.*
+  - *`AddServiceDefaults` sets up OpenTelemetry for both processes:
+    - logs with their scopes; each log record also gets `tenant.id` and `user.id` from the nearest span that has them (`SpanAttributesLogProcessor`);
+    - metrics from ASP.NET Core, the runtime (`System.Runtime`), HttpClient and name resolution, Npgsql and Wolverine (`Wolverine:*`);
+    - traces from ASP.NET Core (its instrumentation package), HttpClient (`System.Net.Http`, which .NET publishes itself), Npgsql, Wolverine,
+      and SGC's own source (`SgcTelemetry.Source`, named `Sgc`).
+
+    It exports over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, which the AppHost does, so the Aspire dashboard shows both processes.
+    Without it nothing is exported: a production deployment sets it to its own collector.*
+  - *What's left out of traces:
+    - health requests, which are polled every few seconds;
+    - Npgsql commands without a parent span (`BackgroundQueryFilter`). Wolverine's polling made two such traces per second, against a few requests.
+      A command inside a request, a message or a span of SGC's source stays in its trace. Each migration run is one such span ("Migrate the database"),
+      so the migration service's queries are recorded.*
+  - *`tenant.id` and `user.id` (ADR-0005 asks for `tenant.id` on logs and traces):
+    - the tenant resolution middleware tags the request's own span (`IHttpActivityFeature`) with `tenant.id`, Wolverine's name for a message's tenant;
+    - it tags `user.id` from the `sgc:user_id` claim (`SgcClaimTypes.UserId`) once the rest of the pipeline has run, so after authentication, wherever it sits;
+    - Wolverine tags each handler's span with the envelope's `tenant.id` before the handler runs (`*DEFAULT*` for a message without a tenant);
+    - logs get both from those spans, including the error log the exception handler writes after the tenant middleware has returned.*
+  - *Health:
+    - `/health/live` runs the process's own check;
+    - `/health/ready` runs every registered check, including the Host's database check (`AddDatabaseHealthCheck`): it connects as `sgc_app`
+      and finds the `wolverine` schema, in five seconds at most;
+    - both short-circuit before tenant resolution, and the AppHost now watches `/health/ready`.*
+  - *Events raised by a handler (the C5 note): Wolverine already keeps them in the request's trace. It takes the parent span and the correlation id
+    from the current activity, so a chain of handlers is one trace, and an event's parent span is the span of the handler that raised it (`OutboxTests`).
+    Wolverine's `ConversationId` isn't linked: each event starts its own conversation, since the outbox uses a fresh Wolverine context (see Follow-ups).*
+  - *The Host logs EF Core's commands at Warning: Npgsql's spans already carry the SQL. The migration service still logs them.*
+  - *Packages: `OpenTelemetry.Extensions.Hosting`, `OpenTelemetry.Exporter.OpenTelemetryProtocol` and `OpenTelemetry.Instrumentation.AspNetCore`, all 1.21.0 (Apache-2.0).
+    They bring `System.Diagnostics.DiagnosticSource` 11.0.0, which replaces the framework's copy. HttpClient, Npgsql, Wolverine and the runtime need no package.*
+  - *Tests:
+    - `ServiceDefaultsTests`, through the real OpenTelemetry providers with small capture exporters: the exported spans (SGC's, Wolverine's, HttpClient's,
+      and Npgsql's only inside a span), the exported metrics, logs taking `tenant.id` and `user.id` from the nearest span, health requests left out of traces,
+      both health endpoints answering before tenant resolution, readiness running every check, and the names ServiceDefaults repeats from Shared.Infrastructure;
+    - `RequestTelemetryTests`: `tenant.id` and `user.id` on the request span, and `tenant.id` on the request's logs, its error log included;
+    - `DatabaseHealthCheckTests` (real roles): healthy once migrated, unhealthy without the `wolverine` schema or when the database can't be reached;
+    - `OutboxTests`: a chain of two handlers stays in the request's trace and correlation, the second event's parent is the first handler's span,
+      and both handler spans carry the tenant;
+    - `DatabaseMigrationTests`: a run is one span with its queries inside;
+    - `HostTests`: the Host registers the database check.*
+  - *Checked in the Aspire dashboard, by driving headless Chromium: both processes' logs; request traces with their Npgsql spans and `tenant.id`
+    (the `demo` tenant's id); the migration run as one trace of 21 spans; and standalone `postgresql` traces down from 103 to a handful in about a minute and a half.*
+  - *Reviewed by `architecture-reviewer`, whose findings are fixed above: logs without `tenant.id` (a failed request's error log, handlers' logs),
+    the missing source of SGC's own spans (no migration traces), the redundant HttpClient instrumentation package, and the parent-span claim the test didn't prove.*
 - [ ] **C8** Data Protection keys persisted to Postgres (in the `identity` schema).
 
 **Acceptance:** covered by the integration tests in **I2**.
@@ -338,6 +383,12 @@ Dockerfile
   - JIT upsert in `OnTokenValidated`, keyed by (issuer, subject), which adds the `sgc:user_id` and `sgc:tenant_id` claims;
   - publishes `UserSignedIn` (audited);
   - `PATCH /api/v1/me/preferences` (locale, theme, tourCompleted).
+
+  *From C7:
+  - Name the user id claim with `SgcClaimTypes.UserId` (`sgc:user_id`, Shared.Infrastructure): telemetry reads it for `user.id` on the request span
+    and its logs. Add `SgcClaimTypes.TenantId` there too.
+  - In `OnTokenValidated`, first remove any `sgc:*` claim that came from the identity provider. `FindFirst` returns the first match,
+    so an `sgc:tenant_id` sent by the provider would be a tenant id taken from outside SGC (ADR-0005).*
 - [ ] **D4** Temporary authorization scaffold:
   - `RequirePermission("…")` endpoint extension backed by an `IPermissionResolver`;
   - the Phase 0 implementation maps a Keycloak realm role `sgc-admin` to all permissions, and authenticated users to read permissions;
@@ -734,6 +785,11 @@ Items discovered during Phase 0 that belong to later phases.
 - **First phase that seeds tenant-owned development data (sample documents, positions), a seeder's tenant.**
   `IDevelopmentSeeder` runs without a tenant (H2), so EF Core refuses tenant-owned rows. Give such a seeder the tenant it seeds,
   through the same internal `TenantContext.Set` the message middleware uses.
+- **Before the deploy work, health probes.** `/health/ready` is anonymous, and each call opens a database connection from the requests' pool.
+  Limit the probes to an internal host or port (`RequireHost`), or cache the result for a few seconds (C7).
+- **When a Wolverine feature needs it (sagas, conversation tracking), the conversation of events raised by a handler.** The outbox publishes through a fresh
+  Wolverine context, so each event starts its own conversation; the trace still records which event led to which (C7).
+  `MessageTenantMiddleware` receives the handled envelope: it could put the envelope's id in the scope, as it does the tenant, for the outbox to use.
 - **Phase 2, file uploads in an API group.** An `IFormFile` or form endpoint in a `MapApiGroup` group fails with a 500: ASP.NET Core adds antiforgery metadata
   to form endpoints, and the Host has no antiforgery middleware. `X-CSRF: 1` is SGC's defence (ADR-0006), so such endpoints call `.DisableAntiforgery()`; decide it with the first upload.
 - **Phase 5, on-premise: creating the one tenant outside Development.** The Host's `appsettings.json` sets `Tenancy:Mode=Single`,

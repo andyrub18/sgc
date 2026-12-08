@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Sgc.Shared.Infrastructure.Messaging;
+using Sgc.Shared.Infrastructure.Telemetry;
 
 namespace Sgc.Shared.Infrastructure.Persistence;
 
@@ -28,6 +29,9 @@ public static partial class DatabaseMigration
     public static async Task RunAsync(IServiceProvider services, bool seedDevelopmentData, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(services);
+
+        // One span for the whole run, so that its queries are recorded (C7).
+        using var span = SgcTelemetry.Source.StartActivity("Migrate the database");
 
         var configuration = services.GetRequiredService<IConfiguration>();
         var loggerFactory = services.GetRequiredService<ILoggerFactory>();

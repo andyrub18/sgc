@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -6,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Sgc.Shared.Infrastructure.Messaging;
 using Sgc.Shared.Infrastructure.Persistence;
+using Sgc.Shared.Infrastructure.Telemetry;
 using Sgc.Shared.Infrastructure.Tenancy;
 using Sgc.Shared.Kernel;
 
@@ -43,6 +46,31 @@ public sealed class DatabaseMigrationTests(RolesDatabase roles) : IClassFixture<
         await AsAppRoleAsync(database, tenantA, "INSERT INTO notebook.notes (id, tenant_id, text) VALUES (@id, @tenant::uuid, 'a')", Guid.CreateVersion7());
         Assert.Equal(1L, await AsAppRoleAsync(database, tenantA, "SELECT count(*) FROM notebook.notes"));
         Assert.Equal(0L, await AsAppRoleAsync(database, TenantId.New(), "SELECT count(*) FROM notebook.notes"));
+    }
+
+    // Task C7: the run is one trace, so that its queries are recorded: Npgsql's spans without a parent aren't.
+    [Fact]
+    public async Task Run_IsOneSpan_WithItsQueriesInside()
+    {
+        var spans = new ConcurrentBag<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name is SgcTelemetry.SourceName or "Npgsql",
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = spans.Add,
+        };
+        ActivitySource.AddActivityListener(listener);
+        var database = await roles.CreateDatabaseAsync(Ct);
+        await using var services = Services(database);
+        Activity.Current = null;
+
+        await DatabaseMigration.RunAsync(services, seedDevelopmentData: true, Ct);
+
+        // Other tests run their queries at the same time: keep those of this run's trace.
+        var run = Assert.Single(spans, span => span.Source.Name == SgcTelemetry.SourceName && span.DisplayName == "Migrate the database");
+        var queries = spans.Where(span => span.Source.Name == "Npgsql" && span.TraceId == run.TraceId).ToList();
+        Assert.True(queries.Count > 5, $"Only {queries.Count} queries of the run were recorded.");
+        Assert.All(queries, query => Assert.NotEqual(default, query.ParentSpanId));
     }
 
     [Fact]
