@@ -132,6 +132,10 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/
 - Connections use session pooling. `UseModulePostgres` refuses `Multiplexing` and `No Reset On Close`. Never put transaction-mode PgBouncer in front:
   `app.tenant_id` is a session setting, and another transaction could get it.
 - `IgnoreQueryFilters()` is forbidden outside allow-listed system code.
+- Data Protection (C8, ADR-0006, ADR-0020) is configured once, by `AddIdentityModule`: application name `sgc`, which never changes, and keys in
+  `identity.data_protection_keys`. Never configure it anywhere else (application name, key store, key lifetime, `KeyManagementOptions`; `DataProtectionTests`).
+  Framework calls such as `AddAuthentication` add it themselves, which is fine.
+  Don't protect data stored for the long term (an SMTP or identity provider secret) with `IDataProtector`: revoking the keys after a leak would make it unreadable.
 
 ## Migrations
 
@@ -169,7 +173,7 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/
     gives `sgc_app` its rights at creation: `USAGE` on schemas, `SELECT, INSERT, UPDATE, DELETE` on tables and views, `USAGE` on sequences.
     Write no `GRANT` to `sgc_app` in a migration.
   - A migration may take rights back on a table it creates, and nothing gives them back: `REVOKE UPDATE, DELETE ON <schema>.<table> FROM sgc_app`
-    (the audit log, F1). Both role names are the same in every environment.
+    (the Data Protection keys, C8; the audit log, F1). Use `DatabaseRoles.AppRole` for the name, which is the same in every environment, as the migrator's is.
   - Because `sgc_migrator` bypasses row-level security, anything that runs with its rights shows every tenant's rows to `sgc_app`:
     - a view over tenant data is created `WITH (security_invoker = true)`, so that it reads as the caller (`DatabaseRolesTests` shows the difference);
     - no materialized view over a tenant-owned table;
@@ -228,7 +232,8 @@ OpenTelemetry (C7) is set up by `AddServiceDefaults`, for the Host and the migra
 
 - `tenant.id` and `user.id` (`TelemetryAttributes`) are on the spans: the tenant resolution middleware tags the request's span, from `SgcClaimTypes.UserId`
   for the user, and Wolverine tags each handler's span. Every log record copies them from the nearest span that has them (ADR-0005).
-- Never put personal data or document content in a span or a log (see C# style). Never set Npgsql's `Include Error Detail` outside Development:
+- Never put personal data or document content in a span or a log (see C# style). Keep `Microsoft.AspNetCore.DataProtection` at Warning or above:
+  its Debug log shows each key's XML, which holds the key itself. Never set Npgsql's `Include Error Detail` outside Development:
   Npgsql's spans and the logs carry exception messages, and with it a `PostgresException`'s detail carries row values.
 - A library that publishes its own `ActivitySource` or `Meter` is added to `ServiceDefaultsExtensions.Sources` or `Meters`.
 - Npgsql commands without a parent span (background polling) aren't recorded. Work that runs outside a request or a message, such as a job,

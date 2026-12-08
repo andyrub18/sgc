@@ -20,6 +20,8 @@
     <!-- MIT. WolverineFx.EntityFrameworkCore declares it (10.0.4) without loading it at runtime; pinned here so that it matches EF Core.
          Modules reference it directly, with PrivateAssets="all", for `dotnet ef migrations` (E1). -->
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" />
+    <!-- MIT, by Microsoft; keep it equal to the runtime. Stores the Data Protection keys, which protect the session cookie, in Postgres (C8, ADR-0006). -->
+    <PackageVersion Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" Version="10.0.15" />
   </ItemGroup>
 
   <ItemGroup Label="Messaging (ADR-0010, ADR-0019)">

@@ -55,19 +55,25 @@ public sealed class DatabaseMigrationTests(RolesDatabase roles) : IClassFixture<
         var spans = new ConcurrentBag<Activity>();
         using var listener = new ActivityListener
         {
-            ShouldListenTo = source => source.Name is SgcTelemetry.SourceName or "Npgsql",
+            ShouldListenTo = source => source.Name is SgcTelemetry.SourceName or "Npgsql" or nameof(DatabaseMigrationTests),
             Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
             ActivityStopped = spans.Add,
         };
         ActivitySource.AddActivityListener(listener);
+        using var source = new ActivitySource(nameof(DatabaseMigrationTests));
         var database = await roles.CreateDatabaseAsync(Ct);
         await using var services = Services(database);
         Activity.Current = null;
 
-        await DatabaseMigration.RunAsync(services, seedDevelopmentData: true, Ct);
+        // Other tests run migrations at the same time: this test's run is the one under its own span.
+        using (var test = source.StartActivity("test")!)
+        {
+            await DatabaseMigration.RunAsync(services, seedDevelopmentData: true, Ct);
+        }
 
-        // Other tests run their queries at the same time: keep those of this run's trace.
-        var run = Assert.Single(spans, span => span.Source.Name == SgcTelemetry.SourceName && span.DisplayName == "Migrate the database");
+        var testSpan = Assert.Single(spans, span => span.Source.Name == nameof(DatabaseMigrationTests));
+        var run = Assert.Single(spans, span => span.DisplayName == "Migrate the database" && span.ParentSpanId == testSpan.SpanId);
+        Assert.Equal(SgcTelemetry.SourceName, run.Source.Name);
         var queries = spans.Where(span => span.Source.Name == "Npgsql" && span.TraceId == run.TraceId).ToList();
         Assert.True(queries.Count > 5, $"Only {queries.Count} queries of the run were recorded.");
         Assert.All(queries, query => Assert.NotEqual(default, query.ParentSpanId));
