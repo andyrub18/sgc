@@ -8,6 +8,10 @@ var migratorPassword = builder.AddParameter("sgc-migrator-password", GeneratedPa
 var appPassword = builder.AddParameter("sgc-app-password", GeneratedPassword(), secret: true, persist: true);
 var keycloakAdminPassword = builder.AddParameter("keycloak-admin-password", GeneratedPassword(), secret: true, persist: true);
 
+// The secret of the confidential client sgc-web (task D1). The realm file names it as ${SGC_WEB_CLIENT_SECRET}, so it's never committed;
+// Keycloak stores it on import. Task D2 will give the Host the same value for OpenID Connect.
+var webClientSecret = builder.AddParameter("sgc-web-client-secret", GeneratedPassword(), secret: true, persist: true);
+
 // ADR-0004: the image the integration tests use too (PostgresFixture). Postgres 18 keeps its data in /var/lib/postgresql.
 // The init script creates sgc_migrator and sgc_app the first time the volume is empty.
 var postgres = builder.AddPostgres("postgres")
@@ -24,14 +28,17 @@ var mailpit = builder.AddContainer("mailpit", "axllent/mailpit", "v1.34.1")
     .WithEndpoint(targetPort: 1025, name: "smtp")
     .WithHttpHealthCheck("/readyz", endpointName: "http");
 
-// ADR-0006. Imports deploy/keycloak/*-realm.json when the realm doesn't exist yet (task D1 adds the dev realm);
-// to import a changed realm file, delete the sgc-keycloak-data volume.
+// ADR-0006. Imports deploy/keycloak/*-realm.json (the sgc-dev realm, task D1) when the realm doesn't exist yet;
+// to import a changed realm file, delete the sgc-keycloak-data volume. The realm sends its emails to Mailpit at mailpit:1025.
+// The http port is fixed: Keycloak builds the token issuer from the URL it's called on, and the Identity module keys each user on (issuer, subject),
+// so a port that changed on each run would make every user a new one.
 var keycloak = builder.AddContainer("keycloak", "quay.io/keycloak/keycloak", "26.8.2")
     .WithArgs("start-dev", "--import-realm")
     .WithEnvironment("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")
     .WithEnvironment("KC_BOOTSTRAP_ADMIN_PASSWORD", keycloakAdminPassword)
+    .WithEnvironment("SGC_WEB_CLIENT_SECRET", webClientSecret)
     .WithEnvironment("KC_HEALTH_ENABLED", "true")
-    .WithHttpEndpoint(targetPort: 8080, name: "http")
+    .WithHttpEndpoint(port: 8180, targetPort: 8080, name: "http")
     .WithHttpEndpoint(targetPort: 9000, name: "management")
     .WithHttpHealthCheck("/health/ready", endpointName: "management")
     .WithVolume("sgc-keycloak-data", "/opt/keycloak/data")

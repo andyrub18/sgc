@@ -87,12 +87,28 @@ The first run takes several minutes: it downloads Aspire's orchestrator and dash
 
 This starts PostgreSQL, Keycloak, Mailpit (a local mail catcher), the API and the web app.
 Open the Aspire dashboard link printed in the console, then the web app from there.
-The development sign-in accounts will be listed here when the dev realm is added (Phase 0, task D1).
 
-The first run also generates the database passwords and the Keycloak admin password (user `admin`).
+### Development accounts
+
+Keycloak's development realm, `sgc-dev`, has three accounts. They all use the password `sgc-dev-2026`.
+These accounts and their password are for local development only. Never reuse them anywhere else.
+
+| Account | What it can do in Phase 0 |
+| --- | --- |
+| `admin@demo.test` | Everything (Keycloak realm role `sgc-admin`) |
+| `author@demo.test` | Read only, until Phase 1 brings roles assigned in SGC |
+| `reader@demo.test` | Read only |
+
+Keycloak sends its emails, such as password resets, to Mailpit. Open Mailpit from the dashboard to read them.
+
+### Generated secrets and data
+
+The first run also generates the database passwords, the Keycloak admin password (user `admin`), and the secret of the Keycloak client `sgc-web`, which the API will use to sign users in.
 The AppHost keeps them in its .NET user secrets, and the dashboard shows them under **Parameters**.
 The data lives in the Docker volumes `sgc-postgres-data` and `sgc-keycloak-data`.
-If you clear the user secrets, delete both volumes too: the database roles and the Keycloak admin stored there keep their old passwords.
+If you clear the user secrets, delete both volumes too: the database roles, the Keycloak admin and the client secret stored there keep their old values.
+Keycloak imports the realm (`deploy/keycloak/sgc-dev-realm.json`) only when the realm doesn't exist yet, so after that file changes, delete `sgc-keycloak-data`.
+Keycloak listens on `http://localhost:8180`.
 
 ### Everyday commands
 
