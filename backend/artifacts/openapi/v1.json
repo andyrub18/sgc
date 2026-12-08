@@ -4,15 +4,163 @@
     "title": "SGC API",
     "version": "v1"
   },
-  "paths": { },
+  "paths": {
+    "/bff/logout": {
+      "post": {
+        "tags": [
+          "bff"
+        ],
+        "operationId": "SignOut",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignOutResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": [ ]
+          }
+        ]
+      }
+    },
+    "/bff/user": {
+      "get": {
+        "tags": [
+          "bff"
+        ],
+        "operationId": "GetCurrentUser",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentUserResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
   "components": {
+    "schemas": {
+      "CurrentUserResponse": {
+        "required": [
+          "displayName",
+          "email"
+        ],
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ProblemDetails": {
+        "required": [
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "description": "The stable error code, such as tenancy.tenant.not_found or validation.failed."
+          }
+        }
+      },
+      "SignOutResponse": {
+        "required": [
+          "redirectUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "redirectUrl": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "securitySchemes": {
       "csrf": {
         "type": "apiKey",
-        "description": "Every /api request carries the header X-CSRF: 1 (ADR-0006).",
+        "description": "The operations that list this scheme need the header X-CSRF: 1: every /api operation, and POST /bff/logout (ADR-0006).",
         "name": "X-CSRF",
         "in": "header"
       }
     }
-  }
+  },
+  "tags": [
+    {
+      "name": "bff"
+    }
+  ]
 }

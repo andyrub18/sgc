@@ -28,9 +28,14 @@ var app = builder.Build();
 
 app.UseErrorHandling();
 
-// ADR-0005: every request gets its tenant here, before authentication (task D2) and the endpoints.
+// ADR-0005: every request gets its tenant here, before authentication and the endpoints.
 // The health endpoints answer before this middleware runs, so liveness doesn't depend on the tenant directory.
 app.UseTenantResolution();
+
+// ADR-0006: explicit calls, after the tenant, so that the OpenID Connect callback (/signin-oidc) already has it.
+// Without them, WebApplication would add both first in the pipeline.
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapDefaultEndpoints();
 app.MapApiDocumentation();

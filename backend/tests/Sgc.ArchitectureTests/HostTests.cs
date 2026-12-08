@@ -52,6 +52,11 @@ public sealed class HostTests
         {
             Assert.True(calls.IndexOf(UseAuthorization) > tenantResolution, "The Host calls UseAuthorization() after UseTenantResolution().");
         }
+
+        if (AnySgcAssemblyCalls("::AddAuthentication") && AnySgcAssemblyCalls("::AddAuthorization"))
+        {
+            Assert.True(calls.IndexOf(UseAuthentication) < calls.IndexOf(UseAuthorization), "The Host calls UseAuthentication() before UseAuthorization().");
+        }
     }
 
     // Task C6: the Host serves the OpenAPI document, and its build writes it (Sgc.Host.csproj) right before the app would run,

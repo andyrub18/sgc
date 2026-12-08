@@ -4,11 +4,12 @@ using Sgc.Shared.Kernel;
 namespace Sgc.Shared.Infrastructure.Http;
 
 /// <summary>
-/// Refuses an <c>/api</c> request without the header <c>X-CSRF: 1</c> (ADR-0006). A cross-site page can't send a custom header
-/// without a CORS preflight, which the API never allows, so the header proves that the SPA sent the request.
+/// Refuses a request without the header <c>X-CSRF: 1</c> (ADR-0006): every <c>/api</c> request, and the BFF's <c>POST /bff/logout</c>.
+/// A cross-site page can't send a custom header without a CORS preflight, which the Host never allows, so the header proves that the SPA sent the request.
 /// </summary>
 /// <remarks>
 /// <see cref="ApiExtensions.MapApiGroup"/> adds it to every API group, before request validation, so validation never reads a forged request.
+/// Other endpoints add it with <see cref="ApiExtensions.RequireCsrfHeader{TBuilder}"/>.
 /// Like every endpoint filter, it runs after parameter binding: a request whose route, query or body doesn't bind gets 400 <c>http.bad_request</c> instead.
 /// Either way, the handler never runs.
 /// </remarks>
@@ -21,7 +22,7 @@ internal sealed class CsrfHeaderFilter : IEndpointFilter
     public static readonly CsrfHeaderFilter Instance = new();
 
     // A 403: the request may be well formed, but nothing shows that the SPA sent it. The web app tells it apart from a missing permission by its code.
-    internal static readonly Error HeaderMissing = Error.Forbidden("csrf.header_missing", "Every /api request needs the header X-CSRF: 1.");
+    internal static readonly Error HeaderMissing = Error.Forbidden("csrf.header_missing", "This request needs the header X-CSRF: 1.");
 
     public ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {

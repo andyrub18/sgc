@@ -59,10 +59,21 @@ public static partial class ApiExtensions
         var group = endpoints.MapGroup($"/api/v1/{resource}").WithTags(resource);
 
         // The CSRF filter runs first, so that validation never reads a forged request.
-        group.AddEndpointFilter(CsrfHeaderFilter.Instance).WithMetadata(CsrfHeaderFilter.Required.Instance);
+        group.RequireCsrfHeader();
         group.WithRequestValidation();
         group.ProducesProblem(StatusCodes.Status403Forbidden);
         return group;
+    }
+
+    /// <summary>
+    /// Refuses a request without <c>X-CSRF: 1</c> (403, <c>csrf.header_missing</c>; ADR-0006), as every <c>/api</c> group does,
+    /// for an endpoint outside <c>/api</c> that changes state, such as <c>POST /bff/logout</c>. The OpenAPI document shows the header on it.
+    /// </summary>
+    public static TBuilder RequireCsrfHeader<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder.AddEndpointFilter(CsrfHeaderFilter.Instance).WithMetadata(CsrfHeaderFilter.Required.Instance);
     }
 
     /// <summary>
