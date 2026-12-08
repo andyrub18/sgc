@@ -19,6 +19,7 @@ builder.Services
     .AddApi()
     .AddSharedInfrastructure()
     .AddMessaging()
+    .AddDatabaseHealthCheck()
     .AddTenancyModule(builder.Configuration)
     .AddIdentityModule(builder.Configuration)
     .AddAuditModule(builder.Configuration);

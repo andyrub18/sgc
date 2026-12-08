@@ -18,6 +18,15 @@ public sealed class HostTests
             call => call.Member == "Sgc.Shared.Infrastructure.Persistence.AppRoleCheckRegistration::AddAppRoleCheck");
     }
 
+    // Task C7: the Host's readiness (/health/ready) includes its database. DatabaseHealthCheckTests tests the check itself.
+    [Fact]
+    public void TheHost_ChecksItsDatabaseForReadiness()
+    {
+        Assert.Contains(
+            MethodCalls.Of("Sgc.Host"),
+            call => call.Member == "Sgc.Shared.Infrastructure.Persistence.DatabaseHealthCheckRegistration::AddDatabaseHealthCheck");
+    }
+
     // Task E1 (ADR-0005): each request gets its tenant after the error handling, which comes first, and before authentication,
     // so that sign-in already knows the tenant. TenancyModuleTests and ServiceDefaultsTests test the middleware in a pipeline built like this one.
     [Fact]

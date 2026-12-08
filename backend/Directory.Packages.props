@@ -41,6 +41,16 @@
     <PackageVersion Include="Scalar.AspNetCore" Version="3.4.3" />
   </ItemGroup>
 
+  <ItemGroup Label="Observability (C7)">
+    <!-- Apache-2.0, by the OpenTelemetry project; keep the three on the same version. Traces, metrics and logs over OTLP, which the Aspire dashboard
+         receives locally. The ASP.NET Core instrumentation filters out the health requests and redacts query strings. HttpClient, Npgsql, Wolverine
+         and the runtime publish their own sources and meters, which need no package (.NET 9 and later trace HttpClient themselves).
+         They bring System.Diagnostics.DiagnosticSource 11.0.0, which replaces the framework's copy in the whole process: supported, and needed by the SDK. -->
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
+  </ItemGroup>
+
   <ItemGroup Label="Aspire (local orchestration)">
     <!-- MIT. Keep equal to aspire.cli in /.config/dotnet-tools.json: the AppHost builds with that CLI. -->
     <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.1" />

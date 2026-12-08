@@ -1,6 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Defaults shared by the Host and the migration service: health checks now, OpenTelemetry in task C7. -->
+  <!-- Defaults shared by the Host and the migration service: service provider validation, OpenTelemetry and health checks. -->
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The tests check which sources are traced and which requests are left out. -->
+    <InternalsVisibleTo Include="Sgc.Shared.Tests" />
   </ItemGroup>
 </Project>

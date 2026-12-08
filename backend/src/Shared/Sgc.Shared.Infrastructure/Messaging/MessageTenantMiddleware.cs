@@ -11,6 +11,7 @@ namespace Sgc.Shared.Infrastructure.Messaging;
 /// The outbox writes the tenant on the envelope (<see cref="Envelope.TenantId"/>), and this sets it on the message's scope,
 /// so that the handler's DbContext filters and stamps that tenant and sets it for row-level security when it opens a connection.
 /// A message published without a tenant runs without one, so tenant-owned data stays out of its reach.
+/// Wolverine tags the handler's span with the envelope's <c>tenant.id</c> before the handler runs, so the handler's logs carry it too (C7).
 /// </summary>
 /// <remarks>Public only because Wolverine's generated code calls it (ADR-0019). Never call it yourself.</remarks>
 public static class MessageTenantMiddleware

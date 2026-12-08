@@ -52,7 +52,7 @@ builder.AddDotnetProject("host", "../Sgc.Host/Sgc.Host.csproj")
     .WithEnvironment("ConnectionStrings__sgc", ConnectionString("sgc_app", appPassword))
     .WithEnvironment("Tenancy__DefaultTenantSlug", defaultTenantSlug)
     .WithReference(keycloak.GetEndpoint("http"))
-    .WithHttpHealthCheck("/health/live")
+    .WithHttpHealthCheck("/health/ready")
     .WaitForCompletion(migrations);
 
 builder.Build().Run();

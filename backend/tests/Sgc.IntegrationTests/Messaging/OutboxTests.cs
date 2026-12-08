@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
@@ -252,6 +253,42 @@ public sealed class OutboxTests(PostgresFixture postgres)
         await ledger.TrackAsync(() => ledger.SaveAsync(tenant: null, context => context.Announcements.Add(announcement)));
 
         Assert.Equal([(announcement.Id, false)], ledger.Handled.Announcements);
+    }
+
+    // Task C7: one trace from the request to the last handler, through an event that a handler raised.
+    [Fact]
+    public async Task AnEventRaisedByAHandler_ContinuesTheTraceOfTheRequestThatStartedTheChain()
+    {
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name is "Wolverine" or nameof(OutboxTests),
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+        };
+        ActivitySource.AddActivityListener(listener);
+        using var source = new ActivitySource(nameof(OutboxTests));
+        await using var ledger = await StartAsync();
+        string? trace = null;
+
+        var session = await ledger.TrackAsync(async () =>
+        {
+            using var request = source.StartActivity("request");
+            trace = request!.TraceId.ToString();
+            await ledger.SaveAsync(_tenantA, context => context.Postings.Single(posting => posting.Text == "a1").Archive());
+        });
+
+        // Each handler runs in the request's trace: Wolverine takes the parent span and the correlation id from the current activity.
+        var archived = ledger.Handled.Spans[nameof(PostingArchivedHandler)];
+        var noted = ledger.Handled.Spans[nameof(ArchiveNotedHandler)];
+        Assert.Equal((trace, trace), (archived.TraceId, noted.TraceId));
+        var envelopes = session.AllRecordsInOrder().Select(record => record.Envelope).OfType<Envelope>().DistinctBy(envelope => envelope.Id).ToList();
+        Assert.Equal(2, envelopes.Count);
+        Assert.All(envelopes, envelope => Assert.Equal(trace, envelope.CorrelationId));
+
+        // The second event's parent is the span of the handler that raised it.
+        Assert.StartsWith($"00-{trace}-{archived.SpanId}-", envelopes.Single(envelope => envelope.Message is ArchiveNoted).ParentId, StringComparison.Ordinal);
+
+        // Both handler spans carry the tenant, which their logs copy (C7).
+        Assert.Equal((_tenantA.ToString(), _tenantA.ToString()), (archived.Tenant, noted.Tenant));
     }
 
     [Fact]

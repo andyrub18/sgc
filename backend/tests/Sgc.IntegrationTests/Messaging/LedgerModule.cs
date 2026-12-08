@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Sgc.Shared.Infrastructure.Persistence;
@@ -26,6 +27,39 @@ public sealed record PostingEdited(Guid PostingId) : IIntegrationEvent;
 public sealed record PostingBroken(Guid PostingId) : IIntegrationEvent
 {
     public string Detail => throw new InvalidOperationException($"Posting {PostingId}'s event can't be serialized.");
+}
+
+/// <summary>An event whose handler saves an aggregate that raises another event: a chain, as when one module's reaction is another module's fact.</summary>
+public sealed record PostingArchived(Guid PostingId) : IIntegrationEvent;
+
+/// <summary>The event raised by the handler of <see cref="PostingArchived"/>.</summary>
+public sealed record ArchiveNoted(Guid PostingId) : IIntegrationEvent;
+
+/// <summary>Records its trace, then saves a note whose event continues the chain.</summary>
+public static class PostingArchivedHandler
+{
+    public static async Task HandleAsync(PostingArchived message, IServiceProvider services, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.GetRequiredService<HandledMessages>().RecordTrace(nameof(PostingArchivedHandler));
+        var ledger = services.GetRequiredService<LedgerDbContext>();
+        ledger.ArchiveNotes.Add(ArchiveNote.Write(message.PostingId));
+        await ledger.SaveChangesAsync(ct);
+    }
+}
+
+/// <summary>Records its trace: the end of the chain.</summary>
+public static class ArchiveNotedHandler
+{
+    public static Task HandleAsync(ArchiveNoted message, IServiceProvider services, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.GetRequiredService<HandledMessages>().RecordTrace(nameof(ArchiveNotedHandler));
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>Records each edit it handles.</summary>
@@ -99,6 +133,8 @@ public static class AnnouncementMadeHandler
 
 internal sealed record HandledPosting(Guid PostingId, TenantId Tenant, List<string> Filtered, List<string> RowLevel);
 
+internal sealed record HandlerSpan(string? TraceId, string? SpanId, object? Tenant);
+
 internal sealed class HandledMessages
 {
     public ConcurrentBag<HandledPosting> Postings { get; } = [];
@@ -110,6 +146,12 @@ internal sealed class HandledMessages
     public ConcurrentDictionary<string, int> Attempts { get; } = new(StringComparer.Ordinal);
 
     public ConcurrentDictionary<string, int> Completions { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The span each handler ran in, which Wolverine started for it: its trace, its own id, and the tenant it's tagged with.</summary>
+    public ConcurrentDictionary<string, HandlerSpan> Spans { get; } = new(StringComparer.Ordinal);
+
+    public void RecordTrace(string handler) =>
+        Spans[handler] = new HandlerSpan(Activity.Current?.TraceId.ToString(), Activity.Current?.SpanId.ToString(), Activity.Current?.GetTagItem("tenant.id"));
 
     public Task FailOnceThenCompleteAsync(string handler)
     {
@@ -149,6 +191,8 @@ internal sealed class Posting : AggregateRoot, ITenantOwned
     }
 
     public void Break() => Raise(new PostingBroken(Id));
+
+    public void Archive() => Raise(new PostingArchived(Id));
 }
 
 internal sealed class Receipt : ITenantOwned
@@ -172,6 +216,20 @@ internal sealed class Announcement : AggregateRoot
     }
 }
 
+internal sealed class ArchiveNote : AggregateRoot
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+
+    public Guid PostingId { get; init; }
+
+    public static ArchiveNote Write(Guid postingId)
+    {
+        var note = new ArchiveNote { PostingId = postingId };
+        note.Raise(new ArchiveNoted(postingId));
+        return note;
+    }
+}
+
 internal sealed class LedgerDbContext(DbContextOptions<LedgerDbContext> options, ITenantContext tenantContext)
     : ModuleDbContext(options, Schema, tenantContext)
 {
@@ -183,9 +241,12 @@ internal sealed class LedgerDbContext(DbContextOptions<LedgerDbContext> options,
 
     public DbSet<Announcement> Announcements => Set<Announcement>();
 
+    public DbSet<ArchiveNote> ArchiveNotes => Set<ArchiveNote>();
+
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<Posting>().Property(posting => posting.Text).HasMaxLength(Posting.TextMaxLength);
         modelBuilder.Entity<Announcement>().IsGlobal();
+        modelBuilder.Entity<ArchiveNote>().IsGlobal();
     }
 }
