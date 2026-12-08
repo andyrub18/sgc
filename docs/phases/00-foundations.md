@@ -356,7 +356,28 @@ Dockerfile
     (the `demo` tenant's id); the migration run as one trace of 21 spans; and standalone `postgresql` traces down from 103 to a handful in about a minute and a half.*
   - *Reviewed by `architecture-reviewer`, whose findings are fixed above: logs without `tenant.id` (a failed request's error log, handlers' logs),
     the missing source of SGC's own spans (no migration traces), the redundant HttpClient instrumentation package, and the parent-span claim the test didn't prove.*
-- [ ] **C8** Data Protection keys persisted to Postgres (in the `identity` schema).
+- [x] **C8** Data Protection keys persisted to Postgres (in the `identity` schema).
+
+  *Done 2026-12-08.*
+  - *The Identity module gets its `IdentityDbContext` (schema `identity`), which implements `IDataProtectionKeyContext`. Microsoft's `DataProtectionKey`
+    is stored in `identity.data_protection_keys`, a global table: Data Protection has one key ring for the whole application, which it reads without a tenant.
+    That table wasn't in ADR-0005's list of global tables, so [ADR-0020](../adr/0020-data-protection-keys-global-table.md) adds it (accepted 2026-12-08).*
+  - *`AddIdentityModule` registers Data Protection with the keys in that table and the application name `sgc`, which never changes. Data Protection would otherwise
+    isolate each deployment folder's protected data, and instances deployed in different folders couldn't read each other's cookies.
+    `AddIdentityPersistence` registers only the context, so the migration service doesn't run Data Protection.*
+  - *The migration `Initial` takes `UPDATE` and `DELETE` on the table away from `sgc_app`, since Data Protection only reads keys and adds new ones.
+    That keeps existing keys from being changed or erased. It doesn't keep them secret: reading the table is enough to forge a cookie (see Follow-ups).*
+  - *The Host creates the first key when it starts, after the role check, and later starts read it. That startup step is best-effort: if it fails,
+    the Host logs it and goes on, and the next use of a key tries again. Keys are stored without an XML encryptor, so the Host logs a warning when it creates one.*
+  - *The Host keeps `Microsoft.AspNetCore.DataProtection` at Warning: its Debug log shows each key's XML, which holds the key itself.*
+  - *Package: `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore` 10.0.15 (MIT, by Microsoft; keep it equal to the runtime).*
+  - *Tests:
+    - `DataProtectionKeysTests` (real roles): the table is global, and `sgc_app` reads and adds keys but can't change or erase one;
+      what one instance protects, another instance deployed in another folder reads, with the one key in the database;
+      revoking every key, the remedy after a leak, works as `sgc_app`, and a new key takes over;
+    - `DataProtectionTests` (architecture): only the Identity module configures Data Protection.*
+  - *Checked live: the migration service created the schema; the Host created one key at startup and, after a restart, read it without creating another.*
+  - *Reviewed by `architecture-reviewer`. Its findings are fixed above, or noted under D2, I1, I2 and the Follow-ups. The main one led to ADR-0020.*
 
 **Acceptance:** covered by the integration tests in **I2**.
 
@@ -378,6 +399,10 @@ Dockerfile
 
   *From E1: call `app.UseAuthentication()` explicitly, after `UseTenantResolution()`. Without the call, `WebApplication` adds authentication first in the pipeline,
   and D3's upsert in `OnTokenValidated` would run on `/signin-oidc` without a tenant. `HostTests` fails until the call is there.*
+
+  *From C8: the cookie and the OpenID Connect state are protected with the Data Protection keys that `AddIdentityModule` stores in Postgres (ADR-0020).
+  `AddAuthentication` calls `AddDataProtection` itself, which is fine: it only adds what's missing. Don't configure Data Protection again
+  (application name, key store, key lifetime, `KeyManagementOptions`): `DataProtectionTests` fails on it.*
 - [ ] **D3** Identity module:
   - `User` aggregate (tenant, issuer, subject, email, display name, locale, theme, tour completed, status, last sign-in);
   - JIT upsert in `OnTokenValidated`, keyed by (issuer, subject), which adds the `sgc:user_id` and `sgc:tenant_id` claims;
@@ -675,6 +700,8 @@ Dockerfile
 
   *From E1: ADR-0005 lists the global tables, but any module can call `IsGlobal()` and skip both tenancy layers. Allow only the known global types
   (`Tenant`, and Wolverine's two envelope types that `ModuleDbContext` maps), so that the next one is a deliberate change.*
+
+  *From C8: add `DataProtectionKey` to that list (ADR-0020).*
 - [ ] **I2 Integration tests** (WebApplicationFactory + Testcontainers Postgres + test auth handler):
   - tenant isolation through EF **and** raw SQL;
   - every `tenant_id` table has RLS forced plus a `tenant_isolation` policy (`pg_policies`);
@@ -696,6 +723,11 @@ Dockerfile
   - a view in a module schema without `security_invoker=true` in `pg_class.reloptions`;
   - a materialized view that `sgc_app` can read;
   - a function owned by `sgc_migrator` with `prosecdef`.*
+
+  *From C8:
+  - the fixture's database needs the Identity migrations, or every start of the Host logs that the key ring failed to load;
+  - check that a key exists once the Host has started, that `KeyManagementOptions.XmlRepository` is the EF Core repository,
+    and that the application discriminator is `sgc`.*
 
   *From C6: each build of the Host already refuses an `/api` endpoint outside `MapApiGroup`, request validators that never run, and an operation that binds a `TenantId`
   (`TryWriteApiDocumentAsync`). The served `/openapi/v1.json` equals the committed document; a test on the real Host can check both through the factory.*
@@ -785,6 +817,14 @@ Items discovered during Phase 0 that belong to later phases.
 - **First phase that seeds tenant-owned development data (sample documents, positions), a seeder's tenant.**
   `IDevelopmentSeeder` runs without a tenant (H2), so EF Core refuses tenant-owned rows. Give such a seeder the tenant it seeds,
   through the same internal `TenantContext.Set` the message middleware uses.
+- **Before the deploy work, Data Protection keys at rest (ADR-0020).** The keys that protect session cookies are stored unencrypted in `identity.data_protection_keys` (C8).
+  Reading that table or a backup is enough to forge any cookie. Adding rows is enough to plant a key, revoke every key (everyone signed out),
+  or store a row that stops the key ring from loading. Decide among: access control and encrypted backups; an encryption certificate that each deployment,
+  on-premise included, provides and rotates (`ProtectKeysWithCertificate`); or a Host that only reads keys (`DisableAutomaticKeyGeneration`)
+  while something else creates them. An encryptor would also turn the key XML that Data Protection logs at Debug into ciphertext.
+- **Before the deploy work, two Data Protection precautions (ADR-0020).** On a new database, start one instance of the Host first: several instances
+  starting on an empty key table can each create a key, and reject each other's cookies for up to a day. Never restore a production database
+  into another environment without deleting its keys, or that copy can issue cookies that production accepts.
 - **Before the deploy work, health probes.** `/health/ready` is anonymous, and each call opens a database connection from the requests' pool.
   Limit the probes to an internal host or port (`RequireHost`), or cache the result for a few seconds (C7).
 - **When a Wolverine feature needs it (sagas, conversation tracking), the conversation of events raised by a handler.** The outbox publishes through a fresh

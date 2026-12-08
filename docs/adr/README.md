@@ -32,3 +32,4 @@ ADR that supersedes the old one, and set the old one's status to `Superseded by 
 | [0017](0017-dotnet-sdk-pin-and-tools-at-repository-root.md) | .NET SDK pin and tool manifest at the repository root | Accepted |
 | [0018](0018-task-branches-merged-continuously.md) | One short-lived branch and pull request per task, merged into main continuously | Accepted |
 | [0019](0019-message-handlers-public-adapters-runtime-codegen.md) | Message handlers are public adapters, compiled at runtime | Accepted |
+| [0020](0020-data-protection-keys-global-table.md) | Data Protection keys are a global table | Accepted |

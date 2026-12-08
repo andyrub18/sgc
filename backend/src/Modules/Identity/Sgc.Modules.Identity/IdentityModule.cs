@@ -1,6 +1,9 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Sgc.Modules.Identity.Infrastructure;
+using Sgc.Shared.Infrastructure.Persistence;
 
 namespace Sgc.Modules.Identity;
 
@@ -10,15 +13,32 @@ namespace Sgc.Modules.Identity;
 /// </summary>
 public static class IdentityModule
 {
-    /// <summary>Registers the module's services, its persistence included.</summary>
-    public static IServiceCollection AddIdentityModule(this IServiceCollection services, IConfiguration configuration) =>
+    /// <summary>
+    /// The application name of Data Protection, which isolates SGC's protected data (ADR-0020). Data Protection would otherwise use the Host's folder,
+    /// and instances deployed in different folders couldn't read each other's cookies. Never change it: every session cookie would become unreadable.
+    /// It's the same in every environment, which separate key tables keep apart.
+    /// </summary>
+    internal const string DataProtectionApplicationName = "sgc";
+
+    /// <summary>
+    /// Registers the module's services, its persistence included, and Data Protection with its keys in Postgres (C8, ADR-0006, ADR-0020),
+    /// so that sessions survive restarts and work across instances. Data Protection is configured here and nowhere else.
+    /// </summary>
+    public static IServiceCollection AddIdentityModule(this IServiceCollection services, IConfiguration configuration)
+    {
         services.AddIdentityPersistence(configuration);
+        services.AddDataProtection()
+            .SetApplicationName(DataProtectionApplicationName)
+            .PersistKeysToDbContext<IdentityDbContext>();
+        return services;
+    }
 
     /// <summary>
     /// Registers the module's DbContext and development seeders, and nothing else: the migration service calls only this,
     /// so it never builds services meant for the Host.
     /// </summary>
-    public static IServiceCollection AddIdentityPersistence(this IServiceCollection services, IConfiguration configuration) => services;
+    public static IServiceCollection AddIdentityPersistence(this IServiceCollection services, IConfiguration configuration) =>
+        services.AddModuleDbContext<IdentityDbContext>(configuration, IdentityDbContext.Schema);
 
     /// <summary>Maps the module's HTTP endpoints.</summary>
     public static IEndpointRouteBuilder MapIdentityEndpoints(this IEndpointRouteBuilder endpoints) => endpoints;

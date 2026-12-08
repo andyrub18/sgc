@@ -1,6 +1,7 @@
 # ADR-0005: Multi-tenancy: shared database, tenant column, row-level security
 
 - **Status:** Accepted, amended by [ADR-0019](0019-message-handlers-public-adapters-runtime-codegen.md) (Wolverine's tables in the `wolverine` schema are global)
+  and [ADR-0020](0020-data-protection-keys-global-table.md) (`identity.data_protection_keys` is global)
 - **Date:** 2026-12-06
 - **Related:** [ADR-0004](0004-postgresql-single-datastore.md), [ADR-0006](0006-authentication-keycloak-oidc-bff.md), [ADR-0010](0010-domain-events-outbox-wolverine.md)
 
