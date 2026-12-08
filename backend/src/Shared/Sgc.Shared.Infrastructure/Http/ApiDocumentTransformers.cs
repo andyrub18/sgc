@@ -9,7 +9,7 @@ namespace Sgc.Shared.Infrastructure.Http;
 /// <summary>What the OpenAPI document says beyond what ASP.NET Core infers (C6), so that the generated web client gets the types right (ADR-0012).</summary>
 internal static class ApiDocumentTransformers
 {
-    /// <summary>The security scheme that documents the <c>X-CSRF: 1</c> header of every <c>/api</c> operation.</summary>
+    /// <summary>The security scheme that documents the <c>X-CSRF: 1</c> header of every <c>/api</c> operation, and of <c>POST /bff/logout</c>.</summary>
     public const string CsrfScheme = "csrf";
 
     public static void Configure(OpenApiOptions options)
@@ -34,7 +34,7 @@ internal static class ApiDocumentTransformers
                 Type = SecuritySchemeType.ApiKey,
                 In = ParameterLocation.Header,
                 Name = CsrfHeaderFilter.HeaderName,
-                Description = $"Every /api request carries the header {CsrfHeaderFilter.HeaderName}: {CsrfHeaderFilter.HeaderValue} (ADR-0006).",
+                Description = $"The operations that list this scheme need the header {CsrfHeaderFilter.HeaderName}: {CsrfHeaderFilter.HeaderValue}: every /api operation, and POST /bff/logout (ADR-0006).",
             };
             return Task.CompletedTask;
         });

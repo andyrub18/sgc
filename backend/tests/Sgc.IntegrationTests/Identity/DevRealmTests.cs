@@ -113,7 +113,17 @@ public sealed class DevRealmTests
         Assert.Equal(["admin@demo.test"], admins);
     }
 
-    private static string RealmFilePath()
+    /// <summary>
+    /// A development user's password, read from the realm file, so that the tests don't repeat it (<c>CLAUDE.md</c> rule 9: dev credentials
+    /// live only in the realm file and the README).
+    /// </summary>
+    internal static string Password(string username) =>
+        Root.GetProperty("users").EnumerateArray()
+            .Single(user => user.GetProperty("username").GetString() == username)
+            .GetProperty("credentials")[0].GetProperty("value").GetString()!;
+
+    /// <summary>The realm file, found above the test's output folder. <see cref="KeycloakFixture"/> imports it too.</summary>
+    internal static string RealmFilePath()
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {

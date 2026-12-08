@@ -435,7 +435,7 @@ Dockerfile
 
   *For D4: `roles` holds every realm role of the user, so also `default-roles-sgc-dev`, `offline_access` and `uma_authorization`. Check which claim type
   the OpenID Connect handler gives it (`MapInboundClaims`), and look for `sgc-admin` only.*
-- [ ] **D2** Host authentication: cookie (`__Host-sgc`, HttpOnly, Secure, SameSite=Lax, sliding 8 h, absolute 12 h) plus OpenID Connect.
+- [x] **D2** Host authentication: cookie (`__Host-sgc`, HttpOnly, Secure, SameSite=Lax, sliding 8 h, absolute 12 h) plus OpenID Connect.
   BFF endpoints `GET /bff/login`, `POST /bff/logout`, `GET /bff/user`. `/api/*` returns 401 instead of redirecting. Return URLs are validated as local.
   A configurable `Bff:PublicOrigin` is used for redirect URIs (dev: the Vite origin).
 
@@ -445,6 +445,78 @@ Dockerfile
   *From C8: the cookie and the OpenID Connect state are protected with the Data Protection keys that `AddIdentityModule` stores in Postgres (ADR-0020).
   `AddAuthentication` calls `AddDataProtection` itself, which is fine: it only adds what's missing. Don't configure Data Protection again
   (application name, key store, key lifetime, `KeyManagementOptions`): `DataProtectionTests` fails on it.*
+
+  *Done 2026-12-08. Owner decision: the session keeps the ID token for sign-out ([ADR-0021](../adr/0021-session-cookie-keeps-the-id-token.md), accepted; it amends ADR-0006).*
+  - *The Identity module registers it (`AddIdentityModule` → `AddBffAuthentication`), with its settings checked at startup:
+    `IdentityProvider:Authority`, `ClientId` and `ClientSecret`; `Bff:PublicOrigin`, `SessionIdleTimeout` (8 h) and `SessionAbsoluteTimeout` (12 h).
+    Startup refuses an authority or a public origin that isn't HTTPS outside Development, a public origin with a path, and an idle time longer than the absolute one.*
+  - *The session cookie `__Host-sgc` is `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, without `Domain` or `Expires`: the ticket inside carries the expiry.
+    - It slides over 8 hours. ASP.NET Core renews it once half the time has passed, so an idle session ends between 4 and 8 hours after the last request.
+    - It ends 12 hours after sign-in however active: the end is stamped in the ticket at sign-in, since a renewal resets `IssuedUtc`.
+    - The cookie is the default challenge and forbid scheme, so every request without a session gets 401 (and a forbidden one 403), never a redirect,
+      with the `http.unauthorized` problem for JSON clients. Only `GET /bff/login` challenges OpenID Connect.*
+  - *OpenID Connect: the authorization code flow with PKCE `S256`, scopes `openid profile email`, no userinfo call, no library telemetry in the requests.
+    - **Pushed authorization requests** (RFC 9126) when the provider offers them, which Keycloak does: the Host sends the parameters straight to Keycloak,
+      and the browser's URL carries only `client_id` and `request_uri`.
+    - Claims keep their JWT names (`MapInboundClaims` off): `sub`, `name`, `email`, `roles`, `sid`. The ones SGC never reads (`typ`, `jti`, `auth_time`, `given_name`,
+      `family_name`, `preferred_username`, `email_verified`) are left out of the session: with them, the cookie was 4.1 KB in two chunks; without them, it's 3.3 KB in one.
+    - `RequireHttpsMetadata` is off in Development only, for Keycloak over HTTP on localhost.
+    - No front-channel logout: `/signout-oidc` is off (`RemoteSignOutPath` empty). The realm doesn't configure it, and a link to it would end the session
+      with only the `sid` claim to check.*
+  - *ADR-0021: the ticket keeps the ID token and no other token (`SaveTokens` off; `SignInEvents.TokenValidated` stores it).*
+  - *Endpoints, in `Features/Bff`:
+    - `GET /bff/login?returnUrl=…` sends the browser to Keycloak, then back to the return URL. Only a local path is followed: an absolute URL, `//host`, `/\host`,
+      more than 2,048 characters, or any character outside printable ASCII return to `/`. That covers control characters, which browsers drop (`/\t/host`), and the others,
+      which Kestrel refuses in `Location`: the redirect after `/signin-oidc` would fail once the user had typed their password.
+      A signed-in user goes straight there. It's left out of the OpenAPI document (a navigation, not an API call).
+    - `POST /bff/logout` needs `X-CSRF: 1`, through the new `RequireCsrfHeader()`. It deletes the cookie and returns `200 { redirectUrl }`: Keycloak's end-session URL
+      with `id_token_hint`, `post_logout_redirect_uri` and `client_id`, or `/` without a session. The SPA navigates there, since `fetch` can't follow a redirect
+      to another origin, and a form post couldn't carry the header. Keycloak ends its session without asking and comes back to `/signout-callback-oidc`, which redirects to `/`.
+      - It's anonymous, so a browser whose session already ended gets `/` instead of a 401.
+      - When Keycloak's metadata can't be read (Keycloak down, and nothing cached since the Host started), it still deletes the cookie, returns `/` and logs a warning:
+        a 500 would have dropped the cookie's deletion. A provider without an end-session endpoint gets `/` too, not a relative URL carrying the token.
+    - `GET /bff/user` (`RequireAuthorization()`) returns `displayName` and `email` from the claims, with `Cache-Control: no-store`. D3 replaces them with the user's record.*
+  - *Redirect URIs are built on `Bff:PublicOrigin` when it's set (G9 sets it to Vite's origin), else on the request's origin, which is what the Host serving the SPA needs.
+    A sign-in that fails after Keycloak (an expired attempt, cookies refused) lands on `/` and logs a warning, instead of an error page.*
+  - *The Host calls `UseAuthentication()` and `UseAuthorization()` after `UseTenantResolution()`, so `/signin-oidc` already has the tenant (D3).
+    The Identity module registers `AddAuthorization()`.*
+  - *The AppHost gives the Host `IdentityProvider__Authority` (`http://localhost:8180/realms/sgc-dev`), `__ClientId` and `__ClientSecret` (the D1 parameter).
+    It no longer passes `services__keycloak__http__0`.*
+  - *Package: `Microsoft.AspNetCore.Authentication.OpenIdConnect` 10.0.15 (MIT, by Microsoft; keep it equal to the runtime). It brings `Microsoft.IdentityModel.*`
+    and `System.IdentityModel.Tokens.Jwt` 8.19.2, and `Microsoft.Bcl.Cryptography` 10.0.2 (all MIT, by Microsoft): about 2.3 MB.
+    OpenID Connect is one of the hard problems rule 7 keeps packages for.*
+  - *Tests:
+    - `BffAuthenticationTests`, against a real Keycloak 26.8.2 that imports the D1 realm (`KeycloakFixture`, Testcontainers) and a Host on Kestrel,
+      driven by a small cookie-jar browser (`TestBrowser`) that maps the Vite origin to the test Host, as Vite's proxy will:
+      sign-in with PAR and the cookie's attributes in one chunk; a ticket with only `id_token`; sign-out without Keycloak's confirmation, and its session over too;
+      401 instead of a redirect, on `/api` before the CSRF filter too; local return URLs, signed in and through a whole sign-in (another site's URL, a non-ASCII path);
+      sign-out when the provider can't be reached (a second Host on the same database, so the same keys); front-channel logout off;
+      the idle limit, and the absolute one between 11 h 58 and 12 h 01, with a test clock.
+      `TestBrowser` ignores a `__Host-` cookie, or its renewal or deletion, without `Secure` and `Path=/` or with a `Domain`, as browsers do.
+      The cookie's name is checked as written, so a rename without the prefix fails. The dev password is read from the realm file (rule 9).
+    - `BffSettingsTests`: the Host refuses to start with each invalid setting, and accepts an HTTP authority in Development only.
+    - Mutation testing: each of 16 changes made a test fail (`SaveTokens` on, no stored ID token, `SameSite=None`, a redirect instead of 401, no absolute limit,
+      no CSRF on sign-out, no public origin, no `client_id`, the unused claims kept, a backslash return URL, a 9-hour idle time, a non-ASCII return URL accepted,
+      the unchecked return URL in the challenge, sign-out failing with the provider down, front-channel logout on, the cookie deleted on another path).
+      `HostTests` fails without `UseAuthentication()`, with `UseAuthorization()` before tenant resolution, or with authorization before authentication.*
+  - *Checked live under the AppHost, with `curl` through `https://localhost:7180`: anonymous `/bff/user` is a 401 problem; sign-in goes through Keycloak and sets the cookie;
+    `/bff/user` returns the admin; sign-out without `X-CSRF` is a 403; with it, Keycloak ends its session without asking, and the browser lands on `/`.
+    Through Vite waits for G1 and G9.*
+  - *Reviewed by `architecture-reviewer`. Its findings are fixed above, or noted under D3, I2 and the Follow-ups. The main one: ADR-0021 is accepted with this task,
+    since the code amends ADR-0006.*
+
+  *For D3:*
+  - *Add the upsert to `SignInEvents.TokenValidated`, after the ID token is stored. The issuer is each claim's `Issuer` (`http://localhost:8180/realms/sgc-dev` in development).*
+  - *Make `GET /bff/user` return the user's record. Keep the session cookie in one chunk (`BffAuthenticationTests` checks it): two id claims fit in the 700 bytes left.*
+  - *ADR-0014 audits sign-out as well as sign-in: `POST /bff/logout` raises `UserSignedOut` through the `User` aggregate, next to `UserSignedIn`.*
+  - *Add `UseTenantResolution()` to `BffAuthenticationTests`' Host, before authentication, with the upsert.*
+  - *The session's 12-hour end lives in its properties. To reissue the cookie (after the user changes), sign in with the session's own properties:
+    `SessionCookieEvents.SigningIn` keeps the end they have. New properties would start another 12 hours.*
+
+  *For D4:*
+  - *The role claim type is `roles` (`TokenValidationParameters.RoleClaimType`), so `User.IsInRole("sgc-admin")` works.*
+  - *A forbidden request is a 403 with the code `http.forbidden` (the cookie's forbid, then the status code page). For the missing permission's own code,
+    write the 403 in an `IAuthorizationMiddlewareResultHandler`.*
 - [ ] **D3** Identity module:
   - `User` aggregate (tenant, issuer, subject, email, display name, locale, theme, tour completed, status, last sign-in);
   - JIT upsert in `OnTokenValidated`, keyed by (issuer, subject), which adds the `sgc:user_id` and `sgc:tenant_id` claims;
@@ -584,6 +656,9 @@ Dockerfile
   (`validation.required`, `validation.length`, `validation.range`, `validation.format`, or a module's own). The UI shows the message `messages/*.json` keeps for each code.
   Codes carry no arguments, since the form's zod schema knows the limits. A 400 can also be `http.bad_request` with no `errors` (malformed JSON, missing body).*
 
+  *From D2: a 401 means no session: navigate to `/bff/login?returnUrl=<current path>`. To sign out, `POST /bff/logout` (with `X-CSRF`, like every call),
+  then `window.location.assign(redirectUrl)`. A sign-in that fails after Keycloak lands on `/` with no message yet.*
+
   *From C6:
   - `api:gen` reads `backend/artifacts/openapi/v1.json`, which the backend build writes.
   - Ids are UUID strings, and every problem has a required `code`.
@@ -619,6 +694,9 @@ Dockerfile
   so that Vite gets the Host URL. If that takes an Aspire package for JavaScript apps, justify it in the PR (rule 7).*
 
   *From D1: keep Vite on port 3000 under the AppHost. It's the origin the Keycloak realm accepts redirects to (`http://localhost:3000/signin-oidc`).*
+
+  *From D2: give the Host `Bff__PublicOrigin=http://localhost:3000` together with the web resource. Keycloak posts the code back (`form_post`),
+  so Vite proxies `POST /signin-oidc` as well as `GET /signout-callback-oidc` and `/bff/*`.*
 
 ### H. Local environment (Aspire)
 
@@ -768,6 +846,13 @@ Dockerfile
   - a materialized view that `sgc_app` can read;
   - a function owned by `sgc_migrator` with `prosecdef`.*
 
+  *From D2: `AllowAnonymous()` counts as authorization metadata, so the test must treat an endpoint that has it (`IAllowAnonymous`) as needing an allow-list entry,
+  or any future `AllowAnonymous()` passes silently. List `GET /bff/login` (a navigation that starts sign-in) and `POST /bff/logout`
+  (anonymous so that a browser whose session already ended gets `/`; it requires `X-CSRF`). ADR-0007's list names only `/bff/login`, so the entry for
+  `/bff/logout` carries its reason in the test.
+  `GET /bff/user` has `RequireAuthorization()`. `/signin-oidc` and `/signout-callback-oidc` aren't endpoints: the authentication middleware answers them.
+  Sign-in itself is tested against Keycloak (`BffAuthenticationTests`).*
+
   *From C8:
   - the fixture's database needs the Identity migrations, or every start of the Host logs that the key ring failed to load;
   - check that a key exists once the Host has started, that `KeyManagementOptions.XmlRepository` is the EF Core repository,
@@ -800,6 +885,8 @@ Dockerfile
   - `WolverineFx.EntityFrameworkCore` declares EF Core Design, Roslyn's workspace packages and MSBuild tasks, which nothing loads at runtime.
     Check whether they reach the published output, and leave them out (`PrunePackageReference` or `ExcludeAssets`) if the tests still pass.
   - Weasel brings `NetTopologySuite` 2.5.0 and `Npgsql.NetTopologySuite` 9.0.4 (built for Npgsql 9, next to Npgsql 10), which SGC doesn't use. Prune them too.*
+
+  *From D2: `Microsoft.AspNetCore.Authentication.OpenIdConnect` and `Microsoft.IdentityModel.*` (about 2.3 MB) reach the migration service's output too, through the Identity module.*
 
   *From C6: `Microsoft.AspNetCore.OpenApi`, `Microsoft.OpenApi` and `Scalar.AspNetCore` (about 2.7 MB) reach the migration service's output through Shared.Infrastructure,
   though it serves no HTTP. Prune them from its image, or move the OpenAPI code (`AddApi`, `MapApiDocumentation`, the export and the transformers) into the Host.*
@@ -876,6 +963,13 @@ Items discovered during Phase 0 that belong to later phases.
   `MessageTenantMiddleware` receives the handled envelope: it could put the envelope's id in the scope, as it does the tenant, for the outbox to use.
 - **Phase 2, file uploads in an API group.** An `IFormFile` or form endpoint in a `MapApiGroup` group fails with a 500: ASP.NET Core adds antiforgery metadata
   to form endpoints, and the Host has no antiforgery middleware. `X-CSRF: 1` is SGC's defence (ADR-0006), so such endpoints call `.DisableAntiforgery()`; decide it with the first upload.
+- **When tenants get settings (Phase 1 or 5), session lifetimes per tenant.** ADR-0006 makes the 8-hour idle time and the 12-hour cap configurable per tenant.
+  D2 reads them from the Host's settings (`Bff:SessionIdleTimeout`, `Bff:SessionAbsoluteTimeout`) for every tenant.
+- **Before G9, sign-out as a form POST.** `POST /bff/logout` returns Keycloak's end-session URL with the ID token in its query string (ADR-0021),
+  so it can stay in the browser's history and in proxy logs. RP-Initiated Logout also accepts a form POST: the Host would return the endpoint and its parameters,
+  and the SPA would submit a form, which needs `form-action` to allow Keycloak's origin in the CSP (ADR-0006).
+- **Phase 5, with the Keycloak theme, the sign-in page's language.** Keycloak shows its pages in French by default (D1). `GET /bff/login` could pass the SPA's language
+  as `ui_locales`, once Keycloak has a Haitian Creole translation.
 - **Phase 5, on-premise: a hardened realm.** ADR-0006 plans a preconfigured realm export for on-premise. Start it from hardened settings
   (brute-force protection, a password policy, `sslRequired: all`, email verification), not from a copy of the development realm (D1), whose passwords are public.
 - **Phase 5, on-premise: creating the one tenant outside Development.** The Host's `appsettings.json` sets `Tenancy:Mode=Single`,

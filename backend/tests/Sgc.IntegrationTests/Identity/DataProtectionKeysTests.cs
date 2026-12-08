@@ -93,9 +93,11 @@ public sealed class DataProtectionKeysTests(RolesDatabase roles) : IClassFixture
     }
 
     // The Host's view of the module, as sgc_app: each provider stands for an instance of the Host, or the Host after a restart.
+    // The module's authorization services need routing, which a web host always has.
     private static ServiceProvider HostServices(TestDatabase database, string contentRoot) =>
         Services(database.App, (services, configuration) => services
             .AddSingleton<IHostEnvironment>(new Deployment(contentRoot))
+            .AddRouting()
             .AddIdentityModule(configuration));
 
     private static ServiceProvider Services(string connectionString, Action<IServiceCollection, IConfiguration> configure)

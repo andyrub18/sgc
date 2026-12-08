@@ -1,0 +1,79 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Sgc.Modules.Identity;
+
+namespace Sgc.IntegrationTests.Identity;
+
+/// <summary>
+/// The Host refuses to start with sign-in settings that can't work or aren't safe (task D2): the <c>IdentityProvider</c> and <c>Bff</c> sections.
+/// Nothing here reaches a provider or a database: startup stops first.
+/// </summary>
+public sealed class BffSettingsTests
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static readonly Dictionary<string, string?> _valid = new()
+    {
+        ["IdentityProvider:Authority"] = "https://id.example.test/realms/sgc",
+        ["IdentityProvider:ClientId"] = "sgc-web",
+        ["IdentityProvider:ClientSecret"] = "secret",
+        ["Bff:PublicOrigin"] = "https://sgc.example.test",
+    };
+
+    [Fact]
+    public async Task TheHost_Starts_WithValidSettings()
+    {
+        await using var app = Build(Environments.Production, _valid);
+        await app.StartAsync(Ct);
+        await app.StopAsync(Ct);
+    }
+
+    [Theory]
+    [InlineData("IdentityProvider:Authority", null, "IdentityProvider:Authority must be an absolute URL.")]
+    [InlineData("IdentityProvider:Authority", "/realms/sgc", "IdentityProvider:Authority must be an absolute URL.")]
+    [InlineData("IdentityProvider:Authority", "http://id.example.test/realms/sgc", "IdentityProvider:Authority must use HTTPS outside Development.")]
+    [InlineData("IdentityProvider:ClientId", "", "IdentityProvider:ClientId is required.")]
+    [InlineData("IdentityProvider:ClientSecret", null, "IdentityProvider:ClientSecret is required.")]
+    [InlineData("Bff:PublicOrigin", "http://localhost:3000/app", "Bff:PublicOrigin must be an http or https origin")]
+    [InlineData("Bff:PublicOrigin", "localhost:3000", "Bff:PublicOrigin must be an http or https origin")]
+    [InlineData("Bff:PublicOrigin", "ftp://localhost", "Bff:PublicOrigin must be an http or https origin")]
+    [InlineData("Bff:PublicOrigin", "http://sgc.example.test", "Bff:PublicOrigin must use HTTPS outside Development.")]
+    [InlineData("Bff:SessionIdleTimeout", "13:00:00", "Bff:SessionIdleTimeout must be positive and no longer than Bff:SessionAbsoluteTimeout.")]
+    [InlineData("Bff:SessionIdleTimeout", "00:00:00", "Bff:SessionIdleTimeout must be positive and no longer than Bff:SessionAbsoluteTimeout.")]
+    public async Task TheHost_RefusesToStart_WithAnInvalidSetting(string key, string? value, string message)
+    {
+        await using var app = Build(Environments.Production, new(_valid) { [key] = value });
+
+        var failure = await Assert.ThrowsAsync<OptionsValidationException>(() => app.StartAsync(Ct));
+
+        Assert.Contains(failure.Failures, line => line.StartsWith(message, StringComparison.Ordinal));
+    }
+
+    // Keycloak and Vite run over plain HTTP on localhost in development (task D1).
+    [Fact]
+    public async Task TheHost_AcceptsHttpAddresses_InDevelopment()
+    {
+        await using var app = Build(Environments.Development, new(_valid)
+        {
+            ["IdentityProvider:Authority"] = "http://localhost:8180/realms/sgc-dev",
+            ["Bff:PublicOrigin"] = "http://localhost:3000/",
+        });
+
+        await app.StartAsync(Ct);
+        await app.StopAsync(Ct);
+    }
+
+    private static WebApplication Build(string environment, Dictionary<string, string?> settings)
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = environment });
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Logging.ClearProviders();
+        builder.Configuration.AddInMemoryCollection(settings);
+        builder.Services.AddIdentityModule(builder.Configuration);
+        return builder.Build();
+    }
+}

@@ -9,7 +9,7 @@ var appPassword = builder.AddParameter("sgc-app-password", GeneratedPassword(), 
 var keycloakAdminPassword = builder.AddParameter("keycloak-admin-password", GeneratedPassword(), secret: true, persist: true);
 
 // The secret of the confidential client sgc-web (task D1). The realm file names it as ${SGC_WEB_CLIENT_SECRET}, so it's never committed;
-// Keycloak stores it on import. Task D2 will give the Host the same value for OpenID Connect.
+// Keycloak stores it on import, and the Host gets the same value for OpenID Connect (task D2).
 var webClientSecret = builder.AddParameter("sgc-web-client-secret", GeneratedPassword(), secret: true, persist: true);
 
 // ADR-0004: the image the integration tests use too (PostgresFixture). Postgres 18 keeps its data in /var/lib/postgresql.
@@ -58,7 +58,11 @@ var migrations = builder.AddDotnetProject("migrations", "../Sgc.MigrationService
 builder.AddDotnetProject("host", "../Sgc.Host/Sgc.Host.csproj")
     .WithEnvironment("ConnectionStrings__sgc", ConnectionString("sgc_app", appPassword))
     .WithEnvironment("Tenancy__DefaultTenantSlug", defaultTenantSlug)
-    .WithReference(keycloak.GetEndpoint("http"))
+    // ADR-0006 (task D2): the Host signs users in with the realm's client sgc-web. It doesn't wait for Keycloak: it reads the provider's metadata
+    // at the first sign-in. Bff__PublicOrigin stays unset until the web app joins (G9), so the redirect URIs use the Host's own origin.
+    .WithEnvironment("IdentityProvider__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/sgc-dev"))
+    .WithEnvironment("IdentityProvider__ClientId", "sgc-web")
+    .WithEnvironment("IdentityProvider__ClientSecret", webClientSecret)
     .WithHttpHealthCheck("/health/ready")
     .WaitForCompletion(migrations);
 

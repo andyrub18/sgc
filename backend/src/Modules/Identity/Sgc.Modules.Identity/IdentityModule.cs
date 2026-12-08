@@ -2,13 +2,15 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Sgc.Modules.Identity.Features.Bff;
 using Sgc.Modules.Identity.Infrastructure;
+using Sgc.Modules.Identity.Infrastructure.Authentication;
 using Sgc.Shared.Infrastructure.Persistence;
 
 namespace Sgc.Modules.Identity;
 
 /// <summary>
-/// Entry point of the Identity module: users, provisioned on first sign-in, and their preferences.
+/// Entry point of the Identity module: sign-in through the backend-for-frontend (ADR-0006), users, provisioned on first sign-in, and their preferences.
 /// This is the module's only public type besides its Contracts (ADR-0002).
 /// </summary>
 public static class IdentityModule
@@ -21,8 +23,13 @@ public static class IdentityModule
     internal const string DataProtectionApplicationName = "sgc";
 
     /// <summary>
-    /// Registers the module's services, its persistence included, and Data Protection with its keys in Postgres (C8, ADR-0006, ADR-0020),
-    /// so that sessions survive restarts and work across instances. Data Protection is configured here and nowhere else.
+    /// Registers the module's services, its persistence included:
+    /// <list type="bullet">
+    /// <item>Data Protection with its keys in Postgres (C8, ADR-0006, ADR-0020), so that sessions survive restarts and work across instances.
+    /// Data Protection is configured here and nowhere else;</item>
+    /// <item>the session cookie and OpenID Connect sign-in (D2, ADR-0006), with the <c>IdentityProvider</c> and <c>Bff</c> settings checked at startup,
+    /// and authorization.</item>
+    /// </list>
     /// </summary>
     public static IServiceCollection AddIdentityModule(this IServiceCollection services, IConfiguration configuration)
     {
@@ -30,6 +37,7 @@ public static class IdentityModule
         services.AddDataProtection()
             .SetApplicationName(DataProtectionApplicationName)
             .PersistKeysToDbContext<IdentityDbContext>();
+        services.AddBffAuthentication(configuration);
         return services;
     }
 
@@ -40,6 +48,6 @@ public static class IdentityModule
     public static IServiceCollection AddIdentityPersistence(this IServiceCollection services, IConfiguration configuration) =>
         services.AddModuleDbContext<IdentityDbContext>(configuration, IdentityDbContext.Schema);
 
-    /// <summary>Maps the module's HTTP endpoints.</summary>
-    public static IEndpointRouteBuilder MapIdentityEndpoints(this IEndpointRouteBuilder endpoints) => endpoints;
+    /// <summary>Maps the module's HTTP endpoints: the backend-for-frontend's <c>/bff/login</c>, <c>/bff/logout</c> and <c>/bff/user</c>.</summary>
+    public static IEndpointRouteBuilder MapIdentityEndpoints(this IEndpointRouteBuilder endpoints) => endpoints.MapBffEndpoints();
 }

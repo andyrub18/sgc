@@ -106,6 +106,19 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/
   - Put `Length` before `Matches`, so that oversized text never reaches the pattern. A null argument, such as an optional body that wasn't sent, isn't validated.
 - Lists: server-side paging (keyset for large or append-only sets), `pageSize` capped (≤ 100), sorting by an allow-listed column, permission predicate in SQL.
 
+## Authentication
+
+The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and OpenID Connect with Keycloak to sign in. The browser never holds a token.
+
+- The Identity module configures it, in `AddIdentityModule`: the cookie `__Host-sgc` and the OpenID Connect scheme, with `IdentityProvider:*` and `Bff:*` checked at startup.
+  Don't add another scheme or configure these elsewhere.
+- The cookie is the default challenge and forbid scheme: a request without a session gets 401, a forbidden one 403, never a redirect. Only `GET /bff/login` challenges OpenID Connect.
+- Claims keep their JWT names (`sub`, `name`, `email`, `roles`). Application code reads the user from `SgcClaimTypes` (D3).
+- The session keeps the ID token, for sign-out, and no other token (ADR-0021). Never turn `SaveTokens` on.
+  The cookie stays in one chunk, under 4 KB (`BffAuthenticationTests`): put a claim in the session only when the Host reads it.
+- An endpoint outside `/api` that changes state requires `X-CSRF: 1` with `.RequireCsrfHeader()`, as `POST /bff/logout` does.
+- Sign-in is tested against a real Keycloak with the development realm (`KeycloakFixture`). Other integration tests replace it with a test authentication handler (ADR-0006).
+
 ## Persistence
 
 - One `internal sealed class <Name>DbContext : ModuleDbContext` per module (architecture test), registered with `AddModuleDbContext<T>(configuration, schema)`.
