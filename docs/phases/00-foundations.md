@@ -383,7 +383,7 @@ Dockerfile
 
 ### D. Authentication and identity ([ADR-0006](../adr/0006-authentication-keycloak-oidc-bff.md))
 
-- [ ] **D1** `deploy/keycloak/sgc-dev-realm.json`:
+- [x] **D1** `deploy/keycloak/sgc-dev-realm.json`:
   - realm `sgc-dev`, **registration disabled**;
   - confidential client `sgc-web` (standard flow and PKCE S256), redirect URIs for the dev origins;
   - SMTP pointed at Mailpit;
@@ -393,6 +393,48 @@ Dockerfile
   - Keycloak imports `deploy/keycloak/*-realm.json` only when the realm doesn't exist yet. After changing the file, delete the `sgc-keycloak-data` volume.
   - Aspire puts its containers on one network, where a resource's name is its host name, so Keycloak should reach Mailpit's SMTP at `mailpit:1025`. Not tested yet.
   - The Host gets Keycloak's URL as `services__keycloak__http__0` (from `WithReference`), for the OIDC authority in D2: `<that URL>/realms/sgc-dev`.*
+
+  *Done 2026-12-08.*
+  - *The realm `sgc-dev`: sign-up off, sign-in with the email as user name, and emails from `no-reply@demo.test` through `mailpit:1025`.*
+  - *The client `sgc-web` is confidential (client secret). It allows the authorization code flow with PKCE `S256` and nothing else: no implicit flow, password grant or service account.
+    Its redirect URIs are `/signin-oidc`, and its post-logout redirect URIs are `/signout-callback-oidc`, on each development origin:
+    Vite (`http://localhost:3000`, the port of `npm run dev`) and the Host (`https://localhost:7180`, `http://localhost:5180`). It has no wildcard and no CORS origin.*
+  - *The client secret isn't committed. The file says `${SGC_WEB_CLIENT_SECRET}`, which Keycloak replaces on import with that environment variable.
+    The AppHost generates the value as the persisted parameter `sgc-web-client-secret`, like the database passwords (H1), and passes it to Keycloak.
+    Without the variable, Keycloak keeps the text `${SGC_WEB_CLIENT_SECRET}` as the secret (checked). That's harmless for a realm whose passwords are in the README,
+    but `deploy/keycloak/README.md` says to import the file only through the AppHost.*
+  - *Keycloak's `http` endpoint is fixed at `http://localhost:8180` (it was a new port on each run). Keycloak builds the token issuer from the URL it's called on,
+    and D3 keys each user on (issuer, subject): a changing port would make every user a new one after each restart.*
+  - *The users have verified emails, and first and last names, so Keycloak doesn't ask for them at first sign-in.
+    The README lists the accounts and their password (`CLAUDE.md` rule 9: dev credentials only in the realm file and the README).*
+  - *Added for the tasks that follow, since changing the realm later means deleting the volume:
+    - the realm role `sgc-admin`, given to `admin@demo.test` only, and a client mapper that puts the realm roles into the ID token as `roles`. D4 needs the role,
+      and the Host keeps no access token (ADR-0006);
+    - "forgot password" on, so that Mailpit receives Keycloak's emails (ADR-0006: Keycloak owns resets);
+    - login pages in French by default, with English. Keycloak has no Haitian Creole translation; the Keycloak theme is Phase 5.*
+  - *Checked live with Keycloak 26.8.2, by running the code flow with PKCE through `curl`:
+    - each user signs in, and the ID token has `email`, `name` and `roles`, with `sgc-admin` for the admin only;
+    - Keycloak refuses a request without PKCE, with `plain` PKCE, with another redirect URI or with the implicit flow; it also refuses the password grant,
+      client credentials, the sign-up page, a wrong secret, and the literal placeholder as the secret;
+    - under the AppHost, the realm was imported into the existing volume (Keycloak imports a realm that doesn't exist yet),
+      a password reset reached Mailpit through `mailpit:1025` (the H1 note), and Keycloak answered on port 8180 on two runs in a row, with the same issuer.*
+  - *Tests: `DevRealmTests` (7 tests) read the realm file and check the realm and client settings (Keycloak 26's device, CIBA and token exchange grants stay off too),
+    the redirect URIs, the roles mapper, the SMTP host and the users.
+    Breaking the file five ways (sign-up on, a literal secret, a wildcard redirect URI, the password grant on, `sgc-admin` for another user) made a test fail each time.*
+
+  *For D2:*
+  - *Authority `<services__keycloak__http__0>/realms/sgc-dev`, which is `http://localhost:8180/realms/sgc-dev`; client `sgc-web`.
+    Pass the Host the `sgc-web-client-secret` parameter in the AppHost. The authority is plain HTTP in development, so `RequireHttpsMetadata = false` there only.*
+  - *`Bff:PublicOrigin` must be one of the three registered origins. A new origin means changing the realm file and deleting the volume.*
+  - *Logout: without `id_token_hint`, Keycloak's end-session endpoint asks "Êtes-vous sûr de vouloir vous déconnecter ?" before it redirects (checked).
+    ADR-0006 keeps access and refresh tokens out of the cookie and doesn't mention the ID token. Decide with the owner: keep only the ID token for the hint,
+    or accept the confirmation page. Keeping the ID token in the cookie would go beyond ADR-0006's "no tokens in the browser", so it would need a new ADR (`/adr`).*
+
+  *For D3: the ID token's `iss` is `http://localhost:8180/realms/sgc-dev` in development (the port is fixed, so it stays the same) and `sub` is Keycloak's user id (a UUID). It has `email`, `email_verified`, `name` and `preferred_username`.
+  `locale` is there only once the user picks a language on Keycloak's pages.*
+
+  *For D4: `roles` holds every realm role of the user, so also `default-roles-sgc-dev`, `offline_access` and `uma_authorization`. Check which claim type
+  the OpenID Connect handler gives it (`MapInboundClaims`), and look for `sgc-admin` only.*
 - [ ] **D2** Host authentication: cookie (`__Host-sgc`, HttpOnly, Secure, SameSite=Lax, sliding 8 h, absolute 12 h) plus OpenID Connect.
   BFF endpoints `GET /bff/login`, `POST /bff/logout`, `GET /bff/user`. `/api/*` returns 401 instead of redirecting. Return URLs are validated as local.
   A configurable `Bff:PublicOrigin` is used for redirect URIs (dev: the Vite origin).
@@ -575,6 +617,8 @@ Dockerfile
 
   *From H1: the AppHost has no web resource yet, since the web app can't run before G1. Add it with G1 or here, with `WithReference` to the Host
   so that Vite gets the Host URL. If that takes an Aspire package for JavaScript apps, justify it in the PR (rule 7).*
+
+  *From D1: keep Vite on port 3000 under the AppHost. It's the origin the Keycloak realm accepts redirects to (`http://localhost:3000/signin-oidc`).*
 
 ### H. Local environment (Aspire)
 
@@ -832,6 +876,8 @@ Items discovered during Phase 0 that belong to later phases.
   `MessageTenantMiddleware` receives the handled envelope: it could put the envelope's id in the scope, as it does the tenant, for the outbox to use.
 - **Phase 2, file uploads in an API group.** An `IFormFile` or form endpoint in a `MapApiGroup` group fails with a 500: ASP.NET Core adds antiforgery metadata
   to form endpoints, and the Host has no antiforgery middleware. `X-CSRF: 1` is SGC's defence (ADR-0006), so such endpoints call `.DisableAntiforgery()`; decide it with the first upload.
+- **Phase 5, on-premise: a hardened realm.** ADR-0006 plans a preconfigured realm export for on-premise. Start it from hardened settings
+  (brute-force protection, a password policy, `sslRequired: all`, email verification), not from a copy of the development realm (D1), whose passwords are public.
 - **Phase 5, on-premise: creating the one tenant outside Development.** The Host's `appsettings.json` sets `Tenancy:Mode=Single`,
   but only the Development seeder creates a tenant (E1). A production install that sets `Tenancy:DefaultTenantSlug` would answer every request
   with a 404 `tenancy.tenant.not_found`. The installer, or a step of the migration service, creates the tenant that the setting names, and audits it.

@@ -1,0 +1,112 @@
+{
+  "realm": "sgc-dev",
+  "displayName": "SGC (développement)",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "registrationEmailAsUsername": true,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "rememberMe": false,
+  "verifyEmail": false,
+  "editUsernameAllowed": false,
+  "internationalizationEnabled": true,
+  "supportedLocales": ["fr", "en"],
+  "defaultLocale": "fr",
+  "smtpServer": {
+    "host": "mailpit",
+    "port": "1025",
+    "from": "no-reply@demo.test",
+    "fromDisplayName": "SGC (développement)",
+    "auth": "false",
+    "ssl": "false",
+    "starttls": "false"
+  },
+  "roles": {
+    "realm": [
+      {
+        "name": "sgc-admin",
+        "description": "Phase 0 only: every SGC permission (task D4). Phase 1 replaces it with roles assigned in SGC (ADR-0007)."
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "sgc-web",
+      "name": "SGC",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SGC_WEB_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "consentRequired": false,
+      "fullScopeAllowed": true,
+      "rootUrl": "",
+      "baseUrl": "",
+      "redirectUris": [
+        "http://localhost:3000/signin-oidc",
+        "https://localhost:7180/signin-oidc",
+        "http://localhost:5180/signin-oidc"
+      ],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:3000/signout-callback-oidc##https://localhost:7180/signout-callback-oidc##http://localhost:5180/signout-callback-oidc"
+      },
+      "protocolMappers": [
+        {
+          "name": "realm roles in the ID token",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "consentRequired": false,
+          "config": {
+            "claim.name": "roles",
+            "multivalued": "true",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "false",
+            "userinfo.token.claim": "false",
+            "introspection.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "admin@demo.test",
+      "email": "admin@demo.test",
+      "emailVerified": true,
+      "firstName": "Admin",
+      "lastName": "Démo",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "sgc-dev-2026", "temporary": false }],
+      "realmRoles": ["default-roles-sgc-dev", "sgc-admin"]
+    },
+    {
+      "username": "author@demo.test",
+      "email": "author@demo.test",
+      "emailVerified": true,
+      "firstName": "Auteur",
+      "lastName": "Démo",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "sgc-dev-2026", "temporary": false }],
+      "realmRoles": ["default-roles-sgc-dev"]
+    },
+    {
+      "username": "reader@demo.test",
+      "email": "reader@demo.test",
+      "emailVerified": true,
+      "firstName": "Lecteur",
+      "lastName": "Démo",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "sgc-dev-2026", "temporary": false }],
+      "realmRoles": ["default-roles-sgc-dev"]
+    }
+  ]
+}
