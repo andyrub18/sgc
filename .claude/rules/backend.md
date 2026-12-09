@@ -18,7 +18,8 @@ Modules/<Name>/Sgc.Modules.<Name>/
   Infrastructure/    <Name>DbContext, IEntityTypeConfiguration<T>, Migrations/, adapters
   <Name>Module.cs    public static Add<Name>Module(...), Add<Name>Persistence(...) (see Migrations) and Map<Name>Endpoints(...).
                      The only public type besides Contracts and message handler adapters (ADR-0019)
-Modules/<Name>/Sgc.Modules.<Name>.Contracts/
+Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and other modules' Contracts. Identity.Contracts references
+                     no other module's: every Contracts project may use its UserId, so a reference back would be a cycle
   Events/            integration events: public sealed records, past tense (VersionBecameEffective)
   Queries/           in-process query interfaces for other modules (I<Name>Queries)
   <Name>Permissions.cs  permission constants ("<module>.<resource>.<action>"), such as IdentityPermissions
@@ -128,14 +129,15 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
 - Signing in (D3, `SignInEvents` then `Features/SignIn`) finds or creates the `User` by (issuer, subject) in the request's tenant, refuses a deactivated one,
   and adds `sgc:user_id` and `sgc:tenant_id` to the session. It first removes every `sgc:*` claim that came from the identity provider.
   The cookie ends a session without both claims. The user comes from the session, never from a request.
-  Identity reads it with `ClaimsPrincipal.FindUserId()` (`SessionClaims`, internal). Another module can't reach that (ADR-0002):
-  the first one that needs the user's id adds a public accessor, rather than parse `sgc:user_id` itself.
+  Identity reads it with `ClaimsPrincipal.FindUserId()` (`SessionClaims`, internal). Other modules ask `IIdentityQueries.FindUserId(principal)`
+  (`Identity.Contracts/Queries`, E3), such as for an event's actor; they never parse `sgc:user_id` themselves.
 - The session keeps the ID token, for sign-out, and no other token (ADR-0021). Never turn `SaveTokens` on.
   The cookie stays in one chunk, under 4 KB (`BffAuthenticationTests`): put a claim in the session only when the Host reads it.
 - An endpoint outside `/api` that changes state requires `X-CSRF: 1` with `.RequireCsrfHeader()`, as `POST /bff/logout` does.
 - Sign-in is tested against a real Keycloak with the development realm (`KeycloakFixture`). Other integration tests replace it with a test authentication handler (ADR-0006):
-  `ApiHost` (Sgc.IntegrationTests) copies the Host's middleware order with the Tenancy module and the Phase 0 resolver, and signs requests in
+  `ApiHost` (Sgc.IntegrationTests) copies the Host's middleware order with the Tenancy module, the Phase 0 resolver and `IIdentityQueries`, and signs requests in
   as `TestUser.Admin()` or `TestUser.Reader()`. It doesn't add `AddIdentityModule`, whose resolver would be a second one.
+  With `RecordEvents` (on `BffHost` too), recording handlers stand in for the audit module's and fill `RecordedEvents`.
 
 ## Persistence
 
@@ -222,6 +224,9 @@ Wolverine (ADR-0010) with a durable inbox and outbox in the `wolverine` schema. 
 
 - **Integration events** are `public sealed record`s in the Contracts' `Events/`, named in the past tense, implementing `IIntegrationEvent` (Kernel).
   They evolve by addition only. A breaking change means a new event type.
+  - Wolverine stores them as JSON (System.Text.Json, with strongly-typed ids as UUID strings). The first delivery hands the handler the published object,
+    so only a message read back from the database shows a value that doesn't round-trip. Add a case for each new event to `IntegrationEventSerializationTests`,
+    which fails until you do.
 - **Publishing:** an aggregate calls `Raise(…)`, and `SaveChangesAsync` stores its events as envelope rows in the same transaction as the change.
   The interceptor that does it is on every `ModuleDbContext`.
   - Once the transaction commits, the events go to their queues and the aggregate forgets them.

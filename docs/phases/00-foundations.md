@@ -247,6 +247,13 @@ Dockerfile
     - It found that a concurrency conflict, an exception while storing events, or a transaction disposed without a commit let a later save or commit publish events of a change that never committed.
     - Fixed, with a test for each. Its reproductions failed before the fix.
     - What it found for later tasks is noted under C7, I1, I6 and the Follow-ups.*
+
+  *Fixed during E3 (2026-12-09), from E3's review: Wolverine serialized messages with its default System.Text.Json settings, which can't set a strongly-typed id's
+  get-only `Value`. The first delivery hands the handler the published object, so every test passed; but a message read back from the database
+  (after a restart, a scheduled retry, or a dead letter replayed) got empty ids, such as `UserSignedIn.UserId`. `AddMessaging` now gives Wolverine's
+  serializer the API's `StronglyTypedIdJsonConverter`: ids are UUID strings in envelopes too. `IntegrationEventSerializationTests` round-trips each event
+  through the Host's serializer (it failed before the fix), and fails when a module's event has no case there.
+  An envelope stored in a development database before the fix, still waiting, would now fail to read and go to the dead-letter table.*
 - [x] **C6 API conventions:**
   - `/api/v1/{module}` route groups and an `X-CSRF: 1` requirement filter on `/api`;
   - OpenAPI document at `/openapi/v1.json`, also generated at build time to `backend/artifacts/openapi/v1.json` for the drift check;
@@ -738,7 +745,27 @@ Dockerfile
   - *The event concerns the request's own tenant, which the outbox stamps on it, so the follow-up on events of global aggregates doesn't block it
     (project owner, 2026-12-09; narrowed in Follow-ups). The payload's `TenantId` names the tenant too.*
   - *`ApiHost` already registers messaging. Test that the event is stored with the change in the request's tenant, and that unchanged values raise none.*
-- [ ] **E3** Publish `TenantBrandingChanged { before, after }` (audited).
+- [x] **E3** Publish `TenantBrandingChanged { before, after }` (audited).
+
+  *Done 2026-12-09.*
+  - *`TenantBrandingChanged(TenantId, Before, After, ChangedBy, OccurredAt)` and `TenantBranding(DisplayName, AccentColor)` are in `Tenancy.Contracts/Events`.
+    `Tenancy.Contracts` references `Identity.Contracts` for `UserId`.*
+  - *`Tenant.ChangeBranding(displayName, accentColor, changedBy, changedAt)` raises it only when a value changes, with the branding before and after.
+    Saving publishes it through the outbox in the same transaction (ADR-0010): an overtaken save (409) publishes nothing, and a 403 or a 400 never reaches the domain.*
+  - *The actor: Identity's new `IIdentityQueries` (`Identity.Contracts/Queries`, registered scoped by `AddIdentityModule`) has `FindUserId(ClaimsPrincipal)`,
+    the public accessor of the session's user id that D3 asked for. The PUT takes the user from it and the time from `TimeProvider`.
+    A query interface keeps `Identity.Contracts` on the Kernel alone: a static accessor would have needed `SgcClaimTypes` (Shared.Infrastructure) there.*
+  - *The tenant: the event is about the request's own tenant, which the outbox stamps on it, and its `TenantId` names it too (project owner, 2026-12-09).*
+  - *Until the audit module (F2), nothing handles it: Wolverine finds no route and logs it, as for `UserSignedIn`, and the event isn't stored.
+    So branding changes made before F2 ships are never audited: don't release between E3 and F2.*
+  - *From the review: Wolverine's serializer read strongly-typed ids back empty, for every event since C5. Fixed in its own commit (C5's note).*
+  - *Tests:
+    - unit, in `TenantTests`: the event with its before, after, user and time; one per change, each with its own before; none for the current values
+      (trimmed and lowercased) or a refused value; none from `Create`;
+    - integration, `TenantBrandingChangedTests` on `ApiHost` with a recording handler (`RecordEvents`): the PUT's event, handled in the request's tenant,
+      with the time from the Host's `TimeProvider` (a test clock three days ahead); with two tenants on one database, the `acme` Host's event in `acme`;
+      nothing for the current values; nothing for a 409, a 403 or a 400. The two test Hosts now share one recorder (`RecordedEvents`).
+    - Mutation testing: each of 4 changes made a test fail (no event, an event for unchanged values, another user as `ChangedBy`, `before` taken after the change).*
 
 ### F. Audit module ([ADR-0014](../adr/0014-tamper-evident-audit-log.md))
 
@@ -757,6 +784,16 @@ Dockerfile
   - Audit facts that are integration events implement `IIntegrationEvent`, and the aggregate raises them.
   - The Audit handler is a public static adapter (ADR-0019) that resolves an internal appender.
   - Delivery is at-least-once, so the appender must not chain the same fact twice. Key it on the fact's id or the envelope id.*
+
+  *From E3:
+  - `TenantBrandingChanged` (`Tenancy.Contracts/Events`): action `tenancy.branding.changed`, say, subject the tenant (`TenantId`),
+    data `Before` and `After` (`TenantBranding`: `DisplayName`, `AccentColor`), actor `ChangedBy`, time `OccurredAt`. It's handled in the tenant it's about.
+    The actor's display name can come from a new member of Identity's `IIdentityQueries`.
+  - Idempotency: the events have no id of their own, and a module can't read Wolverine's envelope id (no Wolverine types in modules, ADR-0019).
+    Decide between an `EventId` on the events (an addition, so allowed) and a Shared accessor of the envelope id.
+  - Check that `TenantBrandingChanged.TenantId` equals the handler's tenant, and dead-letter it otherwise: the first event about another tenant
+    (Phase 5's control plane, Follow-ups) then can't land in the wrong tenant's chain.
+  - The request's IP, user agent and correlation id (D3's note below) apply to this event too.*
 
   *From D3:
   - `UserSignedIn` (with `FirstSignIn`, true when the sign-in created the account) and `UserSignedOut` (`Identity.Contracts`) carry the user's id and the time.

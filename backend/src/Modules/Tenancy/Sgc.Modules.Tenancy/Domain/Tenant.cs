@@ -1,4 +1,6 @@
 using System.Text.RegularExpressions;
+using Sgc.Modules.Identity.Contracts;
+using Sgc.Modules.Tenancy.Contracts.Events;
 using Sgc.Shared.Kernel;
 
 namespace Sgc.Modules.Tenancy.Domain;
@@ -85,10 +87,15 @@ internal sealed partial class Tenant : AggregateRoot
     }
 
     /// <summary>
-    /// Changes the name and the accent color that the UI shows. Values equal to the current ones, once trimmed and lowercased, change nothing.
+    /// Changes the name and the accent color that the UI shows, and raises <see cref="TenantBrandingChanged"/> with the branding before and after
+    /// (ADR-0014). Values equal to the current ones, once trimmed and lowercased, change nothing and raise nothing.
     /// </summary>
+    /// <param name="displayName">The new name.</param>
+    /// <param name="accentColor">The new accent color.</param>
+    /// <param name="changedBy">The user who changes it.</param>
+    /// <param name="changedAt">When they change it.</param>
     /// <exception cref="ArgumentException">A value breaks one of the rules of <see cref="Create"/>.</exception>
-    public void ChangeBranding(string displayName, string accentColor)
+    public void ChangeBranding(string displayName, string accentColor, UserId changedBy, DateTimeOffset changedAt)
     {
         var newDisplayName = ValidDisplayName(displayName);
         var newAccentColor = ValidAccentColor(accentColor);
@@ -97,8 +104,10 @@ internal sealed partial class Tenant : AggregateRoot
             return;
         }
 
+        var before = new TenantBranding(DisplayName, AccentColor);
         DisplayName = newDisplayName;
         AccentColor = newAccentColor;
+        Raise(new TenantBrandingChanged(Id, before, new TenantBranding(DisplayName, AccentColor), changedBy, changedAt));
     }
 
     /// <summary>

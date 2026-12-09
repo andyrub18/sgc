@@ -1,9 +1,14 @@
+using Sgc.Modules.Identity.Contracts;
+using Sgc.Modules.Tenancy.Contracts.Events;
 using Sgc.Modules.Tenancy.Domain;
+using Sgc.Shared.Kernel;
 
 namespace Sgc.Modules.Tenancy.Tests.Domain;
 
 public sealed class TenantTests
 {
+    private static DateTimeOffset ChangedAt => new(2026, 12, 9, 15, 30, 0, TimeSpan.Zero);
+
     [Fact]
     public void Create_ReturnsAnActiveTenant_WithANewId_AndTheGivenValues()
     {
@@ -17,6 +22,7 @@ public sealed class TenantTests
         Assert.Equal("fr", tenant.DefaultLocale);
         Assert.Equal(["fr", "ht", "en"], tenant.EnabledLocales);
         Assert.Equal(TenantStatus.Active, tenant.Status);
+        Assert.Empty(Events(tenant));
     }
 
     [Fact]
@@ -114,7 +120,7 @@ public sealed class TenantTests
     {
         var tenant = Tenant.Create("demo", "Organisation démo", "#1d4ed8", "fr", ["fr", "ht", "en"]);
 
-        tenant.ChangeBranding("  Acme  ", "#F59E0B");
+        tenant.ChangeBranding("  Acme  ", "#F59E0B", UserId.New(), ChangedAt);
 
         Assert.Equal("Acme", tenant.DisplayName);
         Assert.Equal("#f59e0b", tenant.AccentColor);
@@ -134,11 +140,70 @@ public sealed class TenantTests
     {
         var tenant = Tenant.Create("demo", "Organisation démo", "#1d4ed8", "fr", ["fr"]);
 
-        var error = Assert.Throws<ArgumentException>(() => tenant.ChangeBranding(displayName, accentColor));
+        var error = Assert.Throws<ArgumentException>(() => tenant.ChangeBranding(displayName, accentColor, UserId.New(), ChangedAt));
 
         Assert.Equal(parameter, error.ParamName);
         Assert.Equal("Organisation démo", tenant.DisplayName);
         Assert.Equal("#1d4ed8", tenant.AccentColor);
+        Assert.Empty(Events(tenant));
+    }
+
+    [Fact]
+    public void ChangeBranding_RaisesTenantBrandingChanged_WithTheBrandingBeforeAndAfter_WhoAndWhen()
+    {
+        var tenant = Tenant.Create("demo", "Organisation démo", "#1d4ed8", "fr", ["fr"]);
+        var admin = UserId.New();
+
+        tenant.ChangeBranding("  Banque Acme ", "#F59E0B", admin, ChangedAt);
+
+        var changed = Assert.IsType<TenantBrandingChanged>(Assert.Single(Events(tenant)));
+        Assert.Equal(
+            new TenantBrandingChanged(
+                tenant.Id, new TenantBranding("Organisation démo", "#1d4ed8"), new TenantBranding("Banque Acme", "#f59e0b"), admin, ChangedAt),
+            changed);
+    }
+
+    [Theory]
+    [InlineData("Banque Acme", "#1d4ed8")] // the name only
+    [InlineData("Organisation démo", "#f59e0b")] // the color only
+    public void ChangeBranding_RaisesTheEvent_WhenEitherValueChanges(string displayName, string accentColor)
+    {
+        var tenant = Tenant.Create("demo", "Organisation démo", "#1d4ed8", "fr", ["fr"]);
+
+        tenant.ChangeBranding(displayName, accentColor, UserId.New(), ChangedAt);
+
+        var changed = Assert.IsType<TenantBrandingChanged>(Assert.Single(Events(tenant)));
+        Assert.Equal(new TenantBranding(displayName, accentColor), changed.After);
+    }
+
+    [Theory]
+    [InlineData("Organisation démo", "#1d4ed8")]
+    [InlineData("  Organisation démo  ", "#1D4ED8")] // equal once trimmed and lowercased
+    public void ChangeBranding_WithTheCurrentValues_ChangesNothing_AndRaisesNothing(string displayName, string accentColor)
+    {
+        var tenant = Tenant.Create("demo", "Organisation démo", "#1d4ed8", "fr", ["fr"]);
+
+        tenant.ChangeBranding(displayName, accentColor, UserId.New(), ChangedAt);
+
+        Assert.Equal("Organisation démo", tenant.DisplayName);
+        Assert.Equal("#1d4ed8", tenant.AccentColor);
+        Assert.Empty(Events(tenant));
+    }
+
+    [Fact]
+    public void ChangeBranding_Twice_RaisesAnEventForEachChange_EachWithItsOwnBefore()
+    {
+        var tenant = Tenant.Create("demo", "Organisation démo", "#1d4ed8", "fr", ["fr"]);
+
+        tenant.ChangeBranding("Banque Acme", "#1d4ed8", UserId.New(), ChangedAt);
+        tenant.ChangeBranding("Banque Acme", "#f59e0b", UserId.New(), ChangedAt.AddMinutes(1));
+
+        Assert.Equal(
+            [
+                (new TenantBranding("Organisation démo", "#1d4ed8"), new TenantBranding("Banque Acme", "#1d4ed8")),
+                (new TenantBranding("Banque Acme", "#1d4ed8"), new TenantBranding("Banque Acme", "#f59e0b")),
+            ],
+            Events(tenant).Cast<TenantBrandingChanged>().Select(changed => (changed.Before, changed.After)));
     }
 
     [Theory]
@@ -162,4 +227,6 @@ public sealed class TenantTests
 
         Assert.Equal("defaultLocale", error.ParamName);
     }
+
+    private static IReadOnlyList<IIntegrationEvent> Events(Tenant tenant) => ((IHasIntegrationEvents)tenant).IntegrationEvents;
 }

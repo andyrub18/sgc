@@ -84,7 +84,7 @@ internal sealed class BffHost : IAsyncDisposable
     public TestClock Clock { get; }
 
     /// <summary>The events handled so far, on a Host that records them (<see cref="BffHostOptions.RecordEvents"/>).</summary>
-    public RecordedIdentityEvents Events => _app.Services.GetRequiredService<RecordedIdentityEvents>();
+    public RecordedEvents Events => _app.Services.GetRequiredService<RecordedEvents>();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -126,7 +126,7 @@ internal sealed class BffHost : IAsyncDisposable
             .AddIdentityModule(builder.Configuration);
         if (options.RecordEvents)
         {
-            builder.Services.AddMessageHandlers(typeof(BffHost).Assembly).AddSingleton<RecordedIdentityEvents>();
+            builder.Services.AddMessageHandlers(typeof(BffHost).Assembly).AddSingleton<RecordedEvents>();
         }
 
         var app = builder.Build();
