@@ -3,7 +3,7 @@
 - **Status:** In progress
 - **Branches:** one per task from `main`, each merged through a pull request ([ADR-0018](../adr/0018-task-branches-merged-continuously.md)).
   A1–A5 and B1–B4 were merged together from `v2/foundations` (pull request #2).
-- **Implements:** ADR-0002, 0003, 0004, 0005, 0006, 0010, 0012, 0014, 0015 (partially: the parts listed below)
+- **Implements:** ADR-0002, 0003, 0004, 0005, 0006, 0010, 0012, 0014, 0015 (partially: the parts listed below), 0022
 
 ## 1. Goal
 
@@ -794,7 +794,9 @@ Dockerfile
       nothing for the current values; nothing for a 409, a 403 or a 400. The two test Hosts now share one recorder (`RecordedEvents`).
     - Mutation testing: each of 4 changes made a test fail (no event, an event for unchanged values, another user as `ChangedBy`, `before` taken after the change).*
 
-### F. Audit module ([ADR-0014](../adr/0014-tamper-evident-audit-log.md))
+### F. Audit module ([ADR-0014](../adr/0014-tamper-evident-audit-log.md), [ADR-0022](../adr/0022-audit-facts-are-integration-events.md))
+
+*Order (project owner, 2026-12-09): F1, then F2a, F3 and F2b, then F4. F2 was split in two, and F3 comes before F2b because the appender hashes with it.*
 
 - [x] **F1** `audit.entries` per the ADR:
   - unique `(tenant_id, seq)`, RLS enabled;
@@ -843,7 +845,24 @@ Dockerfile
     - No unit test project yet: F1 has no domain logic, and Microsoft Testing Platform fails a project that runs no tests. F3 creates it with the golden files.
     - Mutation testing: each of 5 changes made a test fail (no `REVOKE`, no row trigger, no statement trigger, no `EnableTenantRls`, no `data` CHECK).*
   - *Reviewed by `architecture-reviewer`: no blocker. Its findings are fixed above (the `data` CHECK, the purge's trigger) or noted for F2 and F3.*
-- [ ] **F2** `Audit.Contracts`: an `IAuditFact` shape (action, subject, data, actor, on-behalf-of, occurredAt). The handler appends with a per-tenant advisory lock and the hash chain.
+- [ ] **F2a** The request's origin through the outbox ([ADR-0022](../adr/0022-audit-facts-are-integration-events.md)):
+  - Shared.Infrastructure records each request's client IP address and `User-Agent` header in a scoped `IRequestOrigin`;
+  - the outbox writes them as headers of each envelope it stores, and the message middleware restores them on the handler's scope,
+    with the envelope's correlation id (the request's trace id);
+  - modules read `IRequestOrigin`, never envelope headers.
+
+  Tests: an event saved during a request reaches its handler with the request's origin, and one saved outside a request has none.
+  An event raised by a handler keeps the origin of the first request, and so does a message read back from the database.
+- [ ] **F2b** `Audit.Contracts`: an `IAuditFact` shape (action, subject, data, actor, on-behalf-of, occurredAt). The handler appends with a per-tenant advisory lock and the hash chain.
+  - [ ] First, in its own pull request: `UserId` moves from `Identity.Contracts` to `Sgc.Shared.Kernel`, a namespace change only (ADR-0022).
+
+  *Decided in ADR-0022 (project owner, 2026-12-09), which answers the questions in the notes below:
+  - the events implement `IAuditFact` with explicit members, and the Audit module's `AuditFactHandler` has one `HandleAsync` per audited event,
+    which an architecture test checks;
+  - idempotency: each fact carries a `FactId` (UUIDv7), which becomes the entry's `id`. The appender looks for it under the advisory lock first;
+  - a fact whose `ConcernedTenant` isn't the handler's tenant goes to the dead letters without retries;
+  - the IP address, user agent and correlation id come from `IRequestOrigin` (F2a), and the actor's display name from `IIdentityQueries`;
+  - actions: `identity.user.signed_in` (data `firstSignIn`), `identity.user.signed_out`, and `tenancy.branding.changed` (data `before` and `after`).*
 
   *From C5:
   - Audit facts that are integration events implement `IIntegrationEvent`, and the aggregate raises them.
@@ -866,6 +885,8 @@ Dockerfile
     Decide how they travel with the event through the outbox before writing the handler (`/adr`).
   - Until then nothing handles these events (Wolverine logs "no route"), and they aren't stored.*
 - [ ] **F3** RFC 8785-style canonical JSON plus SHA-256 chaining, with **golden-file tests**. `GET /api/v1/audit/verify` (`audit.verify`) reports the first broken link.
+
+  *It comes before F2b, which hashes with it, so its tests build their chains without the appender.*
 - [ ] **F4** `GET /api/v1/audit/entries` (`audit.read`): keyset pagination on `seq`, `pageSize` ≤ 100, filters on action and date range.
 
   *From D5, for F3 and F4: `AddAuditModule` registers `AuditPermissions`' constants with `services.AddPermissions(...)`.
@@ -1254,6 +1275,8 @@ Items discovered during Phase 0 that belong to later phases.
 - **Before the deploy work, two Data Protection precautions (ADR-0020).** On a new database, start one instance of the Host first: several instances
   starting on an empty key table can each create a key, and reject each other's cookies for up to a day. Never restore a production database
   into another environment without deleting its keys, or that copy can issue cookies that production accepts.
+- **Before the deploy work, forwarded headers (ADR-0022).** The audit log records `HttpContext.Connection.RemoteIpAddress` (F2a), which is the proxy's address
+  behind a reverse proxy. Configure forwarded headers, and accept them only from trusted proxies, or a client could write any address into the log.
 - **Before the deploy work, health probes.** `/health/ready` is anonymous, and each call opens a database connection from the requests' pool.
   Limit the probes to an internal host or port (`RequireHost`), or cache the result for a few seconds (C7).
 - **When a Wolverine feature needs it (sagas, conversation tracking), the conversation of events raised by a handler.** The outbox publishes through a fresh

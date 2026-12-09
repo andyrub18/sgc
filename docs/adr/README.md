@@ -34,3 +34,4 @@ ADR that supersedes the old one, and set the old one's status to `Superseded by 
 | [0019](0019-message-handlers-public-adapters-runtime-codegen.md) | Message handlers are public adapters, compiled at runtime | Accepted |
 | [0020](0020-data-protection-keys-global-table.md) | Data Protection keys are a global table | Accepted |
 | [0021](0021-session-cookie-keeps-the-id-token.md) | The session cookie keeps the ID token, for sign-out | Accepted |
+| [0022](0022-audit-facts-are-integration-events.md) | Audit facts are integration events, with the request's origin on the envelope | Accepted |
