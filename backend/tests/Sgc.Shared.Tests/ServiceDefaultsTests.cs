@@ -167,6 +167,32 @@ public sealed class ServiceDefaultsTests
         Assert.Equal(traced, ServiceDefaultsExtensions.IsTraced(context));
     }
 
+    // ADR-0022: the user agent is personal data. The audit log keeps it (IRequestOrigin), and the traces, kept outside its retention, don't.
+    [Fact]
+    public async Task ARequestsSpan_LeavesOutTheUserAgent()
+    {
+        // The provider hears the requests of tests running at the same time: keep this test's, by its path.
+        var path = $"/api/v1/anything/{Guid.NewGuid():N}";
+        var span = new TaskCompletionSource<Activity>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var app = await StartAsync(services => services
+            .AddSingleton<ITenantDirectory>(new CountingDirectory())
+            .ConfigureOpenTelemetryTracerProvider(tracing => tracing.AddProcessor(new SimpleActivityExportProcessor(new Capture<Activity>(activity =>
+            {
+                if (Equals(activity.GetTagItem("url.path"), path))
+                {
+                    span.TrySetResult(activity);
+                }
+            })))));
+        using var client = Client(app);
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(path, UriKind.Relative));
+        request.Headers.UserAgent.ParseAdd("Mozilla/5.0 (X11; Linux x86_64) Firefox/146.0");
+
+        using var response = await client.SendAsync(request, Ct);
+
+        var exported = await span.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        Assert.DoesNotContain(exported.TagObjects, tag => tag.Value?.ToString()?.Contains("Firefox", StringComparison.Ordinal) == true);
+    }
+
     // Task E1, then C7: liveness and readiness don't depend on the tenant directory, although the Host resolves the tenant of every other request.
     [Theory]
     [InlineData("/health/live")]
