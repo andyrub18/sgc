@@ -101,6 +101,46 @@ public sealed class TenantTests
         Assert.Equal("accentColor", error.ParamName);
     }
 
+    [Fact]
+    public void Create_RefusesAnAccentColorWithoutReadableText()
+    {
+        var error = Assert.Throws<ArgumentException>(() => Tenant.Create("demo", "Acme", "#7a7a7a", "fr", ["fr"]));
+
+        Assert.Equal("accentColor", error.ParamName);
+    }
+
+    [Fact]
+    public void ChangeBranding_TrimsTheDisplayName_AndLowercasesTheAccentColor_AndKeepsTheRest()
+    {
+        var tenant = Tenant.Create("demo", "Organisation démo", "#1d4ed8", "fr", ["fr", "ht", "en"]);
+
+        tenant.ChangeBranding("  Acme  ", "#F59E0B");
+
+        Assert.Equal("Acme", tenant.DisplayName);
+        Assert.Equal("#f59e0b", tenant.AccentColor);
+        Assert.Equal("demo", tenant.Slug);
+        Assert.Equal("fr", tenant.DefaultLocale);
+        Assert.Equal(["fr", "ht", "en"], tenant.EnabledLocales);
+        Assert.Equal(TenantStatus.Active, tenant.Status);
+    }
+
+    [Theory]
+    [InlineData(" A ", "#1d4ed8", "displayName")]
+    [InlineData("Ac\u0000me", "#1d4ed8", "displayName")]
+    [InlineData("Banque\nAcme", "#1d4ed8", "displayName")]
+    [InlineData("Acme", "#fff", "accentColor")]
+    [InlineData("Acme", "#7a7a7a", "accentColor")]
+    public void ChangeBranding_RefusesAValueThatCreateRefuses_AndChangesNothing(string displayName, string accentColor, string parameter)
+    {
+        var tenant = Tenant.Create("demo", "Organisation démo", "#1d4ed8", "fr", ["fr"]);
+
+        var error = Assert.Throws<ArgumentException>(() => tenant.ChangeBranding(displayName, accentColor));
+
+        Assert.Equal(parameter, error.ParamName);
+        Assert.Equal("Organisation démo", tenant.DisplayName);
+        Assert.Equal("#1d4ed8", tenant.AccentColor);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("fr,es")]

@@ -133,7 +133,9 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
 - The session keeps the ID token, for sign-out, and no other token (ADR-0021). Never turn `SaveTokens` on.
   The cookie stays in one chunk, under 4 KB (`BffAuthenticationTests`): put a claim in the session only when the Host reads it.
 - An endpoint outside `/api` that changes state requires `X-CSRF: 1` with `.RequireCsrfHeader()`, as `POST /bff/logout` does.
-- Sign-in is tested against a real Keycloak with the development realm (`KeycloakFixture`). Other integration tests replace it with a test authentication handler (ADR-0006).
+- Sign-in is tested against a real Keycloak with the development realm (`KeycloakFixture`). Other integration tests replace it with a test authentication handler (ADR-0006):
+  `ApiHost` (Sgc.IntegrationTests) copies the Host's middleware order with the Tenancy module and the Phase 0 resolver, and signs requests in
+  as `TestUser.Admin()` or `TestUser.Reader()`. It doesn't add `AddIdentityModule`, whose resolver would be a second one.
 
 ## Persistence
 
@@ -155,6 +157,8 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
   - A type derived from a global type can't be tenant-owned.
 - Reads: `AsNoTracking()` and project to DTOs in the query. No lazy loading. No `Include` chains for list endpoints.
 - Concurrency: `builder.HasXminConcurrencyToken()` on aggregates that have concurrent writers (a shadow property, no column).
+  The handler catches `DbUpdateConcurrencyException` and returns a Conflict from `<Name>Errors`, `<module>.<resource>.concurrent_change`
+  (409, as `tenancy.branding.concurrent_change`), and nothing is saved.
 - Raw SQL only through the DbContext's `Database.SqlQuery`, `ExecuteSql` or `FromSql`, always parameterized, so the RLS connection interceptor applies.
   Never open `Database.GetDbConnection()` yourself, and no Dapper: a connection EF Core doesn't open never gets `app.tenant_id`.
 - `ExecuteUpdate` and `ExecuteDelete` go through the query filter. Never `SetProperty` on `TenantId`: only row-level security would stop it.
@@ -248,7 +252,8 @@ Wolverine (ADR-0010) with a durable inbox and outbox in the `wolverine` schema. 
 - **Tenant:** the handler runs in the tenant of the scope that saved its event. Its DbContext filters and stamps that tenant and sets it for row-level security.
   An event saved in a scope without a tenant is handled without one, so tenant-owned data stays out of reach.
   The tenant is the scope's, whatever the aggregate: a global aggregate saved during a request carries the request's tenant.
-  Before the first event of a global aggregate, decide how it names the tenant it concerns (Phase 0 spec, Follow-ups).
+  That's right for an event about the request's own tenant (Tenancy's branding, E3). Before the first event about another tenant (the SaaS control plane),
+  decide how it names the tenant it concerns (Phase 0 spec, Follow-ups).
 - **Retries:** each handler has its own durable queue. A failing handler is retried alone: 100 ms, 1 s, then 10 s, 1 min and 5 min, and then it goes to `wolverine.wolverine_dead_letters`.
   A message whose envelope tenant isn't a tenant id goes there at once.
 - **Storage:** the migration service creates the `wolverine` schema (`MessagingRegistration.CreateMessageStorageAsync`). The Host never creates or changes it,
