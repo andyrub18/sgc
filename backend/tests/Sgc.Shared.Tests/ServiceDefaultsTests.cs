@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Net;
@@ -49,11 +50,12 @@ public sealed class ServiceDefaultsTests
     [Fact]
     public void AddServiceDefaults_ExportsTheSpansOfSgcWolverineAndHttpClient_AndNpgsqlsInsideThem()
     {
-        // The provider hears these sources across the process, such as the HttpClient calls of other tests: keep this test's spans.
+        // The provider hears these sources across the process, such as the HttpClient calls of other tests, on their threads:
+        // keep this test's spans, in a queue that other threads may add to while the test reads it.
         var test = Guid.NewGuid().ToString("N");
-        var exported = new List<string>();
+        var exported = new ConcurrentQueue<string>();
         using var host = BuildHost(services => services.ConfigureOpenTelemetryTracerProvider(tracing =>
-            tracing.AddProcessor(new SimpleActivityExportProcessor(new Capture<Activity>(activity => exported.Add(activity.DisplayName))))));
+            tracing.AddProcessor(new SimpleActivityExportProcessor(new Capture<Activity>(activity => exported.Enqueue(activity.DisplayName))))));
         host.Services.GetRequiredService<TracerProvider>();
         using var npgsql = new ActivitySource("Npgsql");
         using var wolverine = new ActivitySource("Wolverine");
