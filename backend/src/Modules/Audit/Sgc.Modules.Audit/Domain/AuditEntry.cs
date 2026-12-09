@@ -1,5 +1,4 @@
 using System.Net;
-using Sgc.Modules.Identity.Contracts;
 using Sgc.Shared.Kernel;
 
 namespace Sgc.Modules.Audit.Domain;

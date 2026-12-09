@@ -14,7 +14,6 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Sgc.IntegrationTests.Persistence;
-using Sgc.Modules.Identity.Contracts;
 using Sgc.Modules.Identity.Contracts.Queries;
 using Sgc.Modules.Identity.Infrastructure;
 using Sgc.Modules.Identity.Infrastructure.Authorization;

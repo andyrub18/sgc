@@ -854,7 +854,10 @@ Dockerfile
   Tests: an event saved during a request reaches its handler with the request's origin, and one saved outside a request has none.
   An event raised by a handler keeps the origin of the first request, and so does a message read back from the database.
 - [ ] **F2b** `Audit.Contracts`: an `IAuditFact` shape (action, subject, data, actor, on-behalf-of, occurredAt). The handler appends with a per-tenant advisory lock and the hash chain.
-  - [ ] First, in its own pull request: `UserId` moves from `Identity.Contracts` to `Sgc.Shared.Kernel`, a namespace change only (ADR-0022).
+  - [x] First, in its own pull request: `UserId` moves from `Identity.Contracts` to `Sgc.Shared.Kernel`, a namespace change only (ADR-0022).
+
+    *Done. `Tenancy.Contracts` and the Audit module no longer reference `Identity.Contracts`, which they used only for `UserId`. The Tenancy module,
+    which reached `IIdentityQueries` through `Tenancy.Contracts`, now references it itself. `backend.md`'s Contracts rule follows ADR-0022.*
 
   *Decided in ADR-0022 (project owner, 2026-12-09), which answers the questions in the notes below:
   - the events implement `IAuditFact` with explicit members, and the Audit module's `AuditFactHandler` has one `HandleAsync` per audited event,

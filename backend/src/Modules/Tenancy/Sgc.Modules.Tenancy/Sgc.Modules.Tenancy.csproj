@@ -10,6 +10,8 @@
     <ProjectReference Include="..\..\..\Shared\Sgc.Shared.Kernel\Sgc.Shared.Kernel.csproj" />
     <ProjectReference Include="..\..\..\Shared\Sgc.Shared.Infrastructure\Sgc.Shared.Infrastructure.csproj" />
     <ProjectReference Include="..\Sgc.Modules.Tenancy.Contracts\Sgc.Modules.Tenancy.Contracts.csproj" />
+    <!-- PUT /api/v1/tenant/branding: the user who changes it (IIdentityQueries, E3). -->
+    <ProjectReference Include="..\..\Identity\Sgc.Modules.Identity.Contracts\Sgc.Modules.Identity.Contracts.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Domain unit tests, and integration tests of the directory and the seeder. -->

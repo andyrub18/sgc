@@ -1,4 +1,3 @@
-using Sgc.Modules.Identity.Contracts;
 using Sgc.Modules.Identity.Contracts.Events;
 using Sgc.Shared.Kernel;
 

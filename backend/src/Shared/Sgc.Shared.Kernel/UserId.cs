@@ -1,7 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
-using Sgc.Shared.Kernel;
 
-namespace Sgc.Modules.Identity.Contracts;
+namespace Sgc.Shared.Kernel;
 
 /// <summary>Identifies a user in SGC: a person with a login in one tenant (docs/vision.md). Signed-in requests carry it as <c>sgc:user_id</c>.</summary>
 public readonly record struct UserId(Guid Value) : IStronglyTypedId<UserId>

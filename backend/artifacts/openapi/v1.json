@@ -506,6 +506,7 @@
       },
       "UserId": {
         "type": "string",
+        "description": "Identifies a user in SGC: a person with a login in one tenant (docs/vision.md). Signed-in requests carry it as `sgc:user_id`.",
         "format": "uuid"
       }
     },

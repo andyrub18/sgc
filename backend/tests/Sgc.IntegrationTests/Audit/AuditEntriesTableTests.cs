@@ -9,7 +9,6 @@ using Sgc.IntegrationTests.Persistence;
 using Sgc.Modules.Audit;
 using Sgc.Modules.Audit.Domain;
 using Sgc.Modules.Audit.Infrastructure;
-using Sgc.Modules.Identity.Contracts;
 using Sgc.Shared.Infrastructure.Persistence;
 using Sgc.Shared.Infrastructure.Tenancy;
 using Sgc.Shared.Kernel;
