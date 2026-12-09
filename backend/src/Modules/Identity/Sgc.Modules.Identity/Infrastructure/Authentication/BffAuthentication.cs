@@ -26,7 +26,7 @@ internal static class BffAuthentication
 
     public const string OpenIdConnectScheme = OpenIdConnectDefaults.AuthenticationScheme;
 
-    /// <summary>Registers the cookie and OpenID Connect schemes, their options checked at startup, and authorization.</summary>
+    /// <summary>Registers the cookie and OpenID Connect schemes, and their options checked at startup. Authorization is registered by <c>AddIdentityModule</c>.</summary>
     public static IServiceCollection AddBffAuthentication(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<IdentityProviderOptions>()
@@ -70,7 +70,6 @@ internal static class BffAuthentication
         services.AddOptions<OpenIdConnectOptions>(OpenIdConnectScheme)
             .Configure<IOptions<IdentityProviderOptions>, IHostEnvironment, TimeProvider>(ConfigureOpenIdConnect);
 
-        services.AddAuthorization();
         return services;
     }
 

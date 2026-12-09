@@ -22,6 +22,7 @@ using Sgc.Shared.Infrastructure;
 using Sgc.Shared.Infrastructure.Http;
 using Sgc.Shared.Infrastructure.Messaging;
 using Sgc.Shared.Infrastructure.Persistence;
+using Sgc.Shared.Infrastructure.Security;
 using Sgc.Shared.Infrastructure.Tenancy;
 using Sgc.Shared.Kernel;
 using Wolverine.Tracking;
@@ -58,6 +59,9 @@ internal sealed class BffHost : IAsyncDisposable
 
     /// <summary>The Vite origin of the development realm's redirect URIs (task D1). <see cref="TestBrowser"/> maps it to the Host's real address.</summary>
     public static readonly Uri PublicOrigin = new("http://localhost:3000");
+
+    /// <summary>The permission of <c>GET /api/v1/probe/managed</c>: not a read permission, so only <c>sgc-admin</c> holds it in Phase 0 (D4).</summary>
+    public const string ProbeManagePermission = "probe.things.manage";
 
     private readonly WebApplication _app;
 
@@ -131,7 +135,9 @@ internal sealed class BffHost : IAsyncDisposable
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapIdentityEndpoints();
-        app.MapApiGroup("probe").MapGet("/", () => "ok").RequireAuthorization();
+        var probe = app.MapApiGroup("probe");
+        probe.MapGet("/", () => "ok").RequireAuthorization();
+        probe.MapGet("/managed", () => "managed").RequirePermission(ProbeManagePermission);
         await app.StartAsync(Ct);
 
         var address = new Uri(app.Services.GetRequiredService<IServer>().Features.GetRequiredFeature<IServerAddressesFeature>().Addresses.Single());
