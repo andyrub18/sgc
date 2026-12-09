@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Sgc.Shared.Kernel;
 
 namespace Sgc.Modules.Identity.Contracts.Queries;
 

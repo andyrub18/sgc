@@ -15,6 +15,7 @@ using Sgc.Modules.Identity.Infrastructure.Authentication;
 using Sgc.Modules.Tenancy.Contracts.Queries;
 using Sgc.Shared.Infrastructure.Http;
 using Sgc.Shared.Infrastructure.Security;
+using Sgc.Shared.Kernel;
 
 namespace Sgc.Modules.Identity.Features.Bff;
 

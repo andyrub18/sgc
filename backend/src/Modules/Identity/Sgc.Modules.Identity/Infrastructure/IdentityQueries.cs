@@ -1,7 +1,7 @@
 using System.Security.Claims;
-using Sgc.Modules.Identity.Contracts;
 using Sgc.Modules.Identity.Contracts.Queries;
 using Sgc.Modules.Identity.Infrastructure.Authentication;
+using Sgc.Shared.Kernel;
 
 namespace Sgc.Modules.Identity.Infrastructure;
 

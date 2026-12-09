@@ -18,8 +18,9 @@ Modules/<Name>/Sgc.Modules.<Name>/
   Infrastructure/    <Name>DbContext, IEntityTypeConfiguration<T>, Migrations/, adapters
   <Name>Module.cs    public static Add<Name>Module(...), Add<Name>Persistence(...) (see Migrations) and Map<Name>Endpoints(...).
                      The only public type besides Contracts and message handler adapters (ADR-0019)
-Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and other modules' Contracts. Identity.Contracts references
-                     no other module's: every Contracts project may use its UserId, so a reference back would be a cycle
+Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and other modules' Contracts, never in a cycle. Audit.Contracts
+                     references only the Kernel: every Contracts project may implement its IAuditFact (ADR-0022). The ids that every module
+                     uses, TenantId and UserId, are in the Kernel
   Events/            integration events: public sealed records, past tense (VersionBecameEffective)
   Queries/           in-process query interfaces for other modules (I<Name>Queries). A query on a global table takes the tenant
                      from ITenantContext, never as an argument (ITenancyQueries)

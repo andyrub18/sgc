@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using Sgc.Modules.Identity.Contracts;
 using Sgc.Shared.Infrastructure.Security;
 using Sgc.Shared.Kernel;
 

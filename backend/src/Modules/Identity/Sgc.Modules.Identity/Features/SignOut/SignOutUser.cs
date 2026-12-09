@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
-using Sgc.Modules.Identity.Contracts;
 using Sgc.Modules.Identity.Infrastructure;
+using Sgc.Shared.Kernel;
 
 namespace Sgc.Modules.Identity.Features.SignOut;
 
