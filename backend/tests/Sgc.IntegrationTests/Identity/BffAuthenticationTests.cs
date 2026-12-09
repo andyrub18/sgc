@@ -1,39 +1,21 @@
 using System.Net;
-using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Hosting.Server;
-using Microsoft.AspNetCore.Hosting.Server.Features;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Http.Features;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using Sgc.IntegrationTests.Persistence;
-using Sgc.Modules.Identity;
 using Sgc.Modules.Identity.Features.Bff;
 using Sgc.Modules.Identity.Infrastructure.Authentication;
-using Sgc.Shared.Infrastructure.Http;
-using Sgc.Shared.Infrastructure.Persistence;
+using static Sgc.IntegrationTests.Identity.KeycloakSignIn;
 
 namespace Sgc.IntegrationTests.Identity;
 
 /// <summary>
 /// Sign-in through the backend-for-frontend (task D2, ADR-0006), against a real Keycloak with the development realm (task D1):
 /// the authorization code flow with PKCE, the session cookie, sign-out with <c>id_token_hint</c> (ADR-0021), 401 instead of a redirect,
-/// and the session's idle and absolute limits. The Host is set up like the real one, except tenant resolution: error handling, then authentication
-/// and authorization. Task D3 adds tenant resolution before them, for its upsert at sign-in.
+/// and the session's idle and absolute limits. <see cref="BffHost"/> is set up like the real Host.
 /// </summary>
-public sealed class BffAuthenticationTests(RolesDatabase roles, KeycloakFixture keycloak) : IClassFixture<RolesDatabase>, IClassFixture<KeycloakFixture>
+[Collection(WithKeycloak.Name)]
+public sealed class BffAuthenticationTests(RolesDatabase roles, KeycloakFixture keycloak)
 {
-    // The Vite origin of the development realm's redirect URIs (task D1). TestBrowser maps it to the test Host's real address.
-    private static readonly Uri _publicOrigin = new("http://localhost:3000");
-
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -146,11 +128,11 @@ public sealed class BffAuthenticationTests(RolesDatabase roles, KeycloakFixture 
         await using var host = await StartHostAsync();
         using var browser = host.Browser();
 
-        using var user = await browser.SendAsync(JsonRequest(HttpMethod.Get, browser.Resolve("/bff/user")), Ct);
+        using var user = await browser.SendAsync(SpaRequest(browser, HttpMethod.Get, "/bff/user", csrf: false), Ct);
         Assert.Equal("http.unauthorized", (await ReadProblemAsync(user, 401)).GetProperty("code").GetString());
 
         // On /api, authorization runs before the group's CSRF filter: no session is a 401, with or without X-CSRF.
-        using var api = await browser.SendAsync(JsonRequest(HttpMethod.Get, browser.Resolve("/api/v1/probe")), Ct);
+        using var api = await browser.SendAsync(SpaRequest(browser, HttpMethod.Get, "/api/v1/probe", csrf: false), Ct);
         Assert.Equal("http.unauthorized", (await ReadProblemAsync(api, 401)).GetProperty("code").GetString());
 
         // Signing out without a session sends the browser home.
@@ -211,7 +193,7 @@ public sealed class BffAuthenticationTests(RolesDatabase roles, KeycloakFixture 
         await SignInAsync(browser, "reader@demo.test");
 
         // A second Host on the same database, so with the same Data Protection keys, and a provider at an address nothing listens on.
-        await using var restarted = await StartHostAsync(host.Database, authority: "http://127.0.0.1:9/realms/sgc-dev");
+        await using var restarted = await StartHostAsync(new BffHostOptions { Database = host.Database, Authority = "http://127.0.0.1:9/realms/sgc-dev" });
         browser.HostAddress = restarted.Address;
         using (var user = await browser.GetAsync("/bff/user", Ct))
         {
@@ -308,67 +290,7 @@ public sealed class BffAuthenticationTests(RolesDatabase roles, KeycloakFixture 
         Assert.Null(browser.Cookie(BffAuthentication.CookieName));
     }
 
-    private static async Task SignInAsync(TestBrowser browser, string username)
-    {
-        using var login = await browser.GetAsync("/bff/login?returnUrl=/dashboard", Ct);
-        using var signedIn = await CompleteSignInAsync(browser, login.Headers.Location!, username);
-        Assert.Equal(HttpStatusCode.Redirect, signedIn.StatusCode);
-        Assert.NotNull(browser.Cookie(BffAuthentication.CookieName));
-    }
-
-    // Keycloak's sign-in form, then the page that posts the code back to /signin-oidc on the public origin.
-    private static async Task<HttpResponseMessage> CompleteSignInAsync(TestBrowser browser, Uri authorize, string username)
-    {
-        using var page = await FollowWithinKeycloakAsync(browser, authorize);
-        var (signInAction, _) = await TestBrowser.ReadFormAsync(page, Ct);
-        using var formPost = await browser.PostFormAsync(
-            signInAction, [KeyValuePair.Create("username", username), KeyValuePair.Create("password", DevRealmTests.Password(username))], Ct);
-
-        var (callback, fields) = await TestBrowser.ReadFormAsync(formPost, Ct);
-        Assert.Equal("http://localhost:3000/signin-oidc", callback.AbsoluteUri);
-        return await browser.PostFormAsync(callback, fields, Ct);
-    }
-
-    // Keycloak redirects within itself (to its sign-in page, after a pushed authorization request) before it answers.
-    private static async Task<HttpResponseMessage> FollowWithinKeycloakAsync(TestBrowser browser, Uri url)
-    {
-        var response = await browser.GetAsync(url, Ct);
-        for (var hops = 0; response.StatusCode == HttpStatusCode.Found && hops < 5; hops++)
-        {
-            var next = new Uri(url, response.Headers.Location!);
-            if (next.GetLeftPart(UriPartial.Authority) != url.GetLeftPart(UriPartial.Authority))
-            {
-                break;
-            }
-
-            response.Dispose();
-            response = await browser.GetAsync(next, Ct);
-        }
-
-        return response;
-    }
-
-    private static async Task<JsonElement> ReadProblemAsync(HttpResponseMessage response, int expectedStatus)
-    {
-        Assert.Equal(expectedStatus, (int)response.StatusCode);
-        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
-        return document.RootElement.Clone();
-    }
-
-    private static HttpRequestMessage SignOutRequest(TestBrowser browser)
-    {
-        var request = JsonRequest(HttpMethod.Post, browser.Resolve("/bff/logout"));
-        request.Headers.Add("X-CSRF", "1");
-        return request;
-    }
-
-    private static HttpRequestMessage JsonRequest(HttpMethod method, Uri url)
-    {
-        var request = new HttpRequestMessage(method, url);
-        request.Headers.Accept.ParseAdd("application/json");
-        return request;
-    }
+    private static HttpRequestMessage SignOutRequest(TestBrowser browser) => SpaRequest(browser, HttpMethod.Post, "/bff/logout");
 
     // The session cookie's Set-Cookie headers (several if ASP.NET Core split it into chunks), each as its lowercase attributes.
     // The name is written out, not BffAuthentication.CookieName, so that renaming the cookie without the __Host- prefix fails.
@@ -378,103 +300,5 @@ public sealed class BffAuthenticationTests(RolesDatabase roles, KeycloakFixture 
         .Select(header => header.Split(';', StringSplitOptions.TrimEntries).Skip(1).Select(attribute => attribute.ToLowerInvariant()).ToArray())
         .ToList();
 
-    private static Dictionary<string, string> QueryOf(Uri url) =>
-        url.Query.TrimStart('?').Split('&')
-            .Select(pair => pair.Split('=', 2))
-            .ToDictionary(pair => Uri.UnescapeDataString(pair[0]), pair => Uri.UnescapeDataString(pair[1].Replace('+', ' ')));
-
-    private static JsonElement JwtPayload(string jwt)
-    {
-        var payload = jwt.Split('.')[1].Replace('-', '+').Replace('_', '/');
-        var json = Encoding.UTF8.GetString(Convert.FromBase64String(payload.PadRight(payload.Length + ((4 - (payload.Length % 4)) % 4), '=')));
-        using var document = JsonDocument.Parse(json);
-        return document.RootElement.Clone();
-    }
-
-    // A Host on a new database, or on the given one, already migrated. The provider is Keycloak unless the test gives another authority.
-    private async Task<BffHost> StartHostAsync(TestDatabase? existing = null, string? authority = null)
-    {
-        var database = existing ?? await roles.CreateDatabaseAsync(Ct);
-        if (existing is null)
-        {
-            await using var migrationService = new ServiceCollection()
-                .AddSingleton<IConfiguration>(Settings(database.Migrator))
-                .AddLogging()
-                .AddIdentityPersistence(Settings(database.Migrator))
-                .BuildServiceProvider();
-            await DatabaseMigration.RunAsync(migrationService, seedDevelopmentData: false, Ct);
-        }
-
-        var clock = new TestClock();
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.Logging.ClearProviders();
-        builder.Configuration.AddConfiguration(Settings(database.App, authority));
-        builder.Host.UseDefaultServiceProvider(options => (options.ValidateScopes, options.ValidateOnBuild) = (true, true));
-        builder.Services
-            .AddSingleton<TimeProvider>(clock)
-            .AddErrorHandling()
-            .AddApi()
-            .AddIdentityModule(builder.Configuration);
-
-        var app = builder.Build();
-        app.UseErrorHandling();
-        app.UseAuthentication();
-        app.UseAuthorization();
-        app.MapIdentityEndpoints();
-        app.MapApiGroup("probe").MapGet("/", () => "ok").RequireAuthorization();
-        await app.StartAsync(Ct);
-
-        var address = new Uri(app.Services.GetRequiredService<IServer>().Features.GetRequiredFeature<IServerAddressesFeature>().Addresses.Single());
-        return new BffHost(app, database, address, clock);
-    }
-
-    private IConfiguration Settings(string connectionString, string? authority = null) =>
-        new ConfigurationBuilder()
-            .AddInMemoryCollection(
-            [
-                new($"ConnectionStrings:{ModuleDbContextRegistration.ConnectionStringName}", connectionString),
-                new("IdentityProvider:Authority", authority ?? keycloak.Authority),
-                new("IdentityProvider:ClientId", "sgc-web"),
-                new("IdentityProvider:ClientSecret", keycloak.ClientSecret),
-                new("Bff:PublicOrigin", _publicOrigin.GetLeftPart(UriPartial.Authority)),
-            ])
-            .Build();
-
-    private sealed class BffHost(WebApplication app, TestDatabase database, Uri address, TestClock clock) : IAsyncDisposable
-    {
-        public TestDatabase Database { get; } = database;
-
-        public Uri Address { get; } = address;
-
-        public TestClock Clock { get; } = clock;
-
-        public TestBrowser Browser() => new(_publicOrigin, Address);
-
-        // The ticket inside the browser's session cookie, decrypted with the Host's Data Protection keys.
-        public AuthenticationTicket ReadSessionTicket(TestBrowser browser)
-        {
-            var options = app.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(BffAuthentication.CookieScheme);
-            var context = new DefaultHttpContext();
-            context.Request.Headers.Cookie = browser.CookieHeader;
-            var cookie = options.CookieManager.GetRequestCookie(context, BffAuthentication.CookieName);
-            return options.TicketDataFormat.Unprotect(cookie) ?? throw new InvalidOperationException("The session cookie can't be read.");
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            await app.StopAsync(Ct);
-            await app.DisposeAsync();
-        }
-    }
-
-    // A clock that starts now, for Keycloak's tokens, and moves forward when a test says so.
-    private sealed class TestClock : TimeProvider
-    {
-        private TimeSpan _offset;
-
-        public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + _offset;
-
-        public void Advance(TimeSpan by) => _offset += by;
-    }
+    private Task<BffHost> StartHostAsync(BffHostOptions? options = null) => BffHost.StartAsync(roles, keycloak, options);
 }

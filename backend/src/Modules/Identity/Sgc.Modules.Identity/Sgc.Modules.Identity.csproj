@@ -9,6 +9,7 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Sgc.Modules.Identity.Tests" />
     <InternalsVisibleTo Include="Sgc.IntegrationTests" />
   </ItemGroup>
   <ItemGroup>

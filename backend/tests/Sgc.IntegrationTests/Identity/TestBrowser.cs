@@ -27,6 +27,9 @@ internal sealed partial class TestBrowser(Uri publicOrigin, Uri hostAddress) : I
 
     public string? Cookie(string name) => _cookies.GetValueOrDefault(name);
 
+    /// <summary>Puts a cookie in the jar, as if a site had set it.</summary>
+    public void SetCookie(string name, string value) => _cookies[name] = value;
+
     /// <summary>A URL as the browser reads it: a relative one is on the public origin.</summary>
     public Uri Resolve(string url) => new(PublicOrigin, url);
 

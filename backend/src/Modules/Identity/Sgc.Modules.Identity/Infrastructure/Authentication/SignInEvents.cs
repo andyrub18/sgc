@@ -1,16 +1,18 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Sgc.Modules.Identity.Features.SignIn;
 
 namespace Sgc.Modules.Identity.Infrastructure.Authentication;
 
 /// <summary>
-/// The OpenID Connect handler's events (ADR-0006): redirect URIs on the public origin, only the ID token kept in the session (ADR-0021),
-/// and a sign-out URL that <c>POST /bff/logout</c> returns instead of a redirect.
+/// The OpenID Connect handler's events (ADR-0006): redirect URIs on the public origin, the user signed in to SGC with their SGC claims (D3),
+/// only the ID token kept in the session (ADR-0021), and a sign-out URL that <c>POST /bff/logout</c> returns instead of a redirect.
 /// </summary>
-internal sealed partial class SignInEvents(IOptions<BffOptions> options, ILogger<SignInEvents> logger) : OpenIdConnectEvents
+internal sealed partial class SignInEvents(IOptions<BffOptions> options, SignInUser signInUser, ILogger<SignInEvents> logger) : OpenIdConnectEvents
 {
     // Where RedirectToIdentityProviderForSignOut leaves the provider's end-session URL for POST /bff/logout.
     internal const string SignOutUrlItem = "sgc:sign_out_url";
@@ -30,22 +32,41 @@ internal sealed partial class SignInEvents(IOptions<BffOptions> options, ILogger
     }
 
     /// <summary>
-    /// Keeps the ID token, and no other token, in the session cookie (ADR-0021), so that sign-out can send it as <c>id_token_hint</c>
-    /// and the provider ends its session without asking. The access token and the refresh token are never stored (ADR-0006).
+    /// The provider signed the user in. In order:
+    /// <list type="number">
+    ///   <item>removes any <c>sgc:*</c> claim the provider sent (ADR-0005);</item>
+    ///   <item>signs the user in to the request's tenant, creating them at their first sign-in (D3). A deactivated user lands on
+    ///   <c>/?error=identity.user.deactivated</c>, without a session;</item>
+    ///   <item>adds <c>sgc:user_id</c> and <c>sgc:tenant_id</c> to the session;</item>
+    ///   <item>keeps the ID token, and no other token, in the session cookie (ADR-0021), so that sign-out can send it as <c>id_token_hint</c>
+    ///   and the provider ends its session without asking. The access token and the refresh token are never stored (ADR-0006).</item>
+    /// </list>
     /// </summary>
-    public override Task TokenValidated(TokenValidatedContext context)
+    public override async Task TokenValidated(TokenValidatedContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
 
         var idToken = context.TokenEndpointResponse?.IdToken;
-        if (string.IsNullOrEmpty(idToken))
+        if (string.IsNullOrEmpty(idToken) || context.SecurityToken is not { } token || context.Principal?.Identity is not ClaimsIdentity identity)
         {
             context.Fail("The token response has no ID token.");
-            return Task.CompletedTask;
+            return;
         }
 
+        SessionClaims.RemoveProviderClaims(context.Principal);
+
+        var signedIn = await signInUser.HandleAsync(
+            token.Issuer, token.Subject, context.Principal.FindFirstValue("email"), context.Principal.FindFirstValue("name"), context.HttpContext.RequestAborted);
+        if (signedIn.IsFailure)
+        {
+            // SignInUser has logged it, with the user's id.
+            context.Response.Redirect($"/?error={Uri.EscapeDataString(signedIn.Error.Code)}");
+            context.HandleResponse();
+            return;
+        }
+
+        SessionClaims.Add(identity, signedIn.Value.UserId, signedIn.Value.TenantId);
         context.Properties!.StoreTokens([new AuthenticationToken { Name = OpenIdConnectParameterNames.IdToken, Value = idToken }]);
-        return Task.CompletedTask;
     }
 
     /// <summary>

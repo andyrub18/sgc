@@ -113,7 +113,12 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
 - The Identity module configures it, in `AddIdentityModule`: the cookie `__Host-sgc` and the OpenID Connect scheme, with `IdentityProvider:*` and `Bff:*` checked at startup.
   Don't add another scheme or configure these elsewhere.
 - The cookie is the default challenge and forbid scheme: a request without a session gets 401, a forbidden one 403, never a redirect. Only `GET /bff/login` challenges OpenID Connect.
-- Claims keep their JWT names (`sub`, `name`, `email`, `roles`). Application code reads the user from `SgcClaimTypes` (D3).
+- Claims keep their JWT names (`sub`, `name`, `email`, `roles`). Application code reads the user from `SgcClaimTypes`, never from `sub`.
+- Signing in (D3, `SignInEvents` then `Features/SignIn`) finds or creates the `User` by (issuer, subject) in the request's tenant, refuses a deactivated one,
+  and adds `sgc:user_id` and `sgc:tenant_id` to the session. It first removes every `sgc:*` claim that came from the identity provider.
+  The cookie ends a session without both claims. The user comes from the session, never from a request.
+  Identity reads it with `ClaimsPrincipal.FindUserId()` (`SessionClaims`, internal). Another module can't reach that (ADR-0002):
+  the first one that needs the user's id adds a public accessor, rather than parse `sgc:user_id` itself.
 - The session keeps the ID token, for sign-out, and no other token (ADR-0021). Never turn `SaveTokens` on.
   The cookie stays in one chunk, under 4 KB (`BffAuthenticationTests`): put a claim in the session only when the Host reads it.
 - An endpoint outside `/api` that changes state requires `X-CSRF: 1` with `.RequireCsrfHeader()`, as `POST /bff/logout` does.

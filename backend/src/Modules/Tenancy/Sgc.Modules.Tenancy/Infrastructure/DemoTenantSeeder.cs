@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Sgc.Modules.Tenancy.Domain;
 using Sgc.Shared.Infrastructure.Persistence;
 using Sgc.Shared.Infrastructure.Tenancy;
+using Sgc.Shared.Kernel;
 
 namespace Sgc.Modules.Tenancy.Infrastructure;
 
@@ -35,7 +36,7 @@ internal sealed partial class DemoTenantSeeder(TenancyDbContext db, IConfigurati
             return;
         }
 
-        db.Tenants.Add(Tenant.Create(slug, DisplayName, AccentColor, defaultLocale: "fr", enabledLocales: Tenant.SupportedLocales));
+        db.Tenants.Add(Tenant.Create(slug, DisplayName, AccentColor, defaultLocale: Locales.French, enabledLocales: Locales.Supported));
         await db.SaveChangesAsync(ct);
         LogSeeded(logger, slug);
     }

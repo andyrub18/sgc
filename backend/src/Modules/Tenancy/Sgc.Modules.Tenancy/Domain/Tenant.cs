@@ -23,9 +23,6 @@ internal sealed partial class Tenant : AggregateRoot
     /// <summary>An accent color is written <c>#rrggbb</c>.</summary>
     public const int AccentColorLength = 7;
 
-    /// <summary>The languages of the UI: French (the default), Haitian Creole and English (docs/vision.md).</summary>
-    public static readonly IReadOnlyList<string> SupportedLocales = ["fr", "ht", "en"];
-
     // For EF Core.
     private Tenant()
     {
@@ -45,7 +42,7 @@ internal sealed partial class Tenant : AggregateRoot
     /// <summary>The language of a user who hasn't picked one. It is one of <see cref="EnabledLocales"/>.</summary>
     public string DefaultLocale { get; private set; } = null!;
 
-    /// <summary>The languages users can pick, from <see cref="SupportedLocales"/>.</summary>
+    /// <summary>The languages users can pick, from <see cref="Locales.Supported"/>.</summary>
     public IReadOnlyList<string> EnabledLocales { get; private set; } = [];
 
     public TenantStatus Status { get; private set; }
@@ -67,10 +64,10 @@ internal sealed partial class Tenant : AggregateRoot
 
         if (enabledLocales.Count == 0
             || enabledLocales.Distinct(StringComparer.Ordinal).Count() != enabledLocales.Count
-            || !enabledLocales.All(SupportedLocales.Contains))
+            || !enabledLocales.All(Locales.Supported.Contains))
         {
             throw new ArgumentException(
-                $"The enabled locales must be distinct values among {string.Join(", ", SupportedLocales)}, at least one.", nameof(enabledLocales));
+                $"The enabled locales must be distinct values among {string.Join(", ", Locales.Supported)}, at least one.", nameof(enabledLocales));
         }
 
         if (!enabledLocales.Contains(defaultLocale))

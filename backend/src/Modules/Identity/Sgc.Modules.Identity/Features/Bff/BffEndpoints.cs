@@ -4,8 +4,13 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Net.Http.Headers;
+using Sgc.Modules.Identity.Contracts;
+using Sgc.Modules.Identity.Domain;
+using Sgc.Modules.Identity.Features.SignOut;
+using Sgc.Modules.Identity.Infrastructure;
 using Sgc.Modules.Identity.Infrastructure.Authentication;
 using Sgc.Shared.Infrastructure.Http;
 
@@ -35,10 +40,11 @@ internal static partial class BffEndpoints
             .WithName("SignOut")
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
-        bff.MapGet("/user", CurrentUser)
+        bff.MapGet("/user", CurrentUserAsync)
             .RequireAuthorization()
             .WithName("GetCurrentUser")
-            .ProducesProblem(StatusCodes.Status401Unauthorized);
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         return endpoints;
     }
@@ -59,13 +65,19 @@ internal static partial class BffEndpoints
     /// <summary>
     /// <c>POST /bff/logout</c>, with <c>X-CSRF: 1</c>: ends the session and returns the URL that ends the provider's session too.
     /// The SPA navigates to it; the provider then comes back to <c>/signout-callback-oidc</c>, which redirects to <c>/</c>.
-    /// Anonymous, so that a browser whose session already ended still gets <c>/</c> instead of a 401.
+    /// Anonymous, so that a browser whose session already ended still gets <c>/</c> instead of a 401. A sign-out with a session publishes
+    /// <c>UserSignedOut</c> first (ADR-0014).
     /// </summary>
-    private static async Task<Ok<SignOutResponse>> SignOutAsync(HttpContext context, ClaimsPrincipal user, ILoggerFactory loggers)
+    private static async Task<Ok<SignOutResponse>> SignOutAsync(HttpContext context, ClaimsPrincipal user, SignOutUser signOutUser, ILoggerFactory loggers)
     {
         if (user.Identity?.IsAuthenticated != true)
         {
             return TypedResults.Ok(new SignOutResponse("/"));
+        }
+
+        if (user.FindUserId() is { } userId)
+        {
+            await signOutUser.HandleAsync(userId, context.RequestAborted);
         }
 
         // The cookie handler keeps the ticket it read for the rest of the request, so the OpenID Connect handler still finds the ID token
@@ -86,11 +98,30 @@ internal static partial class BffEndpoints
         return TypedResults.Ok(new SignOutResponse(context.Items[SignInEvents.SignOutUrlItem] as string ?? "/"));
     }
 
-    /// <summary><c>GET /bff/user</c>: the signed-in user, or 401. Task D3 adds the user's SGC record, and D4 the permissions.</summary>
-    private static Ok<CurrentUserResponse> CurrentUser(ClaimsPrincipal user, HttpContext context)
+    /// <summary>
+    /// <c>GET /bff/user</c>: the signed-in user's SGC record, or 401. A 404 means the session's user has no record in the request's tenant.
+    /// Task D4 adds the permissions.
+    /// </summary>
+    private static async Task<Results<Ok<CurrentUserResponse>, ProblemHttpResult>> CurrentUserAsync(
+        ClaimsPrincipal user, HttpContext context, IdentityDbContext db, CancellationToken ct)
     {
         context.Response.Headers[HeaderNames.CacheControl] = "no-store";
-        return TypedResults.Ok(new CurrentUserResponse(user.FindFirstValue("name"), user.FindFirstValue("email")));
+
+        // The session always has the id: SessionCookieEvents ends one without it.
+        if (user.FindUserId() is not { } userId)
+        {
+            return IdentityErrors.UserNotFound.ToProblem();
+        }
+
+        // The query filter keeps the user to the request's tenant.
+        var current = await db.Users
+            .AsNoTracking()
+            .Where(candidate => candidate.Id == userId)
+            .Select(candidate => new CurrentUserResponse(
+                candidate.Id, candidate.DisplayName, candidate.Email, candidate.Locale, candidate.Theme, candidate.TourCompleted))
+            .SingleOrDefaultAsync(ct);
+
+        return current is null ? IdentityErrors.UserNotFound.ToProblem() : TypedResults.Ok(current);
     }
 
     /// <summary>
@@ -119,7 +150,11 @@ internal static partial class BffEndpoints
 /// <param name="RedirectUrl">An absolute URL at the provider, or <c>/</c>.</param>
 internal sealed record SignOutResponse(string RedirectUrl);
 
-/// <summary>The signed-in user, as the identity provider describes them. Task D3 replaces it with the user's SGC record.</summary>
-/// <param name="DisplayName">The <c>name</c> claim, when the provider sends one.</param>
-/// <param name="Email">The <c>email</c> claim, when the provider sends one.</param>
-internal sealed record CurrentUserResponse(string? DisplayName, string? Email);
+/// <summary>The signed-in user: their name and email from the identity provider, and their preferences in SGC.</summary>
+/// <param name="Id">The user's id in SGC.</param>
+/// <param name="DisplayName">The name to show: the provider's name, else the email, else the provider's id for the user.</param>
+/// <param name="Email">The provider's email for the user, if it has one.</param>
+/// <param name="Locale">The language the user picked (<c>fr</c>, <c>ht</c> or <c>en</c>), or <see langword="null"/> before they pick one.</param>
+/// <param name="Theme">The theme the user picked (<c>light</c> or <c>dark</c>), or <see langword="null"/> before they pick one.</param>
+/// <param name="TourCompleted">Whether the user finished or dismissed the product tour.</param>
+internal sealed record CurrentUserResponse(UserId Id, string DisplayName, string? Email, string? Locale, string? Theme, bool TourCompleted);

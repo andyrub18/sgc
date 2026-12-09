@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Sgc.Modules.Identity.Domain;
 using Sgc.Shared.Infrastructure.Persistence;
 using Sgc.Shared.Infrastructure.Tenancy;
 
@@ -16,6 +17,9 @@ internal sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> opti
     /// protected, another can read. Data Protection only reads them and adds new ones.
     /// </summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+
+    /// <summary>The users of the current tenant (D3), created at their first sign-in.</summary>
+    public DbSet<User> Users => Set<User>();
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {

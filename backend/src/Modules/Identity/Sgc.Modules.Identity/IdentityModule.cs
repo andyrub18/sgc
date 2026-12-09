@@ -3,9 +3,14 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Sgc.Modules.Identity.Features.Bff;
+using Sgc.Modules.Identity.Features.Preferences;
+using Sgc.Modules.Identity.Features.SignIn;
+using Sgc.Modules.Identity.Features.SignOut;
 using Sgc.Modules.Identity.Infrastructure;
 using Sgc.Modules.Identity.Infrastructure.Authentication;
+using Sgc.Shared.Infrastructure.Http;
 using Sgc.Shared.Infrastructure.Persistence;
+using Sgc.Shared.Infrastructure.Validation;
 
 namespace Sgc.Modules.Identity;
 
@@ -28,7 +33,8 @@ public static class IdentityModule
     /// <item>Data Protection with its keys in Postgres (C8, ADR-0006, ADR-0020), so that sessions survive restarts and work across instances.
     /// Data Protection is configured here and nowhere else;</item>
     /// <item>the session cookie and OpenID Connect sign-in (D2, ADR-0006), with the <c>IdentityProvider</c> and <c>Bff</c> settings checked at startup,
-    /// and authorization.</item>
+    /// and authorization;</item>
+    /// <item>users, signed in to the request's tenant and created at their first sign-in, and their preferences (D3).</item>
     /// </list>
     /// </summary>
     public static IServiceCollection AddIdentityModule(this IServiceCollection services, IConfiguration configuration)
@@ -38,6 +44,9 @@ public static class IdentityModule
             .SetApplicationName(DataProtectionApplicationName)
             .PersistKeysToDbContext<IdentityDbContext>();
         services.AddBffAuthentication(configuration);
+        services.AddScoped<SignInUser>();
+        services.AddScoped<SignOutUser>();
+        services.AddRequestValidators(typeof(IdentityModule).Assembly);
         return services;
     }
 
@@ -48,6 +57,14 @@ public static class IdentityModule
     public static IServiceCollection AddIdentityPersistence(this IServiceCollection services, IConfiguration configuration) =>
         services.AddModuleDbContext<IdentityDbContext>(configuration, IdentityDbContext.Schema);
 
-    /// <summary>Maps the module's HTTP endpoints: the backend-for-frontend's <c>/bff/login</c>, <c>/bff/logout</c> and <c>/bff/user</c>.</summary>
-    public static IEndpointRouteBuilder MapIdentityEndpoints(this IEndpointRouteBuilder endpoints) => endpoints.MapBffEndpoints();
+    /// <summary>
+    /// Maps the module's HTTP endpoints: the backend-for-frontend's <c>/bff/login</c>, <c>/bff/logout</c> and <c>/bff/user</c>,
+    /// and the signed-in user's <c>/api/v1/me/preferences</c>.
+    /// </summary>
+    public static IEndpointRouteBuilder MapIdentityEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapBffEndpoints();
+        endpoints.MapApiGroup("me").MapUpdatePreferences();
+        return endpoints;
+    }
 }

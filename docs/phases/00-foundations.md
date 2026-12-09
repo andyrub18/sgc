@@ -517,7 +517,7 @@ Dockerfile
   - *The role claim type is `roles` (`TokenValidationParameters.RoleClaimType`), so `User.IsInRole("sgc-admin")` works.*
   - *A forbidden request is a 403 with the code `http.forbidden` (the cookie's forbid, then the status code page). For the missing permission's own code,
     write the 403 in an `IAuthorizationMiddlewareResultHandler`.*
-- [ ] **D3** Identity module:
+- [x] **D3** Identity module:
   - `User` aggregate (tenant, issuer, subject, email, display name, locale, theme, tour completed, status, last sign-in);
   - JIT upsert in `OnTokenValidated`, keyed by (issuer, subject), which adds the `sgc:user_id` and `sgc:tenant_id` claims;
   - publishes `UserSignedIn` (audited);
@@ -528,6 +528,51 @@ Dockerfile
     and its logs. Add `SgcClaimTypes.TenantId` there too.
   - In `OnTokenValidated`, first remove any `sgc:*` claim that came from the identity provider. `FindFirst` returns the first match,
     so an `sgc:tenant_id` sent by the provider would be a tenant id taken from outside SGC (ADR-0005).*
+
+  *Done 2026-12-08.*
+  - *`User` (Identity `Domain/`) is tenant-owned, in `identity.users`: the first tenant-owned table, with row-level security and a unique index on (tenant, issuer, subject).
+    - The email and the display name are copied from the ID token at each sign-in: identity stays in Keycloak (ADR-0006). The display name is `name`, else the email,
+      else the subject. An email longer than SMTP allows is dropped, and a name longer than 200 characters is cut.
+    - `locale` (`fr`, `ht`, `en`) and `theme` (`light`, `dark`, as in the prototype) are null until the user picks one. `tourCompleted` starts false.
+    - The status is `Active` or `Deactivated`. Nothing deactivates a user yet; a deactivated user's sign-in is refused (below), and logged with their id.
+    - `UserId` and the events `UserSignedIn` and `UserSignedOut` (the user's id and the time) are in `Identity.Contracts`. `UserSignedIn.FirstSignIn`
+      tells the audit log that the sign-in created the account (from the review).
+      The supported languages moved to the Kernel (`Locales`), for Tenancy and Identity.*
+  - *Sign-in, in `SignInEvents.TokenValidated`, then `Features/SignIn/SignInUser`:
+    - removes the provider's `sgc:*` claims, in any case, since `FindFirst` ignores case;
+    - finds the user by (issuer, subject) in the request's tenant, or creates them, and saves, which publishes `UserSignedIn` through the outbox;
+    - adds `sgc:user_id` and `sgc:tenant_id` (new `SgcClaimTypes.TenantId`) to the session.
+
+    Every user Keycloak signs in is created: invitations are Phase 1 (Follow-ups). A deactivated user lands on `/?error=identity.user.deactivated`,
+    without a session or an event. Two first sign-ins of the same user at the same instant: the unique index refuses the second, which lands on `/`,
+    and signing in again works.*
+  - *The session cookie ends a session without both claims, such as one started before D3, so the code behind an endpoint can count on them.
+    With them, the cookie is 3,483 bytes: still one chunk.*
+  - *`POST /bff/logout` publishes `UserSignedOut` (ADR-0014, from the D2 review) before it ends the session.*
+  - *`GET /bff/user` returns the record: `id`, `displayName`, `email`, `locale`, `theme`, `tourCompleted`. A session whose user isn't in the request's tenant
+    gets 404 `identity.user.not_found`.*
+  - *`PATCH /api/v1/me/preferences` (`MapApiGroup("me")`, `RequireAuthorization()`) takes `locale`, `theme` and `tourCompleted`, each optional:
+    a property left out, or null, keeps its value. It answers 204, or 400 `validation.failed` with `identity.preferences.locale_not_supported`
+    or `identity.preferences.theme_not_supported`. The user comes from the session only.*
+  - *Until the audit module (F2), nothing handles `UserSignedIn` and `UserSignedOut`: Wolverine finds no route for them and logs it, and they aren't stored.*
+  - *Tests:
+    - `UserTests` (24, in the new `Sgc.Modules.Identity.Tests`): first and later sign-ins, the display name's fallbacks, emails, preferences, events.
+    - Against Keycloak, which the Identity test classes now share (`WithKeycloak` collection), with `BffHost` set up like the real Host
+      (tenant resolution, the Tenancy module, messaging):
+      - `UserSignInTests`: the first sign-in; the same user found again; one record per user; `sgc:*` claims that Keycloak sends (added through its Admin API)
+        never reach the session; both events handled in the tenant; a deactivated user refused; a session without SGC's claims ended;
+        another tenant's session finds no user; row-level security on `identity.users` for raw SQL as `sgc_app`.
+      - `PreferencesTests`: changes only the session's user, 400, 401, and 403 without `X-CSRF`.
+    - Mutation testing: each of 7 changes made a test fail (the provider's claims kept, SGC's claims not added, a session without them accepted,
+      a deactivated user signing in, no row-level security, sign-out not recorded, no validator).*
+
+  *For D4:*
+  - *`GET /bff/user` and `PATCH /api/v1/me/preferences` have `RequireAuthorization()` only: every signed-in user reads and changes their own record,
+    whatever their roles, and the PATCH is a write. CLAUDE.md (rule 2) asks for `RequirePermission` on every endpoint.
+    Decided by the project owner (2026-12-08): a permission that every signed-in user holds, such as `identity.me.manage`, on both endpoints.
+    No exception to rule 2, so a later build check can require `RequirePermission` on every endpoint.*
+  - *In Identity, the user's id is `ClaimsPrincipal.FindUserId()` (`SessionClaims`), never null behind `RequireAuthorization()`. It's internal:
+    code outside Identity that needs the id gets a public accessor, not its own parsing of `sgc:user_id`.*
 - [ ] **D4** Temporary authorization scaffold:
   - `RequirePermission("…")` endpoint extension backed by an `IPermissionResolver`;
   - the Phase 0 implementation maps a Keycloak realm role `sgc-admin` to all permissions, and authenticated users to read permissions;
@@ -621,6 +666,12 @@ Dockerfile
   - Audit facts that are integration events implement `IIntegrationEvent`, and the aggregate raises them.
   - The Audit handler is a public static adapter (ADR-0019) that resolves an internal appender.
   - Delivery is at-least-once, so the appender must not chain the same fact twice. Key it on the fact's id or the envelope id.*
+
+  *From D3:
+  - `UserSignedIn` (with `FirstSignIn`, true when the sign-in created the account) and `UserSignedOut` (`Identity.Contracts`) carry the user's id and the time.
+    The handler can read the actor's display name through a query, but not the request's IP, user agent or correlation id: it runs outside the request.
+    Decide how they travel with the event through the outbox before writing the handler (`/adr`).
+  - Until then nothing handles these events (Wolverine logs "no route"), and they aren't stored.*
 - [ ] **F3** RFC 8785-style canonical JSON plus SHA-256 chaining, with **golden-file tests**. `GET /api/v1/audit/verify` (`audit.verify`) reports the first broken link.
 - [ ] **F4** `GET /api/v1/audit/entries` (`audit.read`): keyset pagination on `seq`, `pageSize` ≤ 100, filters on action and date range.
 
@@ -670,9 +721,17 @@ Dockerfile
   - `useCurrentUser()` on `/bff/user`; `_main` `beforeLoad` redirects anonymous users to the landing page `/`;
   - the landing page reuses the prototype's left panel with a **Sign in** button (no password form);
   - Sign out in the TopBar.
+
+  *From D3:
+  - `/bff/user` returns `id`, `displayName`, `email`, `locale`, `theme` and `tourCompleted`. A 404 `identity.user.not_found` (a session whose user
+    isn't in this tenant) counts as signed out, like a 401.
+  - A sign-in that SGC refuses lands on `/?error=<code>`, for now only `identity.user.deactivated`: show that code's message on the landing page.*
 - [ ] **G5** Layout:
   - Sidebar and TopBar use the real user and tenant; product tour completion goes through `PATCH /me/preferences`;
   - the nav shows only *Dashboard*, *Audit*, *Settings* (other items come back with their phases).
+
+  *From D3: `PATCH /api/v1/me/preferences` with `{ "tourCompleted": true }`, and `locale` or `theme`: a property left out keeps its value.
+  `locale` and `theme` are null until the user picks one; keep today's behavior for null (the URL's locale, the stored theme).*
 - [ ] **G6** Pages:
   - Dashboard (welcome plus tenant name);
   - Settings → Branding (TanStack Form; read-only without permission);
@@ -688,6 +747,9 @@ Dockerfile
   (`TenantResolutionMiddleware`) and now reaches the SPA, and so do the `http.<reason>` codes of the error handling (C4).*
 
   *From C6: and `csrf.header_missing` (`CsrfHeaderFilter`).*
+
+  *From D3: `IdentityErrors` has `identity.user.deactivated`, `identity.user.not_found`, `identity.preferences.locale_not_supported`
+  and `identity.preferences.theme_not_supported`.*
 - [ ] **G9** Dev proxy: Vite proxies `/api`, `/bff`, `/signin-oidc`, `/signout-callback-oidc` to the Host URL injected by the AppHost (with a documented fallback).
 
   *From H1: the AppHost has no web resource yet, since the web app can't run before G1. Add it with G1 or here, with `WithReference` to the Host
@@ -853,6 +915,10 @@ Dockerfile
   `GET /bff/user` has `RequireAuthorization()`. `/signin-oidc` and `/signout-callback-oidc` aren't endpoints: the authentication middleware answers them.
   Sign-in itself is tested against Keycloak (`BffAuthenticationTests`).*
 
+  *From D3: `PATCH /api/v1/me/preferences` has `RequireAuthorization()` too. The test authentication handler issues `sgc:user_id` and `sgc:tenant_id`
+  for a user that exists in the tenant, or the Identity endpoints answer 404 `identity.user.not_found`. `BffHost` (Identity tests) shows the services
+  the Host needs: messaging, the Tenancy module and tenant resolution.*
+
   *From C8:
   - the fixture's database needs the Identity migrations, or every start of the Host logs that the key ring failed to load;
   - check that a key exists once the Host has started, that `KeyManagementOptions.XmlRepository` is the EF Core repository,
@@ -968,6 +1034,12 @@ Items discovered during Phase 0 that belong to later phases.
 - **Before G9, sign-out as a form POST.** `POST /bff/logout` returns Keycloak's end-session URL with the ID token in its query string (ADR-0021),
   so it can stay in the browser's history and in proxy logs. RP-Initiated Logout also accepts a form POST: the Host would return the endpoint and its parameters,
   and the SPA would submit a form, which needs `form-action` to allow Keycloak's origin in the CSP (ADR-0006).
+- **Phase 1, invitations: who may sign in.** D3 creates every user that Keycloak signs in, while ADR-0006 rejects "a user who isn't invited/active in SGC".
+  With invitations, sign-in finds the invited user and refuses anyone else.
+- **Phase 1, deactivating a user: end their sessions.** A deactivated user is refused at sign-in (D3), but an open session lasts until it ends, up to 12 hours.
+  Check the user's status on requests (cached), or keep a stamp in the session that deactivation changes.
+- **When tenants get settings, a user's language among the tenant's.** `PATCH /api/v1/me/preferences` accepts `fr`, `ht` or `en`, while a tenant
+  may enable fewer (`Tenant.EnabledLocales`, E1).
 - **Phase 5, with the Keycloak theme, the sign-in page's language.** Keycloak shows its pages in French by default (D1). `GET /bff/login` could pass the SPA's language
   as `ui_locales`, once Keycloak has a Haitian Creole translation.
 - **Phase 5, on-premise: a hardened realm.** ADR-0006 plans a preconfigured realm export for on-premise. Start it from hardened settings
