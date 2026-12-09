@@ -12,6 +12,7 @@
     <!-- The modules' persistence: their migrations, seeders and adapters, against Postgres. -->
     <ProjectReference Include="..\..\src\Modules\Tenancy\Sgc.Modules.Tenancy\Sgc.Modules.Tenancy.csproj" />
     <ProjectReference Include="..\..\src\Modules\Identity\Sgc.Modules.Identity\Sgc.Modules.Identity.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Audit\Sgc.Modules.Audit\Sgc.Modules.Audit.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
