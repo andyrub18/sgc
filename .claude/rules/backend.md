@@ -21,7 +21,7 @@ Modules/<Name>/Sgc.Modules.<Name>/
 Modules/<Name>/Sgc.Modules.<Name>.Contracts/
   Events/            integration events: public sealed records, past tense (VersionBecameEffective)
   Queries/           in-process query interfaces for other modules (I<Name>Queries)
-  Permissions.cs     permission constants ("<module>.<resource>.<action>")
+  <Name>Permissions.cs  permission constants ("<module>.<resource>.<action>"), such as IdentityPermissions
 ```
 
 ## C# style
@@ -85,6 +85,17 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/
 - Every endpoint: `.RequirePermission(<Module>Permissions.X)`, `.WithName(...)`, `.Produces<T>()`, `.ProducesProblem(...)`,
   and `.ProducesValidationProblem()` when its request has a validator.
   Resource-level checks go in the handler through `IAuthorizationService` with the resource.
+  - `RequirePermission` (Shared.Infrastructure, `Security`; D4) is authorization metadata, checked before the endpoint's filters: no session gives 401,
+    and a missing permission 403 `authorization.permission_missing`, before the CSRF and validation filters. Put it on a group to cover its endpoints.
+    No exception for a module's endpoint: one on the caller's own record has a permission every signed-in user holds (`identity.me.manage`).
+    The only endpoints without a permission: `GET /bff/login` and `POST /bff/logout` (`AllowAnonymous()`), the health endpoints, and the OpenAPI document
+    and Scalar outside Production (I2's allow-list).
+  - A permission is a constant in the module's Contracts: lowercase segments separated by dots, two or more, usually `<module>.<resource>.<action>`
+    (`audit.read` has two). Name read permissions `….read`.
+  - `IPermissionResolver` decides, in the request's scope. `AddPermissionAuthorization<TResolver>()` registers the only one. Until the Access module (Phase 1),
+    Identity's `TemporaryPermissionResolver` gives every permission to the Keycloak realm role `sgc-admin`, and to every signed-in user the read permissions
+    (except the audit module's, ADR-0007) and `identity.me.manage`.
+  - A resource check in a handler (`IAuthorizationService` with the resource) needs its own requirement and handler: the permission handler grants nothing on a resource.
 - Errors are RFC 9457 ProblemDetails with a stable `code`. A handler gets an expected failure as a `Result`/`Result<T>` holding an `Error`
   (`Error.NotFound("documents.document.not_found", "…")`) and returns `error.ToProblem()`: `Invalid` → 400, `NotFound` → 404, `Conflict` → 409, `Forbidden` → 403.
   Error responses come only from `error.ToProblem()`: never `Results.Problem`, `BadRequest(obj)` or `StatusCode(4xx)` with a body.

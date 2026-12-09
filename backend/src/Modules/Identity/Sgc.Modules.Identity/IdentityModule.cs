@@ -8,8 +8,10 @@ using Sgc.Modules.Identity.Features.SignIn;
 using Sgc.Modules.Identity.Features.SignOut;
 using Sgc.Modules.Identity.Infrastructure;
 using Sgc.Modules.Identity.Infrastructure.Authentication;
+using Sgc.Modules.Identity.Infrastructure.Authorization;
 using Sgc.Shared.Infrastructure.Http;
 using Sgc.Shared.Infrastructure.Persistence;
+using Sgc.Shared.Infrastructure.Security;
 using Sgc.Shared.Infrastructure.Validation;
 
 namespace Sgc.Modules.Identity;
@@ -32,8 +34,8 @@ public static class IdentityModule
     /// <list type="bullet">
     /// <item>Data Protection with its keys in Postgres (C8, ADR-0006, ADR-0020), so that sessions survive restarts and work across instances.
     /// Data Protection is configured here and nowhere else;</item>
-    /// <item>the session cookie and OpenID Connect sign-in (D2, ADR-0006), with the <c>IdentityProvider</c> and <c>Bff</c> settings checked at startup,
-    /// and authorization;</item>
+    /// <item>the session cookie and OpenID Connect sign-in (D2, ADR-0006), with the <c>IdentityProvider</c> and <c>Bff</c> settings checked at startup;</item>
+    /// <item>authorization, with the Phase 0 permission resolver (D4, ADR-0007);</item>
     /// <item>users, signed in to the request's tenant and created at their first sign-in, and their preferences (D3).</item>
     /// </list>
     /// </summary>
@@ -44,6 +46,9 @@ public static class IdentityModule
             .SetApplicationName(DataProtectionApplicationName)
             .PersistKeysToDbContext<IdentityDbContext>();
         services.AddBffAuthentication(configuration);
+
+        // PHASE-1: replace with Access module
+        services.AddPermissionAuthorization<TemporaryPermissionResolver>();
         services.AddScoped<SignInUser>();
         services.AddScoped<SignOutUser>();
         services.AddRequestValidators(typeof(IdentityModule).Assembly);

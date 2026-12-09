@@ -13,6 +13,7 @@ using Sgc.Modules.Identity.Features.SignOut;
 using Sgc.Modules.Identity.Infrastructure;
 using Sgc.Modules.Identity.Infrastructure.Authentication;
 using Sgc.Shared.Infrastructure.Http;
+using Sgc.Shared.Infrastructure.Security;
 
 namespace Sgc.Modules.Identity.Features.Bff;
 
@@ -41,9 +42,10 @@ internal static partial class BffEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
         bff.MapGet("/user", CurrentUserAsync)
-            .RequireAuthorization()
+            .RequirePermission(IdentityPermissions.ManageOwnAccount)
             .WithName("GetCurrentUser")
             .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         return endpoints;
@@ -99,8 +101,8 @@ internal static partial class BffEndpoints
     }
 
     /// <summary>
-    /// <c>GET /bff/user</c>: the signed-in user's SGC record, or 401. A 404 means the session's user has no record in the request's tenant.
-    /// Task D4 adds the permissions.
+    /// <c>GET /bff/user</c>: the signed-in user's SGC record. A 401 means no session, and a 404 that the session's user has no record in the request's tenant.
+    /// ADR-0006 also lists a permissions summary, which isn't here yet (phase spec, G6).
     /// </summary>
     private static async Task<Results<Ok<CurrentUserResponse>, ProblemHttpResult>> CurrentUserAsync(
         ClaimsPrincipal user, HttpContext context, IdentityDbContext db, CancellationToken ct)

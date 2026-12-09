@@ -4,10 +4,12 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Sgc.Modules.Identity.Contracts;
 using Sgc.Modules.Identity.Domain;
 using Sgc.Modules.Identity.Infrastructure;
 using Sgc.Modules.Identity.Infrastructure.Authentication;
 using Sgc.Shared.Infrastructure.Http;
+using Sgc.Shared.Infrastructure.Security;
 using Sgc.Shared.Infrastructure.Validation;
 using Sgc.Shared.Kernel;
 
@@ -18,10 +20,9 @@ internal static class UpdatePreferences
 {
     public static RouteGroupBuilder MapUpdatePreferences(this RouteGroupBuilder me)
     {
-        // Every signed-in user may change their own preferences, and only theirs: the user comes from the session, never from the request.
-        // RequirePermission comes with task D4, which decides how an endpoint on the caller's own record is authorized (CLAUDE.md rule 2).
+        // Every signed-in user holds the permission, and changes only their own preferences: the user comes from the session, never from the request.
         me.MapPatch("/preferences", HandleAsync)
-            .RequireAuthorization()
+            .RequirePermission(IdentityPermissions.ManageOwnAccount)
             .WithName("UpdateMyPreferences")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesValidationProblem()

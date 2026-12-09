@@ -573,7 +573,7 @@ Dockerfile
     No exception to rule 2, so a later build check can require `RequirePermission` on every endpoint.*
   - *In Identity, the user's id is `ClaimsPrincipal.FindUserId()` (`SessionClaims`), never null behind `RequireAuthorization()`. It's internal:
     code outside Identity that needs the id gets a public accessor, not its own parsing of `sgc:user_id`.*
-- [ ] **D4** Temporary authorization scaffold:
+- [x] **D4** Temporary authorization scaffold:
   - `RequirePermission("…")` endpoint extension backed by an `IPermissionResolver`;
   - the Phase 0 implementation maps a Keycloak realm role `sgc-admin` to all permissions, and authenticated users to read permissions;
   - **mark it clearly with a `// PHASE-1: replace with Access module` comment.**
@@ -587,6 +587,45 @@ Dockerfile
   - On `/api`, authorization runs before the group's CSRF filter: no cookie gives 401, and a cookie without `X-CSRF` gives 403 with `csrf.header_missing`,
     as the acceptance below expects. A missing permission is a 403 too, with its own code.
   - Add `/openapi/v1.json` (served outside Production only) and, in Development, `/scalar` to the allow-list with health and the BFF.*
+
+  *Done 2026-12-09.*
+  - *`RequirePermission(permission)` (Shared.Infrastructure, `Security/PermissionAuthorization`) works on an endpoint or a group. It adds an authorization policy:
+    a signed-in user, plus a `PermissionRequirement` that `IPermissionResolver` decides. The authorization middleware checks it before the endpoint's filters (C4, C6):
+    - no session: 401 `http.unauthorized`, even without `X-CSRF`;
+    - signed in without the permission: 403 `authorization.permission_missing`, written by an `IAuthorizationMiddlewareResultHandler`, before the CSRF and validation filters,
+      and logged (Information) with the permission's name;
+    - with it: the API group's filters run as before (403 `csrf.header_missing`, then 400 `validation.failed`).
+
+    Another forbidden request keeps the framework's 403 `http.forbidden`. A permission is lowercase segments separated by dots, two or more
+    (`documents.publish` in ADR-0007, `tenancy.branding.manage`); anything else throws when the endpoint is mapped.*
+  - *`IPermissionResolver.HasPermissionAsync(user, permission, ct)` runs in the request's scope, so the Access module can read its tables (Phase 1).
+    `AddPermissionAuthorization<TResolver>()` registers it with the handler and the 403; `AddIdentityModule` calls it. A second registration throws,
+    so the Phase 0 resolver can't stay in force beside the Access module's. The handler decides only the endpoint's coarse check: given a resource
+    (ADR-0007's check in a handler), it grants nothing.*
+  - *The Phase 0 resolver is Identity's `TemporaryPermissionResolver`, marked `// PHASE-1: replace with Access module` at the class and at its registration:
+    - the realm role `sgc-admin` (`User.IsInRole`, on the ID token's `roles`, D1 and D2) holds every permission. Keycloak's default roles grant nothing;
+    - every signed-in user holds the read permissions (ending in `.read`) and `identity.me.manage`. The audit module's are left out (from the review):
+      ADR-0007 makes `audit.read` the Auditor's own permission, beyond a read-only role, so only `sgc-admin` reads the audit log in Phase 0
+      (confirmed by the project owner, 2026-12-09).*
+  - *`identity.me.manage` (`IdentityPermissions.ManageOwnAccount`, owner decision under D3) is on `GET /bff/user` and `PATCH /api/v1/me/preferences`,
+    which no longer use `RequireAuthorization()`. `/bff/user` documents its 403.*
+  - *Tests:
+    - `PermissionAuthorizationTests` (22, Shared): 401 then 403 with its code before the handler, on an endpoint and on a group; in an API group, the order
+      against `X-CSRF` and validation; another forbid keeps `http.forbidden`; the resolver per request; the policy's metadata; malformed names refused;
+      a second resolver refused; nothing granted on a resource.
+    - `TemporaryPermissionResolverTests` (23, Identity): the admin role (exactly, and only as a role), the read permissions and the own account for every user,
+      not the audit log, nothing else for Keycloak's default roles, nothing without a session.
+    - `PermissionTests` (2, against Keycloak): the admin reaches a manage permission that the author doesn't, and the session keeps `sgc-admin` as its role claim.
+    - Mutation testing: each of 5 changes made a test fail (no 403 handler, no permission in the policy, the admin role ignored, the own account not granted,
+      everything granted to every signed-in user).*
+  - *Acceptance: checked with a probe endpoint in the Keycloak tests. `GET /api/v1/tenant/branding` comes with E2, and the Vite origin with G1 and G9.*
+  - *Reviewed by `architecture-reviewer`: no blocker. Its findings are fixed above, or noted under F4, G6 and I2.*
+
+  *For E2: `TenancyPermissions` (Tenancy Contracts) with `BrandingRead = "tenancy.branding.read"` and `BrandingManage = "tenancy.branding.manage"`.
+  "Any authenticated user" is `RequirePermission(TenancyPermissions.BrandingRead)`: every signed-in user holds read permissions in Phase 0.*
+
+  *For F4: `audit.read` and `audit.verify` (Audit Contracts, `AuditPermissions`) belong to `sgc-admin` only in Phase 0: the resolver leaves the audit module
+  out of the read permissions (ADR-0007, Auditor; project owner, 2026-12-09).*
 
 **Acceptance:** sign-in and sign-out work through the Vite dev origin. `GET /api/v1/tenant/branding` without a cookie gives 401, and without `X-CSRF` gives 400 or 403.
 
@@ -736,6 +775,11 @@ Dockerfile
   - Dashboard (welcome plus tenant name);
   - Settings → Branding (TanStack Form; read-only without permission);
   - Audit log (TanStack Table, server pagination, **Verify chain** button).
+
+  *From D4: "read-only without permission" needs the user's permissions in the SPA. ADR-0006 lists a permissions summary in `GET /bff/user`, which D2–D4
+  didn't add (no task listed it). Add it before G6: decide its shape (the permission names the SPA needs, such as `tenancy.branding.manage`),
+  and how `IPermissionResolver`, which answers for one permission at a time, lists them. `sgc-admin`'s "every permission" needs the catalog of ADR-0007,
+  or the list of permissions the SPA asks about. Leaving the summary out would amend ADR-0006 (`/adr`).*
 - [ ] **G7** Theming: tenant accent color as a CSS variable. Remove the hardcoded hex colors from the landing page (use tokens from `styles.css`).
 - [ ] **G8** i18n: every new string in `fr`, `ht`, `en`. HT strings drafted by an agent are listed in the PR under **"Creole review needed"**.
 
@@ -750,6 +794,8 @@ Dockerfile
 
   *From D3: `IdentityErrors` has `identity.user.deactivated`, `identity.user.not_found`, `identity.preferences.locale_not_supported`
   and `identity.preferences.theme_not_supported`.*
+
+  *From D4: and `authorization.permission_missing` (`PermissionDeniedResultHandler`, Shared.Infrastructure).*
 - [ ] **G9** Dev proxy: Vite proxies `/api`, `/bff`, `/signin-oidc`, `/signout-callback-oidc` to the Host URL injected by the AppHost (with a documented fallback).
 
   *From H1: the AppHost has no web resource yet, since the web app can't run before G1. Add it with G1 or here, with `WithReference` to the Host
@@ -915,6 +961,12 @@ Dockerfile
   `GET /bff/user` has `RequireAuthorization()`. `/signin-oidc` and `/signout-callback-oidc` aren't endpoints: the authentication middleware answers them.
   Sign-in itself is tested against Keycloak (`BffAuthenticationTests`).*
 
+  *From D4:
+  - Every endpoint uses `RequirePermission` now, `GET /bff/user` and `PATCH /api/v1/me/preferences` included (owner decision under D3), so the test can require
+    a `PermissionRequirement` in each endpoint's `AuthorizationPolicy` metadata, not just any authorization metadata. The allow-list: health, `GET /bff/login`,
+    `POST /bff/logout`, and, from C6, `/openapi/v1.json` (outside Production) and `/scalar` (Development).
+  - The test authentication handler gives the identity the role claim type `roles`, or `sgc-admin` doesn't count (`TemporaryPermissionResolver` uses `IsInRole`).*
+
   *From D3: `PATCH /api/v1/me/preferences` has `RequireAuthorization()` too. The test authentication handler issues `sgc:user_id` and `sgc:tenant_id`
   for a user that exists in the tenant, or the Identity endpoints answer 404 `identity.user.not_found`. `BffHost` (Identity tests) shows the services
   the Host needs: messaging, the Tenancy module and tenant resolution.*
@@ -1038,6 +1090,10 @@ Items discovered during Phase 0 that belong to later phases.
   With invitations, sign-in finds the invited user and refuses anyone else.
 - **Phase 1, deactivating a user: end their sessions.** A deactivated user is refused at sign-in (D3), but an open session lasts until it ends, up to 12 hours.
   Check the user's status on requests (cached), or keep a stamp in the session that deactivation changes.
+- **Phase 1, Access module: permissions every user holds.** `identity.me.manage` belongs to every signed-in user whatever their roles (D3, D4).
+  The Access module grants it to everyone, outside the tenant's roles, so that no role edit can lock a user out of their own account.
+- **Phase 1, Access module: the roles come from SGC.** Phase 0 reads `sgc-admin` from Keycloak's realm roles, for every tenant of the realm, and a change counts
+  from the next sign-in. ADR-0007 keeps roles out of the identity provider; the Access module replaces `TemporaryPermissionResolver`.
 - **When tenants get settings, a user's language among the tenant's.** `PATCH /api/v1/me/preferences` accepts `fr`, `ht` or `en`, while a tenant
   may enable fewer (`Tenant.EnabledLocales`, E1).
 - **Phase 5, with the Keycloak theme, the sign-in page's language.** Keycloak shows its pages in French by default (D1). `GET /bff/login` could pass the SPA's language

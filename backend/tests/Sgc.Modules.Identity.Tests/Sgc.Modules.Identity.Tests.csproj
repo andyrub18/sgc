@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Unit tests for the Identity module's domain. Its persistence and sign-in are tested in Sgc.IntegrationTests. -->
+  <!-- Unit tests for the Identity module: its domain and the Phase 0 permissions. Its persistence and sign-in are tested in Sgc.IntegrationTests. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
   </PropertyGroup>
