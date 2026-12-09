@@ -2,9 +2,12 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Sgc.Modules.Tenancy.Features.Branding;
 using Sgc.Modules.Tenancy.Infrastructure;
+using Sgc.Shared.Infrastructure.Http;
 using Sgc.Shared.Infrastructure.Persistence;
 using Sgc.Shared.Infrastructure.Tenancy;
+using Sgc.Shared.Infrastructure.Validation;
 
 namespace Sgc.Modules.Tenancy;
 
@@ -22,6 +25,7 @@ public static class TenancyModule
     {
         services.AddTenancyPersistence(configuration);
         services.TryAddScoped<ITenantDirectory, TenantDirectory>();
+        services.AddRequestValidators(typeof(TenancyModule).Assembly);
         return services.AddTenantResolution(configuration);
     }
 
@@ -34,6 +38,12 @@ public static class TenancyModule
             .AddModuleDbContext<TenancyDbContext>(configuration, TenancyDbContext.Schema)
             .AddDevelopmentSeeder<DemoTenantSeeder>();
 
-    /// <summary>Maps the module's HTTP endpoints.</summary>
-    public static IEndpointRouteBuilder MapTenancyEndpoints(this IEndpointRouteBuilder endpoints) => endpoints;
+    /// <summary>Maps the module's HTTP endpoints: the request's tenant's branding, <c>/api/v1/tenant/branding</c> (task E2).</summary>
+    public static IEndpointRouteBuilder MapTenancyEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapApiGroup("tenant")
+            .MapGetBranding()
+            .MapUpdateBranding();
+        return endpoints;
+    }
 }

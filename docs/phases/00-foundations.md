@@ -626,6 +626,17 @@ Dockerfile
 
   *For F4: `audit.read` and `audit.verify` (Audit Contracts, `AuditPermissions`) belong to `sgc-admin` only in Phase 0: the resolver leaves the audit module
   out of the read permissions (ADR-0007, Auditor; project owner, 2026-12-09).*
+- [ ] **D5** Complete `GET /bff/user` with the rest of ADR-0006's summary. Do it after E2, which adds `TenancyPermissions`, and before G4–G6:
+  - `permissions`: the names of the catalog's permissions that the user holds in any scope (the endpoint-level check, ADR-0007), sorted.
+    The UI uses them to hide what the user can't do; the API still decides;
+  - `tenant`: the request's tenant's `displayName` and `accentColor`, through a query interface in `Tenancy.Contracts`, so the shell shows the branding from one call;
+  - a minimal permission catalog: each module registers its Contracts' permission names (`AddPermissions(...)`), and a test fails when an endpoint's
+    `RequirePermission` names a permission outside it. Phase 1 adds the localized labels (ADR-0007).
+
+  *Scheduled by the project owner on 2026-12-09. ADR-0006 lists the current user, tenant, locale and permissions summary in `GET /bff/user`;
+  D2–D4 added the user and the locale only, and G6 needs the permissions ("read-only without permission").
+  `IPermissionResolver` answers for one permission at a time, so the summary asks it for each name in the catalog: `sgc-admin`'s "every permission"
+  is the whole catalog. The list is computed on each request and never stored in the session cookie, which stays in one chunk.*
 
 **Acceptance:** sign-in and sign-out work through the Vite dev origin. `GET /api/v1/tenant/branding` without a cookie gives 401, and without `X-CSRF` gives 400 or 403.
 
@@ -684,8 +695,49 @@ Dockerfile
     A write-only policy (`id` matching `app.tenant_id`, reads left open for the directory) would add a database layer, but ADR-0005 says global tables have none: that needs an ADR;*
   - *decide whether two administrators saving at once needs `HasXminConcurrencyToken()` on `Tenant`;*
   - *map the endpoints with `endpoints.MapApiGroup("tenant")` (C6).*
-- [ ] **E2** `GET /api/v1/tenant/branding` (any authenticated user) and `PUT /api/v1/tenant/branding` (permission `tenancy.branding.manage`).
+- [x] **E2** `GET /api/v1/tenant/branding` (any authenticated user) and `PUT /api/v1/tenant/branding` (permission `tenancy.branding.manage`).
   Validation: display name 2–80 characters. Accent color is a hex value with **WCAG contrast ≥ 4.5:1 against white or near-black text**; return a helpful error otherwise.
+
+  *Done 2026-12-09.*
+  - *`TenancyPermissions` (Tenancy Contracts): `tenancy.branding.read` and `tenancy.branding.manage`.*
+  - *`GET /api/v1/tenant/branding` (`tenancy.branding.read`: every signed-in user in Phase 0) returns `{ displayName, accentColor }`.
+    `PUT` (`tenancy.branding.manage`: `sgc-admin` only) takes both values, replaces the branding and returns 200 with the stored values (the name trimmed,
+    the color lowercase), so the SPA doesn't need to read it again. Both load the tenant by `ITenantContext.TenantId` and nothing else.
+    They're in `Features/Branding`, mapped with `MapApiGroup("tenant")`.*
+  - *Validation (`UpdateBrandingRequestValidator`), one code per field:
+    - `displayName`: `validation.required`, then `validation.length` (2–80 once trimmed), then `validation.format` for a control character
+      (Unicode Cc: NUL, tab, line breaks, DEL, C1) inside the name. Postgres can't store a NUL, which was a 500 (from the review); a line break around the name is trimmed;
+    - `accentColor`: `validation.required`, then `validation.format` (`#rrggbb`, either case), then `tenancy.branding.accent_color_low_contrast`.*
+  - *The contrast rule, as written in the task (project owner, 2026-12-09): white **or** near-black text on the accent reaches 4.5:1.
+    `AccentColorRule` (Domain) computes WCAG 2.2's relative luminance and contrast ratio in a few lines, with no package. Near-black is `#0f172a`,
+    the web app's `--text` in the light theme. The rule refuses only mid-tones: `#777777` gets 4.48 with white text and 3.99 with near-black,
+    while `#f59e0b` passes with near-black text (8.31). So the text on the accent isn't always white (G7).*
+  - *`Tenant.ChangeBranding` checks the rules of `Create`, which now include the contrast and no control character in the name, and throws on a bad value:
+    the validator answers first. Values equal to the current ones change nothing.*
+  - *`RequirePermission` accepts `tenancy.branding.manage` in any scope. The branding is tenant-wide, so the PUT has a `PHASE-1` marker (Follow-ups).*
+  - *Concurrency (project owner, 2026-12-09): `Tenant` has `HasXminConcurrencyToken()` (migration `TenantConcurrencyToken`, which has no SQL).
+    A save overtaken by another between its read and its write gets 409 `tenancy.branding.concurrent_change` and saves nothing. That keeps E3's `before` true.
+    It doesn't stop an administrator from overwriting a change made while their form was open (Follow-ups, `If-Match`).*
+  - *Tests:
+    - unit, in `Sgc.Modules.Tenancy.Tests`: `AccentColorRuleTests` (WCAG's values, and colors just above and below 4.5 on each side), `ChangeBranding` in `TenantTests`,
+      and `UpdateBrandingRequestValidatorTests`;
+    - integration, `BrandingTests` on the new `ApiHost`: the Host's pipeline and the Phase 0 resolver, with a test authentication handler instead of Keycloak (ADR-0006).
+      GET by a reader; PUT by an administrator, stored trimmed and lowercase; 403 `authorization.permission_missing` for a reader; 401 without a session,
+      even without `X-CSRF`; 403 `csrf.header_missing`; 400 with a code per field, a NUL included; with two tenants on one database, each Host reads
+      and changes only its own tenant; 409 when another save lands between the read and the write.
+    - Mutation testing: each of 6 changes made a test fail (no `xmin` token, the read permission on PUT, another tenant's row loaded by the PUT or by the GET,
+      the name's length counted untrimmed, no 409 mapping).*
+  - *Reviewed by `architecture-reviewer`: no blocker. Its findings are fixed above, or noted in the Follow-ups (Tenant scope, `tenancy.branding.read` for everyone).*
+  - *Acceptance of D: `GET /api/v1/tenant/branding` without a session is a 401, and signed in without `X-CSRF` a 403 (`BrandingTests`). Through the Vite origin waits for G1 and G9.*
+
+  *For E3:*
+  - *Raise `TenantBrandingChanged(TenantId, Before, After, ChangedBy, OccurredAt)` in `ChangeBranding`, only when a value changes (it already returns early otherwise),
+    with `TenantBranding(DisplayName, AccentColor)` for before and after, and the time from `TimeProvider`.*
+  - *`ChangedBy` is the session's `UserId`, since F2's `IAuditFact` has an actor. `Tenancy.Contracts` references `Identity.Contracts` for the type,
+    and Identity adds the public accessor of the session's user id that D3's note asks for: Tenancy doesn't read `sgc:user_id` itself.*
+  - *The event concerns the request's own tenant, which the outbox stamps on it, so the follow-up on events of global aggregates doesn't block it
+    (project owner, 2026-12-09; narrowed in Follow-ups). The payload's `TenantId` names the tenant too.*
+  - *`ApiHost` already registers messaging. Test that the event is stored with the change in the request's tenant, and that unchanged values raise none.*
 - [ ] **E3** Publish `TenantBrandingChanged { before, after }` (audited).
 
 ### F. Audit module ([ADR-0014](../adr/0014-tamper-evident-audit-log.md))
@@ -780,7 +832,16 @@ Dockerfile
   didn't add (no task listed it). Add it before G6: decide its shape (the permission names the SPA needs, such as `tenancy.branding.manage`),
   and how `IPermissionResolver`, which answers for one permission at a time, lists them. `sgc-admin`'s "every permission" needs the catalog of ADR-0007,
   or the list of permissions the SPA asks about. Leaving the summary out would amend ADR-0006 (`/adr`).*
+
+  *Scheduled as D5 (project owner, 2026-12-09): `GET /bff/user` returns `permissions` and `tenant`.*
+
+  *From E2: `PUT /api/v1/tenant/branding` returns the stored branding (200), and refuses with 409 `tenancy.branding.concurrent_change`
+  a save that another one overtook: show its message and load the branding again.*
 - [ ] **G7** Theming: tenant accent color as a CSS variable. Remove the hardcoded hex colors from the landing page (use tokens from `styles.css`).
+
+  *From E2: the API accepts an accent when white **or** near-black (`#0f172a`) text on it reaches 4.5:1, so write on the accent in whichever of the two
+  contrasts more (`#f59e0b` needs near-black). Keep `--text` equal to `AccentColorRule.NearBlack`. Where the accent itself is text on a light surface
+  (links, `--accentT`), the API doesn't guarantee 4.5:1: check that case here.*
 - [ ] **G8** i18n: every new string in `fr`, `ht`, `en`. HT strings drafted by an agent are listed in the PR under **"Creole review needed"**.
 
   *From C4: a backend test lists every error code (the `static readonly Error` fields of each module's `<Name>Errors`), the modules' validation codes
@@ -796,6 +857,8 @@ Dockerfile
   and `identity.preferences.theme_not_supported`.*
 
   *From D4: and `authorization.permission_missing` (`PermissionDeniedResultHandler`, Shared.Infrastructure).*
+
+  *From E2: `TenancyErrors` has `tenancy.branding.concurrent_change` and `tenancy.branding.accent_color_low_contrast`.*
 - [ ] **G9** Dev proxy: Vite proxies `/api`, `/bff`, `/signin-oidc`, `/signout-callback-oidc` to the Host URL injected by the AppHost (with a documented fallback).
 
   *From H1: the AppHost has no web resource yet, since the web app can't run before G1. Add it with G1 or here, with `WithReference` to the Host
@@ -1055,9 +1118,10 @@ Items discovered during Phase 0 that belong to later phases.
 - **First phase that needs one, in-module domain events** (ADR-0010: dispatched after `SaveChanges` inside the module). C5 built only integration events.
 - **Phase 5, dead-letter admin page** (ADR-0010): `wolverine.wolverine_dead_letters` holds the messages whose retries ran out. Nothing shows them yet.
   The table is global and holds every tenant's envelopes (ADR-0019), so the page shows each tenant only the envelopes that carry its tenant.
-- **Before the first event of a global aggregate (Tenancy, E), the tenant such an event concerns.** The outbox stamps the saving scope's tenant on every event,
-  and in `Single` mode every request has the default tenant. So an event of `tenancy.tenants` carries the admin's tenant, not the tenant it is about.
+- **Phase 5, SaaS control plane: before the first event about a tenant other than the scope's, the tenant it concerns.** The outbox stamps the saving scope's tenant on every event,
+  and in `Single` mode every request has the default tenant. So an event about another tenant's row of `tenancy.tenants` carries the admin's tenant, not the tenant it is about.
   That's harmless with one tenant, but in `Host` mode (Phase 5) a handler that seeds a new tenant's data would stamp the admin's tenant.
+  E3's `TenantBrandingChanged` is about the request's own tenant, so it carries the right one: the decision waits for the control plane (project owner, 2026-12-09).
   Decide, probably in an ADR together with the tenant scope of cross-tenant background work (ADR-0005), whether such events go out without a tenant
   and carry the target `TenantId` in their payload.
 - **Before the deploy work (compose, Helm), one migration service at a time.** EF Core's lock serializes each module's migrations,
@@ -1092,6 +1156,11 @@ Items discovered during Phase 0 that belong to later phases.
   Check the user's status on requests (cached), or keep a stamp in the session that deactivation changes.
 - **Phase 1, Access module: permissions every user holds.** `identity.me.manage` belongs to every signed-in user whatever their roles (D3, D4).
   The Access module grants it to everyone, outside the tenant's roles, so that no role edit can lock a user out of their own account.
+  E2's task says `GET /api/v1/tenant/branding` is for any authenticated user, which only the Phase 0 resolver's read permissions make true:
+  decide whether `tenancy.branding.read` joins that list. The shell doesn't depend on it once D5 puts the tenant's branding in `GET /bff/user`.
+- **Phase 1, Access module: tenant-wide settings need the permission at Tenant scope.** `RequirePermission` accepts a permission held in any scope (ADR-0007),
+  and `PUT /api/v1/tenant/branding` has no resource check, so a role with `tenancy.branding.manage` assigned on one org unit would change the whole tenant's branding.
+  Require a Tenant-scope assignment there, through a resource check or a catalog flag for tenant-wide permissions (`PHASE-1` marker in `UpdateBranding`).
 - **Phase 1, Access module: the roles come from SGC.** Phase 0 reads `sgc-admin` from Keycloak's realm roles, for every tenant of the realm, and a change counts
   from the next sign-in. ADR-0007 keeps roles out of the identity provider; the Access module replaces `TemporaryPermissionResolver`.
 - **When tenants get settings, a user's language among the tenant's.** `PATCH /api/v1/me/preferences` accepts `fr`, `ht` or `en`, while a tenant
@@ -1100,6 +1169,9 @@ Items discovered during Phase 0 that belong to later phases.
   as `ui_locales`, once Keycloak has a Haitian Creole translation.
 - **Phase 5, on-premise: a hardened realm.** ADR-0006 plans a preconfigured realm export for on-premise. Start it from hardened settings
   (brute-force protection, a password policy, `sslRequired: all`, email verification), not from a copy of the development realm (D1), whose passwords are public.
+- **When lost updates on settings matter, `If-Match`.** `PUT /api/v1/tenant/branding` refuses a save overtaken during the request (409, E2),
+  but an administrator whose form was open while another saved still overwrites that change: the last save wins.
+  An `ETag` on the GET and `If-Match` on the PUT would turn that into a 409 too.
 - **Phase 5, on-premise: creating the one tenant outside Development.** The Host's `appsettings.json` sets `Tenancy:Mode=Single`,
   but only the Development seeder creates a tenant (E1). A production install that sets `Tenancy:DefaultTenantSlug` would answer every request
   with a 404 `tenancy.tenant.not_found`. The installer, or a step of the migration service, creates the tenant that the setting names, and audits it.

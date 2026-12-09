@@ -17,7 +17,11 @@ internal sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
 
         builder.Property(tenant => tenant.Slug).HasMaxLength(Tenant.SlugMaxLength);
         builder.Property(tenant => tenant.DisplayName).HasMaxLength(Tenant.DisplayNameMaxLength);
-        builder.Property(tenant => tenant.AccentColor).HasMaxLength(Tenant.AccentColorLength);
+        builder.Property(tenant => tenant.AccentColor).HasMaxLength(AccentColorRule.Length);
         builder.Property(tenant => tenant.Status).HasConversion<string>();
+
+        // Two administrators may save the branding at once. The second save fails instead of overwriting the first,
+        // so that the change it reports (task E3: before and after) is the one it made.
+        builder.HasXminConcurrencyToken();
     }
 }

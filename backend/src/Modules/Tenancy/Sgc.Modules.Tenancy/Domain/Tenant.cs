@@ -8,7 +8,7 @@ namespace Sgc.Modules.Tenancy.Domain;
 /// No tenant owns it: <c>tenancy.tenants</c> is a global table (ADR-0005).
 /// </summary>
 /// <remarks>
-/// Its values come from code (the development seeder), or from requests that a validator has already checked (Phase 0 task E2),
+/// Its values come from code (the development seeder), or from requests that a validator has already checked (<c>PUT /api/v1/tenant/branding</c>),
 /// so an invalid value is a bug and throws.
 /// </remarks>
 internal sealed partial class Tenant : AggregateRoot
@@ -19,9 +19,6 @@ internal sealed partial class Tenant : AggregateRoot
     public const int DisplayNameMinLength = 2;
 
     public const int DisplayNameMaxLength = 80;
-
-    /// <summary>An accent color is written <c>#rrggbb</c>.</summary>
-    public const int AccentColorLength = 7;
 
     // For EF Core.
     private Tenant()
@@ -36,7 +33,7 @@ internal sealed partial class Tenant : AggregateRoot
     /// <summary>The organization's name, shown in the UI.</summary>
     public string DisplayName { get; private set; } = null!;
 
-    /// <summary>The UI's accent color, lowercase <c>#rrggbb</c>.</summary>
+    /// <summary>The UI's accent color, lowercase <c>#rrggbb</c>, with readable white or near-black text on it (<see cref="AccentColorRule"/>).</summary>
     public string AccentColor { get; private set; } = null!;
 
     /// <summary>The language of a user who hasn't picked one. It is one of <see cref="EnabledLocales"/>.</summary>
@@ -87,6 +84,29 @@ internal sealed partial class Tenant : AggregateRoot
         };
     }
 
+    /// <summary>
+    /// Changes the name and the accent color that the UI shows. Values equal to the current ones, once trimmed and lowercased, change nothing.
+    /// </summary>
+    /// <exception cref="ArgumentException">A value breaks one of the rules of <see cref="Create"/>.</exception>
+    public void ChangeBranding(string displayName, string accentColor)
+    {
+        var newDisplayName = ValidDisplayName(displayName);
+        var newAccentColor = ValidAccentColor(accentColor);
+        if (newDisplayName == DisplayName && newAccentColor == AccentColor)
+        {
+            return;
+        }
+
+        DisplayName = newDisplayName;
+        AccentColor = newAccentColor;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="displayName"/> has a control character (Unicode category Cc: NUL, tab, line breaks, DEL and the C1 range).
+    /// A name is one line of text in the UI, and Postgres can't store a NUL.
+    /// </summary>
+    public static bool HasControlCharacter(string displayName) => displayName.Any(char.IsControl);
+
     private static string ValidDisplayName(string displayName)
     {
         ArgumentNullException.ThrowIfNull(displayName);
@@ -98,6 +118,11 @@ internal sealed partial class Tenant : AggregateRoot
                 $"A display name has {DisplayNameMinLength} to {DisplayNameMaxLength} characters, not counting spaces around it.", nameof(displayName));
         }
 
+        if (HasControlCharacter(trimmed))
+        {
+            throw new ArgumentException("A display name has no control character.", nameof(displayName));
+        }
+
         return trimmed;
     }
 
@@ -105,9 +130,15 @@ internal sealed partial class Tenant : AggregateRoot
     {
         ArgumentNullException.ThrowIfNull(accentColor);
 
-        if (!AccentColorFormat().IsMatch(accentColor))
+        if (!AccentColorRule.IsWellFormed(accentColor))
         {
             throw new ArgumentException($"'{accentColor}' is not a color written #rrggbb.", nameof(accentColor));
+        }
+
+        if (!AccentColorRule.HasReadableText(accentColor))
+        {
+            throw new ArgumentException(
+                $"Neither white nor near-black text on '{accentColor}' reaches a contrast of {AccentColorRule.MinimumContrast}:1.", nameof(accentColor));
         }
 
         return accentColor.ToLowerInvariant();
@@ -115,7 +146,4 @@ internal sealed partial class Tenant : AggregateRoot
 
     [GeneratedRegex("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")]
     private static partial Regex SlugFormat();
-
-    [GeneratedRegex("^#[0-9a-fA-F]{6}$")]
-    private static partial Regex AccentColorFormat();
 }
