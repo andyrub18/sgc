@@ -15,6 +15,8 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Sgc.IntegrationTests.Persistence;
 using Sgc.Modules.Identity.Contracts;
+using Sgc.Modules.Identity.Contracts.Queries;
+using Sgc.Modules.Identity.Infrastructure;
 using Sgc.Modules.Identity.Infrastructure.Authorization;
 using Sgc.Modules.Tenancy;
 using Sgc.Shared.Infrastructure;
@@ -24,6 +26,7 @@ using Sgc.Shared.Infrastructure.Persistence;
 using Sgc.Shared.Infrastructure.Security;
 using Sgc.Shared.Infrastructure.Tenancy;
 using Sgc.Shared.Kernel;
+using Wolverine.Tracking;
 
 namespace Sgc.IntegrationTests;
 
@@ -38,6 +41,12 @@ internal sealed record ApiHostOptions
 
     /// <summary>Services to add or replace, after the Host's own.</summary>
     public Action<IServiceCollection>? ConfigureServices { get; init; }
+
+    /// <summary>
+    /// Whether a handler records <c>TenantBrandingChanged</c> (<see cref="ApiHost.Events"/>). Without it, nothing handles the event,
+    /// as in the Host until the audit module (F2).
+    /// </summary>
+    public bool RecordEvents { get; init; }
 }
 
 /// <summary>A signed-in user of <see cref="ApiHost"/>: SGC's claims, as sign-in adds them (D3), and Keycloak's realm roles.</summary>
@@ -58,7 +67,8 @@ internal sealed record TestUser(UserId Id, params string[] Roles)
 /// </summary>
 /// <remarks>
 /// ADR-0006 (Testing): a test authentication handler signs requests in instead of Keycloak (<see cref="TestUser"/>, sent in headers).
-/// Permissions are decided by the Phase 0 resolver, as in the Host. Sign-in itself is tested against Keycloak (<c>BffHost</c>).
+/// Permissions are decided by the Phase 0 resolver, and the session's user id is read through Identity's <see cref="IIdentityQueries"/>, as in the Host.
+/// Sign-in itself is tested against Keycloak (<c>BffHost</c>).
 /// </remarks>
 internal sealed class ApiHost : IAsyncDisposable
 {
@@ -77,6 +87,9 @@ internal sealed class ApiHost : IAsyncDisposable
 
     /// <summary>The id of the tenant that every request resolves to.</summary>
     public TenantId TenantId { get; }
+
+    /// <summary>The events handled so far, on a Host that records them (<see cref="ApiHostOptions.RecordEvents"/>).</summary>
+    public RecordedEvents Events => _app.Services.GetRequiredService<RecordedEvents>();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -118,6 +131,14 @@ internal sealed class ApiHost : IAsyncDisposable
 
         // PHASE-1: the Access module's resolver, as in the Host.
         builder.Services.AddPermissionAuthorization<TemporaryPermissionResolver>();
+
+        // The part of the Identity module that other modules use (AddIdentityModule would add its own authentication).
+        builder.Services.AddScoped<IIdentityQueries, IdentityQueries>();
+        if (options.RecordEvents)
+        {
+            builder.Services.AddMessageHandlers(typeof(ApiHost).Assembly).AddSingleton<RecordedEvents>();
+        }
+
         options.ConfigureServices?.Invoke(builder.Services);
 
         var app = builder.Build();
@@ -158,6 +179,10 @@ internal sealed class ApiHost : IAsyncDisposable
 
         return _client.SendAsync(request, Ct);
     }
+
+    /// <summary>Runs <paramref name="action"/>, then waits until every message it led to has been handled.</summary>
+    public Task<ITrackedSession> TrackAsync(Func<Task> action) =>
+        _app.TrackActivity(TimeSpan.FromSeconds(30)).ExecuteAndWaitAsync(_ => action());
 
     public async ValueTask DisposeAsync()
     {

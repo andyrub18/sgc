@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Sgc.Modules.Identity.Contracts.Queries;
 using Sgc.Modules.Identity.Features.Bff;
 using Sgc.Modules.Identity.Features.Preferences;
 using Sgc.Modules.Identity.Features.SignIn;
@@ -36,7 +37,8 @@ public static class IdentityModule
     /// Data Protection is configured here and nowhere else;</item>
     /// <item>the session cookie and OpenID Connect sign-in (D2, ADR-0006), with the <c>IdentityProvider</c> and <c>Bff</c> settings checked at startup;</item>
     /// <item>authorization, with the Phase 0 permission resolver (D4, ADR-0007);</item>
-    /// <item>users, signed in to the request's tenant and created at their first sign-in, and their preferences (D3).</item>
+    /// <item>users, signed in to the request's tenant and created at their first sign-in, and their preferences (D3);</item>
+    /// <item><see cref="IIdentityQueries"/>, for the other modules: the session's user id (E3).</item>
     /// </list>
     /// </summary>
     public static IServiceCollection AddIdentityModule(this IServiceCollection services, IConfiguration configuration)
@@ -51,6 +53,7 @@ public static class IdentityModule
         services.AddPermissionAuthorization<TemporaryPermissionResolver>();
         services.AddScoped<SignInUser>();
         services.AddScoped<SignOutUser>();
+        services.AddScoped<IIdentityQueries, IdentityQueries>();
         services.AddRequestValidators(typeof(IdentityModule).Assembly);
         return services;
     }

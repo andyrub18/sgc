@@ -2,5 +2,7 @@
   <!-- Public contract of the Tenancy module: integration events, query interfaces, permission names. -->
   <ItemGroup>
     <ProjectReference Include="..\..\..\Shared\Sgc.Shared.Kernel\Sgc.Shared.Kernel.csproj" />
+    <!-- The user who changed something, in the events (UserId). -->
+    <ProjectReference Include="..\..\Identity\Sgc.Modules.Identity.Contracts\Sgc.Modules.Identity.Contracts.csproj" />
   </ItemGroup>
 </Project>

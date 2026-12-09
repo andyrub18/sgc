@@ -738,7 +738,26 @@ Dockerfile
   - *The event concerns the request's own tenant, which the outbox stamps on it, so the follow-up on events of global aggregates doesn't block it
     (project owner, 2026-12-09; narrowed in Follow-ups). The payload's `TenantId` names the tenant too.*
   - *`ApiHost` already registers messaging. Test that the event is stored with the change in the request's tenant, and that unchanged values raise none.*
-- [ ] **E3** Publish `TenantBrandingChanged { before, after }` (audited).
+- [x] **E3** Publish `TenantBrandingChanged { before, after }` (audited).
+
+  *Done 2026-12-09.*
+  - *`TenantBrandingChanged(TenantId, Before, After, ChangedBy, OccurredAt)` and `TenantBranding(DisplayName, AccentColor)` are in `Tenancy.Contracts/Events`.
+    `Tenancy.Contracts` references `Identity.Contracts` for `UserId`.*
+  - *`Tenant.ChangeBranding(displayName, accentColor, changedBy, changedAt)` raises it only when a value changes, with the branding before and after.
+    Saving publishes it through the outbox in the same transaction (ADR-0010): an overtaken save (409) publishes nothing, and a 403 or a 400 never reaches the domain.*
+  - *The actor: Identity's new `IIdentityQueries` (`Identity.Contracts/Queries`, registered scoped by `AddIdentityModule`) has `FindUserId(ClaimsPrincipal)`,
+    the public accessor of the session's user id that D3 asked for. The PUT takes the user from it and the time from `TimeProvider`.
+    A query interface keeps `Identity.Contracts` on the Kernel alone: a static accessor would have needed `SgcClaimTypes` (Shared.Infrastructure) there.*
+  - *The tenant: the event is about the request's own tenant, which the outbox stamps on it, and its `TenantId` names it too (project owner, 2026-12-09).*
+  - *Until the audit module (F2), nothing handles it: Wolverine finds no route and logs it, as for `UserSignedIn`, and the event isn't stored.
+    So branding changes made before F2 ships are never audited: don't release between E3 and F2.*
+  - *Tests:
+    - unit, in `TenantTests`: the event with its before, after, user and time; one per change, each with its own before; none for the current values
+      (trimmed and lowercased) or a refused value; none from `Create`;
+    - integration, `TenantBrandingChangedTests` on `ApiHost` with a recording handler (`RecordEvents`): the PUT's event, handled in the request's tenant,
+      with the time from the Host's `TimeProvider` (a test clock three days ahead); with two tenants on one database, the `acme` Host's event in `acme`;
+      nothing for the current values; nothing for a 409, a 403 or a 400. The two test Hosts now share one recorder (`RecordedEvents`).
+    - Mutation testing: each of 4 changes made a test fail (no event, an event for unchanged values, another user as `ChangedBy`, `before` taken after the change).*
 
 ### F. Audit module ([ADR-0014](../adr/0014-tamper-evident-audit-log.md))
 
@@ -757,6 +776,16 @@ Dockerfile
   - Audit facts that are integration events implement `IIntegrationEvent`, and the aggregate raises them.
   - The Audit handler is a public static adapter (ADR-0019) that resolves an internal appender.
   - Delivery is at-least-once, so the appender must not chain the same fact twice. Key it on the fact's id or the envelope id.*
+
+  *From E3:
+  - `TenantBrandingChanged` (`Tenancy.Contracts/Events`): action `tenancy.branding.changed`, say, subject the tenant (`TenantId`),
+    data `Before` and `After` (`TenantBranding`: `DisplayName`, `AccentColor`), actor `ChangedBy`, time `OccurredAt`. It's handled in the tenant it's about.
+    The actor's display name can come from a new member of Identity's `IIdentityQueries`.
+  - Idempotency: the events have no id of their own, and a module can't read Wolverine's envelope id (no Wolverine types in modules, ADR-0019).
+    Decide between an `EventId` on the events (an addition, so allowed) and a Shared accessor of the envelope id.
+  - Check that `TenantBrandingChanged.TenantId` equals the handler's tenant, and dead-letter it otherwise: the first event about another tenant
+    (Phase 5's control plane, Follow-ups) then can't land in the wrong tenant's chain.
+  - The request's IP, user agent and correlation id (D3's note below) apply to this event too.*
 
   *From D3:
   - `UserSignedIn` (with `FirstSignIn`, true when the sign-in created the account) and `UserSignedOut` (`Identity.Contracts`) carry the user's id and the time.

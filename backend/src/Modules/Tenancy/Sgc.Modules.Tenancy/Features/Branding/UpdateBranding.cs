@@ -1,8 +1,10 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Sgc.Modules.Identity.Contracts.Queries;
 using Sgc.Modules.Tenancy.Contracts;
 using Sgc.Modules.Tenancy.Domain;
 using Sgc.Modules.Tenancy.Infrastructure;
@@ -13,7 +15,10 @@ using Sgc.Shared.Infrastructure.Validation;
 
 namespace Sgc.Modules.Tenancy.Features.Branding;
 
-/// <summary><c>PUT /api/v1/tenant/branding</c>: an administrator changes the name and the accent color that the UI shows for the request's tenant.</summary>
+/// <summary>
+/// <c>PUT /api/v1/tenant/branding</c>: an administrator changes the name and the accent color that the UI shows for the request's tenant.
+/// A change publishes <c>TenantBrandingChanged</c> (task E3), which the audit log records.
+/// </summary>
 internal static class UpdateBranding
 {
     public static RouteGroupBuilder MapUpdateBranding(this RouteGroupBuilder tenant)
@@ -31,14 +36,25 @@ internal static class UpdateBranding
     }
 
     private static async Task<Results<Ok<BrandingResponse>, ProblemHttpResult>> HandleAsync(
-        UpdateBrandingRequest request, ITenantContext tenantContext, TenancyDbContext db, CancellationToken ct)
+        UpdateBrandingRequest request,
+        ClaimsPrincipal user,
+        ITenantContext tenantContext,
+        IIdentityQueries identity,
+        TimeProvider clock,
+        TenancyDbContext db,
+        CancellationToken ct)
     {
+        // RequirePermission let only a session through, and every session has SGC's user id (D3).
+        var userId = identity.FindUserId(user) ?? throw new InvalidOperationException("The session has no SGC user id.");
+
         // tenancy.tenants is global, with no query filter or row-level security, and sgc_app may update any row:
         // the request's tenant is the only thing that picks the row, never an id from the request (ADR-0005).
         var tenantId = tenantContext.TenantId;
         var tenant = await db.Tenants.SingleAsync(candidate => candidate.Id == tenantId, ct);
 
-        tenant.ChangeBranding(request.DisplayName, request.AccentColor);
+        // Saving publishes TenantBrandingChanged through the outbox, in the same transaction (ADR-0010), and in the request's tenant:
+        // the tenant the event is about.
+        tenant.ChangeBranding(request.DisplayName, request.AccentColor, userId, clock.GetUtcNow());
         try
         {
             await db.SaveChangesAsync(ct);
