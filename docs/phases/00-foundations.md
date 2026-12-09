@@ -796,7 +796,7 @@ Dockerfile
 
 ### F. Audit module ([ADR-0014](../adr/0014-tamper-evident-audit-log.md))
 
-- [ ] **F1** `audit.entries` per the ADR:
+- [x] **F1** `audit.entries` per the ADR:
   - unique `(tenant_id, seq)`, RLS enabled;
   - app role has `INSERT, SELECT` only, and a trigger blocks `UPDATE`/`DELETE`.
 
@@ -805,6 +805,44 @@ Dockerfile
   The other integration tests create their tables as the superuser and grant `ON ALL TABLES` to `sgc_app`, which would hide a missing revoke:
   test F1 with the migration applied as `sgc_migrator` after the default privileges, as `RolesDatabase` does.
   The append (F2) and the retention purge (ADR-0014) must not become `SECURITY DEFINER` functions (see `backend.md`).*
+
+  *Done in the Audit module's `Initial` migration (`AuditDbContext`, `AuditEntry`):*
+  - *The ADR's columns, with the types it leaves open:
+    - `id` (`AuditEntryId`), `actor_user_id` and `on_behalf_of_user_id` (`UserId?`, null for the system itself) are `uuid`;
+    - `subject_id` is text of up to 100 characters, not `uuid`: an entry's canonical form is hashed for good, so the type can't change later,
+      and a subject may not be an aggregate, such as a role name or a setting key (project owner, 2026-12-09);
+    - `data` is `jsonb` (`{}` when there are no details), `ip` is `inet`, `prev_hash` and `hash` are `bytea`;
+    - CHECKs: `seq > 0`, `data` is a JSON object, and both hashes are 32 bytes.*
+  - *Append-only in two layers:
+    - `REVOKE UPDATE, DELETE` leaves `sgc_app` with `SELECT, INSERT` (default privileges never grant `TRUNCATE`). Postgres checks rights before it fires triggers,
+      so this is what stops the Host (`42501`);
+    - `audit.reject_entry_change()` (plpgsql, not `SECURITY DEFINER`) raises `restrict_violation` from a row trigger on `UPDATE`/`DELETE`,
+      and from a statement trigger on `TRUNCATE`, which a row trigger doesn't see (project owner, 2026-12-09). They stop the owner, `sgc_migrator`.
+      The retention purge disables the row trigger only (Follow-ups).*
+  - *For F2. An entry can't be fixed after the insert, so the appender hashes exactly what Postgres stores, and stores only what it accepts:
+    - `AuditEntry` has only EF Core's constructor: the appender adds its factory.
+    - No idempotency column. Whichever key F2 picks (an `EventId` on the events, or the envelope id), it can be the entry's `id`.
+      The primary key refuses a second append with a 23505 that aborts the transaction, so the appender looks for the id under the advisory lock first,
+      and a redelivered fact then changes nothing instead of going through its retries to the dead letters.
+      An envelope id as the entry's id must be a UUIDv7 (ADR-0014): check how the Host's Wolverine generates them.
+    - `occurred_at` and `recorded_at` have no database default, since both are hashed: the appender sets them (`TimeProvider` for `recorded_at`).
+      `timestamptz` keeps whole microseconds, and a `DateTimeOffset` has 100 ns ticks: the appender truncates both to the microsecond before hashing.
+    - Postgres refuses, rather than cuts, a string longer than its column (22001), and a NUL character in text or `jsonb`. Either would fail every retry
+      and leave a gap in the log. Before hashing, the appender cuts each string to its `AuditEntry.*MaxLength`, removes NUL characters,
+      and drops an IPv6 zone id, which `inet` doesn't store.
+    - `seq` has no sequence: the appender numbers a tenant's entries from 1 under the advisory lock.*
+  - *For F3: `jsonb` keeps neither the keys' order nor the spacing, so the hash covers a canonical form computed from the values, never from the JSON text:
+    the appender's values before the insert, and verify's as read back. The canonical timestamp has microsecond precision,
+    and a golden file has an instant finer than a microsecond.*
+  - *Tests: `AuditEntriesTableTests` on `RolesDatabase`, migrated by `DatabaseMigration.RunAsync` as `sgc_migrator`:
+    - `sgc_app` holds exactly `SELECT, INSERT` (column rights included), also after a second run of the migration service. Its `UPDATE`, `DELETE` and `TRUNCATE` get `42501`;
+    - the owner's `UPDATE`, `DELETE` and `TRUNCATE` get `restrict_violation`, and the entry is unchanged;
+    - row-level security is forced with `tenant_isolation` as the only policy: each tenant sees its own entry, none without a tenant, and can't insert one for another tenant;
+    - `(tenant_id, seq)` is unique within a tenant, and the four CHECKs refuse a malformed entry (`data` an array or JSON `null` included);
+    - the model matches the migration (`HasPendingModelChanges`), and an entry inserted in SQL reads back through `AuditDbContext`.
+    - No unit test project yet: F1 has no domain logic, and Microsoft Testing Platform fails a project that runs no tests. F3 creates it with the golden files.
+    - Mutation testing: each of 5 changes made a test fail (no `REVOKE`, no row trigger, no statement trigger, no `EnableTenantRls`, no `data` CHECK).*
+  - *Reviewed by `architecture-reviewer`: no blocker. Its findings are fixed above (the `data` CHECK, the purge's trigger) or noted for F2 and F3.*
 - [ ] **F2** `Audit.Contracts`: an `IAuditFact` shape (action, subject, data, actor, on-behalf-of, occurredAt). The handler appends with a per-tenant advisory lock and the hash chain.
 
   *From C5:
@@ -1253,6 +1291,9 @@ Items discovered during Phase 0 that belong to later phases.
 - **When lost updates on settings matter, `If-Match`.** `PUT /api/v1/tenant/branding` refuses a save overtaken during the request (409, E2),
   but an administrator whose form was open while another saved still overwrites that change: the last save wins.
   An `ETag` on the GET and `If-Match` on the PUT would turn that into a 409 too.
+- **Phase 5, the retention purge and the audit log's triggers.** The purge runs as `sgc_migrator` (ADR-0014), and F1's triggers refuse its `DELETE` too.
+  Its procedure disables `entries_append_only` inside its own transaction (`ALTER TABLE audit.entries DISABLE TRIGGER …`, which the owner may run
+  and a rollback undoes; it also holds back appends until the commit), deletes, writes the checkpoint entry, and enables the trigger again before committing.
 - **Phase 5, on-premise: creating the one tenant outside Development.** The Host's `appsettings.json` sets `Tenancy:Mode=Single`,
   but only the Development seeder creates a tenant (E1). A production install that sets `Tenancy:DefaultTenantSlug` would answer every request
   with a 404 `tenancy.tenant.not_found`. The installer, or a step of the migration service, creates the tenant that the setting names, and audits it.

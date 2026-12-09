@@ -1063,6 +1063,21 @@
           "xunit.v3.runner.common": "[4.0.4]"
         }
       },
+      "sgc.modules.audit": {
+        "type": "Project",
+        "dependencies": {
+          "Sgc.Modules.Audit.Contracts": "[1.0.0, )",
+          "Sgc.Modules.Identity.Contracts": "[1.0.0, )",
+          "Sgc.Shared.Infrastructure": "[1.0.0, )",
+          "Sgc.Shared.Kernel": "[1.0.0, )"
+        }
+      },
+      "sgc.modules.audit.contracts": {
+        "type": "Project",
+        "dependencies": {
+          "Sgc.Shared.Kernel": "[1.0.0, )"
+        }
+      },
       "sgc.modules.identity": {
         "type": "Project",
         "dependencies": {
