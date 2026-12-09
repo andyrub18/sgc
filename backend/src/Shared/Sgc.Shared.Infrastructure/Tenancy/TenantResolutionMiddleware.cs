@@ -8,7 +8,8 @@ namespace Sgc.Shared.Infrastructure.Tenancy;
 
 /// <summary>
 /// Sets the request's tenant once, before authentication (ADR-0005). A request for an unknown tenant gets a 404 problem.
-/// It also ties the request's telemetry to the tenant and the user (<see cref="RequestTelemetry"/>, C7).
+/// It also records the request's origin (<see cref="RequestOrigin"/>, ADR-0022), first, so that a request refused here has one too,
+/// and ties the request's telemetry to the tenant and the user (<see cref="RequestTelemetry"/>, C7).
 /// </summary>
 internal sealed partial class TenantResolutionMiddleware(RequestDelegate next, ILogger<TenantResolutionMiddleware> logger)
 {
@@ -18,8 +19,11 @@ internal sealed partial class TenantResolutionMiddleware(RequestDelegate next, I
         HttpContext context,
         ITenantResolutionStrategy strategy,
         ITenantDirectory directory,
-        TenantContext tenantContext)
+        TenantContext tenantContext,
+        RequestOrigin origin)
     {
+        origin.Capture(context);
+
         var slug = strategy.ResolveSlug(context);
         var tenantId = slug is null ? null : await directory.FindBySlugAsync(slug, context.RequestAborted);
         if (tenantId is null)

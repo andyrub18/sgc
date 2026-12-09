@@ -17,7 +17,7 @@ namespace Sgc.Shared.Infrastructure.Messaging;
 
 /// <summary>
 /// Registers Wolverine (ADR-0010): a durable inbox and outbox in the <see cref="Schema"/> schema of the shared database,
-/// durable local queues, and the tenant restored for each message. Integration events are published by saving
+/// durable local queues, and the tenant and the request's origin restored for each message. Integration events are published by saving
 /// the aggregates that raised them (<see cref="Kernel.AggregateRoot"/>), in the same transaction.
 /// </summary>
 public static class MessagingRegistration
@@ -100,5 +100,8 @@ public static class MessagingRegistration
         // Since the handler takes the scope's IServiceProvider, Wolverine resolves all of the message's scoped services from that scope,
         // so the middleware's TenantContext is the instance that the handler's DbContext reads (OutboxTests checks it).
         options.Policies.AddMiddleware(typeof(MessageTenantMiddleware), MessageTenantMiddleware.AppliesTo);
+
+        // ADR-0022: and with the origin of the request that led to it, from the envelope's headers and correlation id (MessageOriginMiddleware).
+        options.Policies.AddMiddleware(typeof(MessageOriginMiddleware), MessageTenantMiddleware.AppliesTo);
     }
 }

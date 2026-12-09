@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
@@ -93,6 +94,17 @@ public sealed class TenantResolutionTests
         AssertTenantNotFoundProblem(request);
     }
 
+    [Theory]
+    [InlineData("demo", true)]
+    [InlineData("closed", false)]
+    public async Task Middleware_RecordsTheRequestsOrigin_EvenForARequestItRefuses(string slug, bool reachesNext)
+    {
+        var request = await SendAsync(new() { ["Tenancy:DefaultTenantSlug"] = slug }, "localhost");
+
+        Assert.Equal(reachesNext, request.ReachedNext);
+        Assert.Equal((IPAddress.Loopback, "curl/8.11.1"), (request.Origin.IpAddress, request.Origin.UserAgent));
+    }
+
     private static void AssertTenantNotFoundProblem(Outcome request)
     {
         Assert.Equal(StatusCodes.Status404NotFound, request.StatusCode);
@@ -101,7 +113,7 @@ public sealed class TenantResolutionTests
         Assert.Equal("tenancy.tenant.not_found", problem.RootElement.GetProperty("code").GetString());
     }
 
-    // Runs one request through UseTenantResolution, with a directory that knows only the "demo" tenant.
+    // Runs one request from 127.0.0.1 with curl's user agent through UseTenantResolution, with a directory that knows only the "demo" tenant.
     private static async Task<Outcome> SendAsync(
         Dictionary<string, string?> settings,
         string host,
@@ -131,6 +143,8 @@ public sealed class TenantResolutionTests
         });
 
         var context = Request(host);
+        context.Connection.RemoteIpAddress = IPAddress.Loopback;
+        context.Request.Headers.UserAgent = "curl/8.11.1";
         context.RequestServices = scope.ServiceProvider;
         await using var body = new MemoryStream();
         context.Response.Body = body;
@@ -139,6 +153,7 @@ public sealed class TenantResolutionTests
         return new(
             reachedNext,
             scope.ServiceProvider.GetRequiredService<ITenantContext>(),
+            scope.ServiceProvider.GetRequiredService<IRequestOrigin>(),
             context.Response.StatusCode,
             context.Response.ContentType,
             Encoding.UTF8.GetString(body.ToArray()));
@@ -157,7 +172,7 @@ public sealed class TenantResolutionTests
 
     private static DefaultHttpContext Request(string host) => new() { Request = { Host = new HostString(host) } };
 
-    private sealed record Outcome(bool ReachedNext, ITenantContext Tenant, int StatusCode, string? ContentType, string Body);
+    private sealed record Outcome(bool ReachedNext, ITenantContext Tenant, IRequestOrigin Origin, int StatusCode, string? ContentType, string Body);
 
     private sealed class Directory(params (string Slug, TenantId Id)[] tenants) : ITenantDirectory
     {

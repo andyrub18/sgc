@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
@@ -36,7 +37,7 @@ public sealed class TenantBrandingChangedTests(RolesDatabase roles) : IClassFixt
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         });
 
-        var (handled, tenant) = Assert.Single(host.Events.Handled);
+        var (handled, tenant, _) = Assert.Single(host.Events.Handled);
         var changed = Assert.IsType<TenantBrandingChanged>(handled);
         Assert.Equal(host.TenantId, tenant);
         Assert.Equal(host.TenantId, changed.TenantId);
@@ -44,6 +45,40 @@ public sealed class TenantBrandingChangedTests(RolesDatabase roles) : IClassFixt
         Assert.Equal(new TenantBranding("Banque Acme", "#f59e0b"), changed.After);
         Assert.Equal(admin.Id, changed.ChangedBy);
         Assert.InRange(changed.OccurredAt, before, clock.GetUtcNow());
+    }
+
+    // ADR-0022: the handler sees where the request came from, which the audit log records (F2b).
+    [Fact]
+    public async Task Put_PublishesTheChange_WithTheRequestsOrigin()
+    {
+        // The Host's spans are recorded, as OpenTelemetry records them (C7), so the request's span continues the trace the client sent.
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "Microsoft.AspNetCore",
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+        };
+        ActivitySource.AddActivityListener(listener);
+        await using var host = await ApiHost.StartAsync(roles, new ApiHostOptions { RecordEvents = true });
+        const string trace = "4bf92f3577b34da6a3ce929d0e0e4736";
+        const string userAgent = "Mozilla/5.0 (X11; Linux x86_64) Firefox/146.0";
+
+        await host.TrackAsync(async () =>
+        {
+            using var response = await host.SendAsync(
+                HttpMethod.Put,
+                Path,
+                TestUser.Admin(),
+                new { displayName = "Banque Acme", accentColor = "#f59e0b" },
+                headers: headers =>
+                {
+                    headers.UserAgent.ParseAdd(userAgent);
+                    headers.Add("traceparent", $"00-{trace}-00f067aa0ba902b7-01");
+                });
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        });
+
+        var (_, _, origin) = Assert.Single(host.Events.Handled);
+        Assert.Equal(new HandledOrigin("127.0.0.1", userAgent, trace), origin);
     }
 
     [Fact]
@@ -60,7 +95,7 @@ public sealed class TenantBrandingChangedTests(RolesDatabase roles) : IClassFixt
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         });
 
-        var (handled, tenant) = Assert.Single(acme.Events.Handled);
+        var (handled, tenant, _) = Assert.Single(acme.Events.Handled);
         Assert.Equal(acme.TenantId, tenant);
         Assert.Equal(acme.TenantId, Assert.IsType<TenantBrandingChanged>(handled).TenantId);
     }

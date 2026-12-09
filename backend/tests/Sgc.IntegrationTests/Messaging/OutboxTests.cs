@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
@@ -7,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Sgc.Shared.Infrastructure;
+using Sgc.Shared.Infrastructure.Http;
 using Sgc.Shared.Infrastructure.Messaging;
 using Sgc.Shared.Infrastructure.Persistence;
 using Sgc.Shared.Infrastructure.Tenancy;
@@ -25,6 +27,9 @@ public sealed class OutboxTests(PostgresFixture postgres)
 {
     private static readonly TenantId _tenantA = TenantId.New();
     private static readonly TenantId _tenantB = TenantId.New();
+
+    // The origin of a request (ADR-0022), as the tenant resolution middleware records it.
+    private static readonly HandledOrigin _origin = new("203.0.113.7", "Mozilla/5.0 (X11; Linux x86_64) Firefox/146.0", "4bf92f3577b34da6a3ce929d0e0e4736");
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -280,7 +285,7 @@ public sealed class OutboxTests(PostgresFixture postgres)
         var archived = ledger.Handled.Spans[nameof(PostingArchivedHandler)];
         var noted = ledger.Handled.Spans[nameof(ArchiveNotedHandler)];
         Assert.Equal((trace, trace), (archived.TraceId, noted.TraceId));
-        var envelopes = session.AllRecordsInOrder().Select(record => record.Envelope).OfType<Envelope>().DistinctBy(envelope => envelope.Id).ToList();
+        var envelopes = Envelopes(session);
         Assert.Equal(2, envelopes.Count);
         Assert.All(envelopes, envelope => Assert.Equal(trace, envelope.CorrelationId));
 
@@ -289,6 +294,74 @@ public sealed class OutboxTests(PostgresFixture postgres)
 
         // Both handler spans carry the tenant, which their logs copy (C7).
         Assert.Equal((_tenantA.ToString(), _tenantA.ToString()), (archived.Tenant, noted.Tenant));
+    }
+
+    // ADR-0022: no span is recorded here, so the chain keeps the request's correlation id because the outbox writes it from the origin.
+    [Fact]
+    public async Task AnEventSavedDuringARequest_ReachesItsHandlerWithTheRequestsOrigin_AndSoDoesTheEventItsHandlerRaises()
+    {
+        await using var ledger = await StartAsync();
+
+        var session = await ledger.TrackAsync(
+            () => ledger.SaveAsync(_tenantA, context => context.Postings.Single(posting => posting.Text == "a1").Archive(), _origin));
+
+        Assert.Equal(_origin, ledger.Handled.Origins[nameof(PostingArchivedHandler)]);
+        Assert.Equal(_origin, ledger.Handled.Origins[nameof(ArchiveNotedHandler)]);
+
+        // Both envelopes carry it: the IP address and user agent as headers, the trace id as the correlation id.
+        var envelopes = Envelopes(session);
+        Assert.Equal(2, envelopes.Count);
+        Assert.All(envelopes, envelope => Assert.Equal(
+            _origin,
+            new HandledOrigin(
+                envelope.Headers[MessageOriginMiddleware.IpAddressHeader], envelope.Headers[MessageOriginMiddleware.UserAgentHeader], envelope.CorrelationId)));
+    }
+
+    [Fact]
+    public async Task AnEventSavedOutsideARequest_ReachesItsHandlerWithoutAnOrigin_EvenAfterOneSavedWithAnOrigin()
+    {
+        await using var ledger = await StartAsync();
+        await ledger.TrackAsync(() => ledger.SaveAsync(_tenantA, context => context.Postings.Single(posting => posting.Text == "a1").Archive(), _origin));
+        Assert.Equal(_origin, ledger.Handled.Origins[nameof(PostingArchivedHandler)]);
+
+        // Each save reads the origin of its own scope: the earlier one's never reaches this envelope.
+        var session = await ledger.TrackAsync(() => ledger.SaveAsync(_tenantA, context => context.Postings.Single(posting => posting.Text == "a1").Archive()));
+
+        var handled = ledger.Handled.Origins[nameof(PostingArchivedHandler)];
+        Assert.Equal((null, null), (handled.IpAddress, handled.UserAgent));
+        var envelope = Envelopes(session).Single(envelope => envelope.Message is PostingArchived);
+        Assert.DoesNotContain(envelope.Headers.Keys, key => key.StartsWith("sgc-", StringComparison.Ordinal));
+
+        // The correlation id is the one Wolverine wrote: the trace id of the code that saved, or one it made up when no span is recorded.
+        Assert.NotNull(handled.CorrelationId);
+        Assert.NotEqual(_origin.CorrelationId, handled.CorrelationId);
+        Assert.Equal(envelope.CorrelationId, handled.CorrelationId);
+    }
+
+    // Wolverine stores the headers and the correlation id with the envelope, so a retry from its row, or a replayed dead letter, keeps the origin.
+    [Fact]
+    public async Task AMessageReadBackFromTheDatabase_KeepsTheRequestsOrigin()
+    {
+        await using var ledger = await StartAsync();
+        PostingExported? published = null;
+
+        await ledger.SaveAsync(
+            _tenantA,
+            context =>
+            {
+                var posting = context.Postings.Single(candidate => candidate.Text == "a1");
+                posting.Export();
+                published = (PostingExported)((IHasIntegrationEvents)posting).IntegrationEvents.Single();
+            },
+            _origin);
+        await ledger.Handled.ExportCompleted.Task.WaitAsync(TimeSpan.FromSeconds(60), Ct);
+
+        var attempts = ledger.Handled.ExportAttempts.ToList();
+        Assert.Equal(4, attempts.Count);
+        Assert.Same(published, attempts[0].Message); // the first delivery hands over the published object
+        Assert.NotSame(published, attempts[^1].Message); // the scheduled retry read it back from the envelope's row
+        Assert.Equal(published, attempts[^1].Message);
+        Assert.All(attempts, attempt => Assert.Equal(_origin, attempt.Origin));
     }
 
     [Fact]
@@ -400,6 +473,10 @@ public sealed class OutboxTests(PostgresFixture postgres)
         return posting;
     }
 
+    // Each envelope of the session once, as it was sent.
+    private static List<Envelope> Envelopes(ITrackedSession session) =>
+        session.AllRecordsInOrder().Select(record => record.Envelope).OfType<Envelope>().DistinctBy(envelope => envelope.Id).ToList();
+
     private static async Task<int> InboxCountAsync(string admin) =>
         (int)(await PostgresFixture.QueryAsync(
             admin, $"SELECT count(*) FROM {MessagingRegistration.Schema}.wolverine_incoming_envelopes", reader => reader.GetInt64(0), Ct)).Single();
@@ -427,8 +504,8 @@ public sealed class OutboxTests(PostgresFixture postgres)
 
         public HandledMessages Handled { get; } = host.Services.GetRequiredService<HandledMessages>();
 
-        /// <summary>A scope with the tenant set, as the tenant resolution middleware sets it for a request.</summary>
-        public AsyncServiceScope Scope(TenantId? tenant)
+        /// <summary>A scope with the tenant and the origin set, as the tenant resolution middleware sets them for a request.</summary>
+        public AsyncServiceScope Scope(TenantId? tenant, HandledOrigin? origin = null)
         {
             var scope = host.Services.CreateAsyncScope();
             if (tenant is { } tenantId)
@@ -436,12 +513,18 @@ public sealed class OutboxTests(PostgresFixture postgres)
                 scope.ServiceProvider.GetRequiredService<TenantContext>().Set(tenantId);
             }
 
+            if (origin is not null)
+            {
+                scope.ServiceProvider.GetRequiredService<RequestOrigin>()
+                    .Set(origin.IpAddress is null ? null : IPAddress.Parse(origin.IpAddress), origin.UserAgent, origin.CorrelationId);
+            }
+
             return scope;
         }
 
-        public async Task SaveAsync(TenantId? tenant, Action<LedgerDbContext> change)
+        public async Task SaveAsync(TenantId? tenant, Action<LedgerDbContext> change, HandledOrigin? origin = null)
         {
-            await using var scope = Scope(tenant);
+            await using var scope = Scope(tenant, origin);
             var context = scope.ServiceProvider.GetRequiredService<LedgerDbContext>();
             change(context);
             await context.SaveChangesAsync(Ct);

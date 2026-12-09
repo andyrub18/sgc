@@ -845,7 +845,7 @@ Dockerfile
     - No unit test project yet: F1 has no domain logic, and Microsoft Testing Platform fails a project that runs no tests. F3 creates it with the golden files.
     - Mutation testing: each of 5 changes made a test fail (no `REVOKE`, no row trigger, no statement trigger, no `EnableTenantRls`, no `data` CHECK).*
   - *Reviewed by `architecture-reviewer`: no blocker. Its findings are fixed above (the `data` CHECK, the purge's trigger) or noted for F2 and F3.*
-- [ ] **F2a** The request's origin through the outbox ([ADR-0022](../adr/0022-audit-facts-are-integration-events.md)):
+- [x] **F2a** The request's origin through the outbox ([ADR-0022](../adr/0022-audit-facts-are-integration-events.md)):
   - Shared.Infrastructure records each request's client IP address and `User-Agent` header in a scoped `IRequestOrigin`;
   - the outbox writes them as headers of each envelope it stores, and the message middleware restores them on the handler's scope,
     with the envelope's correlation id (the request's trace id);
@@ -853,6 +853,45 @@ Dockerfile
 
   Tests: an event saved during a request reaches its handler with the request's origin, and one saved outside a request has none.
   An event raised by a handler keeps the origin of the first request, and so does a message read back from the database.
+
+  *Done in Shared.Infrastructure:*
+  - *`IRequestOrigin` (`Http`) has one implementation, the scoped `RequestOrigin` (architecture test). `AddTenantContext` registers it with `TenantContext`.
+    `TenantResolutionMiddleware` records it before it looks the tenant up, so a refused request has one too:
+    - the address is `Connection.RemoteIpAddress`. An IPv4 client of a dual-stack socket is given as IPv4, and an IPv6 address loses its zone, which `inet` doesn't store;
+    - the user agent is cut to 512 characters (`RequestOrigin.UserAgentMaxLength`, the length of `audit.entries.user_agent`), never inside a surrogate pair;
+    - the correlation id is the trace id of the request's span (`IHttpActivityFeature`). ASP.NET Core starts that span whenever logging or tracing is on,
+      which they always are in the Host.*
+  - *The outbox reads the origin of the scope that saves, from the context's `ApplicationServiceProvider` as it already did for `IWolverineRuntime`.
+    It publishes each event with the headers `sgc-ip` and `sgc-user-agent`, for the values it has, and with the trace id as the envelope's correlation id.
+    Wolverine would take the correlation id from the current span, and makes up a GUID without one. Written from the origin, a chain keeps the request's id
+    even where no span is recorded.*
+  - *`MessageOriginMiddleware` restores them before each SGC handler, after `MessageTenantMiddleware`, with the same normalization.
+    - It restores any envelope's correlation id, so the handler of a job's event gets the job's trace id, without an address or a user agent.
+    - A header that isn't an IP address can only come from something other than the outbox. The handler runs without an address, and a warning logs the envelope id only.
+      Unlike a bad tenant, it doesn't send an audit fact to the dead letters.*
+  - *Modules can't use the middleware (`ModuleBoundaryTests`). `backend.md` (Messaging) has the rules.*
+  - *Request spans no longer carry the user agent. The OpenTelemetry ASP.NET Core instrumentation (C7) tagged each one with `user_agent.original`,
+    which the traces kept outside the audit log's retention. `ServiceDefaults` now removes the tag (`ServiceDefaultsTests`).*
+  - *For F2b and later:
+    - the appender reads `IRequestOrigin`. F1's notes still apply to the user agent, which can hold any character a client sends;
+    - a client chooses the trace id through `traceparent`, so the correlation id is a key into the traces and logs, never evidence;
+    - an error response's `traceId` is the whole W3C id (`00-<trace id>-<span id>-01`), which contains the correlation id. A search by correlation id accepts both.*
+  - *Tests:
+    - unit (`RequestOriginTests`, `MessageOriginMiddlewareTests`, `TenantResolutionTests`): capture, normalization, missing values, a span that isn't W3C,
+      the restore, an address header that isn't one (logged without its value), and the origin of a request refused for an unknown tenant;
+    - integration (`OutboxTests`, where no span is recorded):
+      - an event saved with an origin reaches its handler with it, and so does the event that handler raises. Both envelopes carry the headers and the correlation id;
+      - an event saved without one, on a host that just handled one saved with an origin, has no `sgc-*` header, and its handler gets no address or user agent;
+      - a handler fails three times, so the scheduled retry 10 s later reads the message back from its row. It gets another object, equal to the one published,
+        and every attempt sees the origin;
+    - end to end (`TenantBrandingChangedTests`): `PUT /api/v1/tenant/branding` with a `User-Agent` and a `traceparent` reaches the handler
+      with 127.0.0.1, that user agent and that trace id. `RecordedEvents` now records the origin each handler saw;
+    - sign-in and sign-out (`UserSignInTests`): `UserSignedIn` and `UserSignedOut` reach their handlers with the origin of the OIDC callback and of `POST /bff/logout`.
+      `TestBrowser` now sends a `User-Agent`, as a browser does;
+    - Mutation testing: without the correlation id in the outbox, two integration tests fail on Wolverine's made-up GUID.*
+  - *Reviewed by `architecture-reviewer`: no blocker. Fixed from its findings: the user agent in request spans, the sign-in origins,
+    and the save without an origin after one with an origin, whose correlation id must be present. Left as they are: the name `AddTenantContext`,
+    whose summary says it registers the origin too, and the two middlewares' shared predicate, which is `MessageTenantMiddleware.AppliesTo`.*
 - [ ] **F2b** `Audit.Contracts`: an `IAuditFact` shape (action, subject, data, actor, on-behalf-of, occurredAt). The handler appends with a per-tenant advisory lock and the hash chain.
   - [x] First, in its own pull request: `UserId` moves from `Identity.Contracts` to `Sgc.Shared.Kernel`, a namespace change only (ADR-0022).
 

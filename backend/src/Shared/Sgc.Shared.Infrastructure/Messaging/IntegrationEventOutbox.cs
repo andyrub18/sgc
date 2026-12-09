@@ -4,8 +4,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
+using Sgc.Shared.Infrastructure.Http;
 using Sgc.Shared.Infrastructure.Persistence;
 using Sgc.Shared.Kernel;
+using Wolverine;
 using Wolverine.EntityFrameworkCore;
 using Wolverine.EntityFrameworkCore.Internals;
 using Wolverine.Runtime;
@@ -55,11 +57,13 @@ internal sealed class IntegrationEventOutbox
                 + "Use Database.BeginTransactionAsync instead. Nothing was saved.");
         }
 
-        var outbox = new DbContextOutbox(Runtime(context), []);
+        var services = ApplicationServices(context);
+        var outbox = new DbContextOutbox(Runtime(context, services), []);
         outbox.Enroll(context);
 
         // The envelope carries the tenant, and the handler gets it back (MessageTenantMiddleware). Without a tenant, the handler runs without one.
         outbox.TenantId = context.TenantContext.HasTenant ? context.TenantContext.TenantId.ToString() : null;
+        var origin = services?.GetService<RequestOrigin>();
 
         _save = new Save(outbox, raisers);
         try
@@ -69,7 +73,7 @@ internal sealed class IntegrationEventOutbox
                 ct.ThrowIfCancellationRequested();
 
                 // Adds the envelope rows to the change tracker; the save inserts them with the business change.
-                await outbox.PublishAsync(integrationEvent);
+                await outbox.PublishAsync(integrationEvent, Delivery(origin));
             }
         }
         catch
@@ -165,8 +169,42 @@ internal sealed class IntegrationEventOutbox
         }
     }
 
-    private static IWolverineRuntime Runtime(ModuleDbContext context) =>
-        context.GetService<IDbContextOptions>().FindExtension<CoreOptionsExtension>()?.ApplicationServiceProvider?.GetService<IWolverineRuntime>()
+    /// <summary>
+    /// The envelope also carries the origin of the scope that saves, and the handler gets it back (<see cref="MessageOriginMiddleware"/>, ADR-0022):
+    /// the request's IP address and user agent as headers, the request's trace id as the correlation id. Without an origin, such as in a job,
+    /// there are no headers, and the correlation id is the one Wolverine takes from the current trace.
+    /// </summary>
+    /// <remarks>
+    /// In a handler, the scope's origin is the one its envelope brought, so an event raised by a handler keeps the origin of the request
+    /// that started the chain, even when no span is recorded.
+    /// </remarks>
+    private static DeliveryOptions? Delivery(RequestOrigin? origin)
+    {
+        if (origin is null)
+        {
+            return null;
+        }
+
+        var delivery = new DeliveryOptions { CorrelationId = origin.CorrelationId };
+        if (origin.IpAddress is { } ipAddress)
+        {
+            delivery.WithHeader(MessageOriginMiddleware.IpAddressHeader, ipAddress.ToString());
+        }
+
+        if (origin.UserAgent is { } userAgent)
+        {
+            delivery.WithHeader(MessageOriginMiddleware.UserAgentHeader, userAgent);
+        }
+
+        return delivery;
+    }
+
+    // The provider the context was resolved from: the scope of the request or message, whose origin it reads.
+    private static IServiceProvider? ApplicationServices(ModuleDbContext context) =>
+        context.GetService<IDbContextOptions>().FindExtension<CoreOptionsExtension>()?.ApplicationServiceProvider;
+
+    private static IWolverineRuntime Runtime(ModuleDbContext context, IServiceProvider? services) =>
+        services?.GetService<IWolverineRuntime>()
         ?? throw new InvalidOperationException(
             $"{context.GetType().Name} has integration events to publish, but messaging isn't registered (AddMessaging), "
             + "or the context wasn't resolved from the service provider. Its events would be lost, so nothing was saved.");

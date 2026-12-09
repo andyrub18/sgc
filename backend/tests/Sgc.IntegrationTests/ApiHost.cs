@@ -1,3 +1,4 @@
+using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -154,12 +155,14 @@ internal sealed class ApiHost : IAsyncDisposable
 
     /// <summary>
     /// Sends a request as the SPA does: JSON, with <c>X-CSRF: 1</c> unless <paramref name="csrf"/> is false,
-    /// and signed in as <paramref name="user"/>, or anonymous.
+    /// and signed in as <paramref name="user"/>, or anonymous. <paramref name="headers"/> adds the browser's own headers.
     /// </summary>
-    public Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, TestUser? user, object? body = null, bool csrf = true)
+    public Task<HttpResponseMessage> SendAsync(
+        HttpMethod method, string path, TestUser? user, object? body = null, bool csrf = true, Action<HttpRequestHeaders>? headers = null)
     {
         var request = new HttpRequestMessage(method, new Uri(path, UriKind.Relative));
         request.Headers.Accept.ParseAdd("application/json");
+        headers?.Invoke(request.Headers);
         if (csrf)
         {
             request.Headers.Add("X-CSRF", "1");

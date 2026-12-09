@@ -115,11 +115,12 @@ public sealed class UserSignInTests(RolesDatabase roles, KeycloakFixture keycloa
         await host.TrackAsync(() => SignInAsync(browser, "reader@demo.test"));
 
         var user = Assert.Single(await host.UsersAsync());
-        var (signedIn, signInTenant) = Assert.Single(host.Events.Handled);
+        var (signedIn, signInTenant, signInOrigin) = Assert.Single(host.Events.Handled);
         Assert.Equal(user.Id, Assert.IsType<UserSignedIn>(signedIn).UserId);
         Assert.Equal(user.LastSignedInAt, ((UserSignedIn)signedIn).OccurredAt, TimeSpan.FromMilliseconds(1));
         Assert.True(((UserSignedIn)signedIn).FirstSignIn);
         Assert.Equal(host.TenantId, signInTenant);
+        Assert.Equal(("127.0.0.1", TestBrowser.UserAgent), (signInOrigin.IpAddress, signInOrigin.UserAgent)); // the sign-in callback's origin (ADR-0022)
 
         await host.TrackAsync(async () =>
         {
@@ -128,9 +129,10 @@ public sealed class UserSignInTests(RolesDatabase roles, KeycloakFixture keycloa
         });
 
         Assert.Equal(2, host.Events.Handled.Count);
-        var (signedOut, signOutTenant) = host.Events.Handled.Last();
+        var (signedOut, signOutTenant, signOutOrigin) = host.Events.Handled.Last();
         Assert.Equal(user.Id, Assert.IsType<UserSignedOut>(signedOut).UserId);
         Assert.Equal(host.TenantId, signOutTenant);
+        Assert.Equal(("127.0.0.1", TestBrowser.UserAgent), (signOutOrigin.IpAddress, signOutOrigin.UserAgent));
 
         using var again = host.Browser();
         await host.TrackAsync(() => SignInAsync(again, "reader@demo.test"));
