@@ -180,6 +180,18 @@ internal sealed class ApiHost : IAsyncDisposable
         return _client.SendAsync(request, Ct);
     }
 
+    /// <summary>A scope of the Host's services in <paramref name="tenantId"/>, as a request or a message of that tenant has, or without a tenant.</summary>
+    public AsyncServiceScope CreateScope(TenantId? tenantId)
+    {
+        var scope = _app.Services.CreateAsyncScope();
+        if (tenantId is { } tenant)
+        {
+            scope.ServiceProvider.GetRequiredService<TenantContext>().Set(tenant);
+        }
+
+        return scope;
+    }
+
     /// <summary>Runs <paramref name="action"/>, then waits until every message it led to has been handled.</summary>
     public Task<ITrackedSession> TrackAsync(Func<Task> action) =>
         _app.TrackActivity(TimeSpan.FromSeconds(30)).ExecuteAndWaitAsync(_ => action());

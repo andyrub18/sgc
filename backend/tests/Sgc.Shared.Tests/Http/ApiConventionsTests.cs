@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Sgc.Shared.Infrastructure.Http;
+using Sgc.Shared.Infrastructure.Security;
 using Sgc.Shared.Infrastructure.Validation;
 using Sgc.Shared.Kernel;
 
@@ -382,6 +383,7 @@ public sealed class ApiConventionsTests
         var tenants = app.MapApiGroup("tenants");
         tenants.MapGet("/{tenant}", (TenantId tenant) => "a tenant id from the route");
         tenants.MapPost("/", (TenantRequest request) => "a tenant id in the body");
+        app.MapGet("/bff/gadgets", () => "a permission that no module registered").RequirePermission("gadgets.things.manage");
 
         try
         {
@@ -391,6 +393,7 @@ public sealed class ApiConventionsTests
             Assert.Contains("/notes has request validators that never run", error.Message, StringComparison.Ordinal);
             Assert.Contains("GET /api/v1/tenants/{tenant} reads a tenant id from the request", error.Message, StringComparison.Ordinal);
             Assert.Contains("POST /api/v1/tenants reads a tenant id from the request", error.Message, StringComparison.Ordinal);
+            Assert.Contains("/bff/gadgets: gadgets.things.manage is not in the permission catalog", error.Message, StringComparison.Ordinal);
             Assert.Equal(["v1.json"], Directory.GetFiles(directory).Select(Path.GetFileName));
             Assert.Equal("previous", await File.ReadAllTextAsync(path, Ct));
         }

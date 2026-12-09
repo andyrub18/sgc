@@ -60,7 +60,10 @@ internal sealed class BffHost : IAsyncDisposable
     /// <summary>The Vite origin of the development realm's redirect URIs (task D1). <see cref="TestBrowser"/> maps it to the Host's real address.</summary>
     public static readonly Uri PublicOrigin = new("http://localhost:3000");
 
-    /// <summary>The permission of <c>GET /api/v1/probe/managed</c>: not a read permission, so only <c>sgc-admin</c> holds it in Phase 0 (D4).</summary>
+    /// <summary>
+    /// The permission of <c>GET /api/v1/probe/managed</c>: not a read permission, so only <c>sgc-admin</c> holds it in Phase 0 (D4).
+    /// It's in the Host's permission catalog, as a module's would be (D5).
+    /// </summary>
     public const string ProbeManagePermission = "probe.things.manage";
 
     private readonly WebApplication _app;
@@ -123,7 +126,8 @@ internal sealed class BffHost : IAsyncDisposable
             .AddSharedInfrastructure()
             .AddMessaging()
             .AddTenancyModule(builder.Configuration)
-            .AddIdentityModule(builder.Configuration);
+            .AddIdentityModule(builder.Configuration)
+            .AddPermissions(ProbeManagePermission);
         if (options.RecordEvents)
         {
             builder.Services.AddMessageHandlers(typeof(BffHost).Assembly).AddSingleton<RecordedEvents>();
@@ -167,6 +171,16 @@ internal sealed class BffHost : IAsyncDisposable
         scope.ServiceProvider.GetRequiredService<TenantContext>().Set(TenantId);
         return await scope.ServiceProvider.GetRequiredService<IdentityDbContext>().Users.AsNoTracking().ToListAsync(Ct);
     }
+
+    /// <summary>
+    /// Changes the branding of the Host's tenant straight in the database, outside this Host: no domain rules and no event.
+    /// The values go into the SQL as they are, so pass constants without quotes.
+    /// </summary>
+    public Task SetBrandingAsync(string displayName, string accentColor) =>
+        PostgresFixture.ExecuteAsync(
+            Database.Superuser,
+            $"UPDATE tenancy.tenants SET display_name = '{displayName}', accent_color = '{accentColor}' WHERE id = '{TenantId}'",
+            Ct);
 
     /// <summary>Runs <paramref name="action"/>, then waits until every message it led to has been handled.</summary>
     public Task<ITrackedSession> TrackAsync(Func<Task> action) =>

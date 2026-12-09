@@ -633,7 +633,7 @@ Dockerfile
 
   *For F4: `audit.read` and `audit.verify` (Audit Contracts, `AuditPermissions`) belong to `sgc-admin` only in Phase 0: the resolver leaves the audit module
   out of the read permissions (ADR-0007, Auditor; project owner, 2026-12-09).*
-- [ ] **D5** Complete `GET /bff/user` with the rest of ADR-0006's summary. Do it after E2, which adds `TenancyPermissions`, and before G4–G6:
+- [x] **D5** Complete `GET /bff/user` with the rest of ADR-0006's summary. Do it after E2, which adds `TenancyPermissions`, and before G4–G6:
   - `permissions`: the names of the catalog's permissions that the user holds in any scope (the endpoint-level check, ADR-0007), sorted.
     The UI uses them to hide what the user can't do; the API still decides;
   - `tenant`: the request's tenant's `displayName` and `accentColor`, through a query interface in `Tenancy.Contracts`, so the shell shows the branding from one call;
@@ -644,6 +644,33 @@ Dockerfile
   D2–D4 added the user and the locale only, and G6 needs the permissions ("read-only without permission").
   `IPermissionResolver` answers for one permission at a time, so the summary asks it for each name in the catalog: `sgc-admin`'s "every permission"
   is the whole catalog. The list is computed on each request and never stored in the session cookie, which stays in one chunk.*
+
+  *Done 2026-12-09.*
+  - *`GET /bff/user` adds two properties to the user's record. Both are worked out on each request and never kept in the session cookie:
+    - `tenant`: the request's tenant's `displayName` and `accentColor` (`CurrentTenantResponse`), from Tenancy's new `ITenancyQueries.GetBrandingAsync(ct)`;
+    - `permissions`: the catalog's names that `IPermissionResolver` grants the user, in ordinal order. In Phase 0, `sgc-admin` gets the whole catalog,
+      and any other user `identity.me.manage` and `tenancy.branding.read`.
+
+    A session whose user has no record in the tenant still gets 404 `identity.user.not_found`, before either is read.*
+  - *`ITenancyQueries` (`Tenancy.Contracts/Queries`, registered scoped by `AddTenancyModule`) reads the tenant from `ITenantContext` and takes no tenant id:
+    `tenancy.tenants` is global, without row-level security, so a query by id could read any tenant's branding. Without a tenant, it throws.
+    `TenantBranding` moved from `Tenancy.Contracts/Events` to the Contracts' root, since the query returns it too. The event's JSON doesn't change.
+    Identity now references `Tenancy.Contracts` (ADR-0002).*
+  - *The catalog (`PermissionCatalog`, Shared.Infrastructure `Security`) holds the names that each module registers in `Add<Name>Module`
+    with `services.AddPermissions(...)`: Identity's `identity.me.manage`, and Tenancy's `tenancy.branding.read` and `tenancy.branding.manage`.
+    A malformed name throws, and so does a name registered twice. It holds names only: the localized labels come with the Access module (Phase 1, ADR-0007).*
+  - *The Host's build refuses an endpoint whose `RequirePermission` names a permission outside the catalog, and names the endpoint and the permission.
+    It's a fourth rule in `TryWriteApiDocumentAsync` (C6), so a misspelled constant, or a module that forgot `AddPermissions`, fails the build.*
+  - *Tests:
+    - `PermissionCatalogTests` (Shared): every module's names in ordinal order, exact matches, an empty catalog, malformed and duplicate names refused,
+      and the endpoints whose permission is outside the catalog, on an endpoint or a group. `ApiConventionsTests` runs the build's check with one.
+    - `TenancyQueriesTests` (on `ApiHost`): each tenant's own branding as it is now, and a scope without a tenant refused.
+    - `CurrentUserTests` (against Keycloak): the admin's and the author's permissions in order, none of them in the session; the tenant's branding,
+      changed in the database during the session; each tenant's own branding, on two Hosts sharing a database.
+    - Mutation testing: each of 6 changes made a test or the build fail (the resolver ignored, the catalog unsorted, the query ignoring the tenant,
+      no catalog rule in the build, a duplicate accepted, and Identity's permission not registered, for which the Host's build names both of its endpoints).*
+  - *Reviewed by `architecture-reviewer`: no blocker. Its nits are fixed: Identity registers its permission outside the `PHASE-1` block,
+    which only the resolver belongs to; the one-call-per-permission summary is a Phase 1 follow-up.*
 
 **Acceptance:** sign-in and sign-out work through the Vite dev origin. `GET /api/v1/tenant/branding` without a cookie gives 401, and without `X-CSRF` gives 400 or 403.
 
@@ -748,8 +775,8 @@ Dockerfile
 - [x] **E3** Publish `TenantBrandingChanged { before, after }` (audited).
 
   *Done 2026-12-09.*
-  - *`TenantBrandingChanged(TenantId, Before, After, ChangedBy, OccurredAt)` and `TenantBranding(DisplayName, AccentColor)` are in `Tenancy.Contracts/Events`.
-    `Tenancy.Contracts` references `Identity.Contracts` for `UserId`.*
+  - *`TenantBrandingChanged(TenantId, Before, After, ChangedBy, OccurredAt)` and `TenantBranding(DisplayName, AccentColor)` are in `Tenancy.Contracts/Events`
+    (D5 moved `TenantBranding` to the Contracts' root). `Tenancy.Contracts` references `Identity.Contracts` for `UserId`.*
   - *`Tenant.ChangeBranding(displayName, accentColor, changedBy, changedAt)` raises it only when a value changes, with the branding before and after.
     Saving publishes it through the outbox in the same transaction (ADR-0010): an overtaken save (409) publishes nothing, and a 403 or a 400 never reaches the domain.*
   - *The actor: Identity's new `IIdentityQueries` (`Identity.Contracts/Queries`, registered scoped by `AddIdentityModule`) has `FindUserId(ClaimsPrincipal)`,
@@ -803,6 +830,9 @@ Dockerfile
 - [ ] **F3** RFC 8785-style canonical JSON plus SHA-256 chaining, with **golden-file tests**. `GET /api/v1/audit/verify` (`audit.verify`) reports the first broken link.
 - [ ] **F4** `GET /api/v1/audit/entries` (`audit.read`): keyset pagination on `seq`, `pageSize` ≤ 100, filters on action and date range.
 
+  *From D5, for F3 and F4: `AddAuditModule` registers `AuditPermissions`' constants with `services.AddPermissions(...)`.
+  Otherwise the Host's build refuses the endpoints, whose permissions aren't in the catalog.*
+
 ### G. Web migration ([ADR-0012](../adr/0012-frontend-react-spa.md))
 
 - [ ] **G1** Convert to a Vite SPA:
@@ -854,12 +884,16 @@ Dockerfile
   - `/bff/user` returns `id`, `displayName`, `email`, `locale`, `theme` and `tourCompleted`. A 404 `identity.user.not_found` (a session whose user
     isn't in this tenant) counts as signed out, like a 401.
   - A sign-in that SGC refuses lands on `/?error=<code>`, for now only `identity.user.deactivated`: show that code's message on the landing page.*
+
+  *From D5: `/bff/user` also returns `tenant` (`displayName`, `accentColor`) and `permissions` (names, in ordinal order).*
 - [ ] **G5** Layout:
   - Sidebar and TopBar use the real user and tenant; product tour completion goes through `PATCH /me/preferences`;
   - the nav shows only *Dashboard*, *Audit*, *Settings* (other items come back with their phases).
 
   *From D3: `PATCH /api/v1/me/preferences` with `{ "tourCompleted": true }`, and `locale` or `theme`: a property left out keeps its value.
   `locale` and `theme` are null until the user picks one; keep today's behavior for null (the URL's locale, the stored theme).*
+
+  *From D5: the tenant's name comes from `/bff/user`'s `tenant`: the shell needs no call to `GET /api/v1/tenant/branding`.*
 - [ ] **G6** Pages:
   - Dashboard (welcome plus tenant name);
   - Settings → Branding (TanStack Form; read-only without permission);
@@ -872,6 +906,9 @@ Dockerfile
 
   *Scheduled as D5 (project owner, 2026-12-09): `GET /bff/user` returns `permissions` and `tenant`.*
 
+  *From D5: Settings → Branding is editable when `/bff/user`'s `permissions` contains `tenancy.branding.manage`, and read-only otherwise.
+  The PUT still answers 403 `authorization.permission_missing` without it. After a save, fetch `/bff/user` again: its `tenant` shows the stored branding.*
+
   *From E2: `PUT /api/v1/tenant/branding` returns the stored branding (200), and refuses with 409 `tenancy.branding.concurrent_change`
   a save that another one overtook: show its message and load the branding again.*
 - [ ] **G7** Theming: tenant accent color as a CSS variable. Remove the hardcoded hex colors from the landing page (use tokens from `styles.css`).
@@ -879,6 +916,8 @@ Dockerfile
   *From E2: the API accepts an accent when white **or** near-black (`#0f172a`) text on it reaches 4.5:1, so write on the accent in whichever of the two
   contrasts more (`#f59e0b` needs near-black). Keep `--text` equal to `AccentColorRule.NearBlack`. Where the accent itself is text on a light surface
   (links, `--accentT`), the API doesn't guarantee 4.5:1: check that case here.*
+
+  *From D5: the accent is `/bff/user`'s `tenant.accentColor`.*
 - [ ] **G8** i18n: every new string in `fr`, `ht`, `en`. HT strings drafted by an agent are listed in the PR under **"Creole review needed"**.
 
   *From C4: a backend test lists every error code (the `static readonly Error` fields of each module's `<Name>Errors`), the modules' validation codes
@@ -1067,6 +1106,8 @@ Dockerfile
     `POST /bff/logout`, and, from C6, `/openapi/v1.json` (outside Production) and `/scalar` (Development).
   - The test authentication handler gives the identity the role claim type `roles`, or `sgc-admin` doesn't count (`TemporaryPermissionResolver` uses `IsInRole`).*
 
+  *From D5: the Host's build already refuses a permission outside the catalog (`PermissionAuthorization.FindUncataloguedPermissions`). The test needn't repeat it.*
+
   *From D3: `PATCH /api/v1/me/preferences` has `RequireAuthorization()` too. The test authentication handler issues `sgc:user_id` and `sgc:tenant_id`
   for a user that exists in the tenant, or the Identity endpoints answer 404 `identity.user.not_found`. `BffHost` (Identity tests) shows the services
   the Host needs: messaging, the Tenancy module and tenant resolution.*
@@ -1200,6 +1241,9 @@ Items discovered during Phase 0 that belong to later phases.
   Require a Tenant-scope assignment there, through a resource check or a catalog flag for tenant-wide permissions (`PHASE-1` marker in `UpdateBranding`).
 - **Phase 1, Access module: the roles come from SGC.** Phase 0 reads `sgc-admin` from Keycloak's realm roles, for every tenant of the realm, and a change counts
   from the next sign-in. ADR-0007 keeps roles out of the identity provider; the Access module replaces `TemporaryPermissionResolver`.
+- **Phase 1, Access module: the permissions summary in one pass.** `GET /bff/user` asks `IPermissionResolver` once per permission in the catalog (D5),
+  which costs nothing in Phase 0. Once the resolver reads the Access module's tables, work out the user's effective permissions once per request,
+  from ADR-0007's cached assignments, or give the resolver a method that lists them. Add the catalog's localized labels then (ADR-0007).
 - **When tenants get settings, a user's language among the tenant's.** `PATCH /api/v1/me/preferences` accepts `fr`, `ht` or `en`, while a tenant
   may enable fewer (`Tenant.EnabledLocales`, E1).
 - **Phase 5, with the Keycloak theme, the sign-in page's language.** Keycloak shows its pages in French by default (D1). `GET /bff/login` could pass the SPA's language

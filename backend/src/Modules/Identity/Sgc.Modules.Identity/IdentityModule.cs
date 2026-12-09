@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Sgc.Modules.Identity.Contracts;
 using Sgc.Modules.Identity.Contracts.Queries;
 using Sgc.Modules.Identity.Features.Bff;
 using Sgc.Modules.Identity.Features.Preferences;
@@ -36,8 +37,9 @@ public static class IdentityModule
     /// <item>Data Protection with its keys in Postgres (C8, ADR-0006, ADR-0020), so that sessions survive restarts and work across instances.
     /// Data Protection is configured here and nowhere else;</item>
     /// <item>the session cookie and OpenID Connect sign-in (D2, ADR-0006), with the <c>IdentityProvider</c> and <c>Bff</c> settings checked at startup;</item>
-    /// <item>authorization, with the Phase 0 permission resolver (D4, ADR-0007);</item>
-    /// <item>users, signed in to the request's tenant and created at their first sign-in, and their preferences (D3);</item>
+    /// <item>authorization, with the Phase 0 permission resolver (D4, ADR-0007), and the module's permissions in the catalog (D5);</item>
+    /// <item>users, signed in to the request's tenant and created at their first sign-in, and their preferences (D3).
+    /// <c>GET /bff/user</c> also returns the tenant's branding, which it asks the Tenancy module for, and the user's permissions (D5);</item>
     /// <item><see cref="IIdentityQueries"/>, for the other modules: the session's user id (E3).</item>
     /// </list>
     /// </summary>
@@ -48,6 +50,9 @@ public static class IdentityModule
             .SetApplicationName(DataProtectionApplicationName)
             .PersistKeysToDbContext<IdentityDbContext>();
         services.AddBffAuthentication(configuration);
+
+        // The module's own permissions: they stay when the Access module replaces the resolver.
+        services.AddPermissions(IdentityPermissions.ManageOwnAccount);
 
         // PHASE-1: replace with Access module
         services.AddPermissionAuthorization<TemporaryPermissionResolver>();

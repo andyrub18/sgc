@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Sgc.IntegrationTests.Identity;
 using Sgc.IntegrationTests.Persistence;
+using Sgc.Modules.Tenancy.Contracts;
 using Sgc.Modules.Tenancy.Contracts.Events;
 using Sgc.Modules.Tenancy.Infrastructure;
 

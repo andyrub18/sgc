@@ -12,6 +12,7 @@ using Sgc.Modules.Identity.Domain;
 using Sgc.Modules.Identity.Features.SignOut;
 using Sgc.Modules.Identity.Infrastructure;
 using Sgc.Modules.Identity.Infrastructure.Authentication;
+using Sgc.Modules.Tenancy.Contracts.Queries;
 using Sgc.Shared.Infrastructure.Http;
 using Sgc.Shared.Infrastructure.Security;
 
@@ -101,11 +102,21 @@ internal static partial class BffEndpoints
     }
 
     /// <summary>
-    /// <c>GET /bff/user</c>: the signed-in user's SGC record. A 401 means no session, and a 404 that the session's user has no record in the request's tenant.
-    /// ADR-0006 also lists a permissions summary, which isn't here yet (phase spec, G6).
+    /// <c>GET /bff/user</c>: what the SPA's shell needs from one call (ADR-0006). The signed-in user's SGC record, the request's tenant's branding (D5),
+    /// and the permissions the user holds (D5). A 401 means no session, and a 404 that the session's user has no record in the request's tenant.
     /// </summary>
+    /// <remarks>
+    /// The permissions are worked out on each request, never kept in the session cookie, which stays in one chunk (ADR-0021).
+    /// They're for the UI to hide what the user can't do: every endpoint still checks its own.
+    /// </remarks>
     private static async Task<Results<Ok<CurrentUserResponse>, ProblemHttpResult>> CurrentUserAsync(
-        ClaimsPrincipal user, HttpContext context, IdentityDbContext db, CancellationToken ct)
+        ClaimsPrincipal user,
+        HttpContext context,
+        IdentityDbContext db,
+        ITenancyQueries tenancy,
+        PermissionCatalog catalog,
+        IPermissionResolver resolver,
+        CancellationToken ct)
     {
         context.Response.Headers[HeaderNames.CacheControl] = "no-store";
 
@@ -116,14 +127,46 @@ internal static partial class BffEndpoints
         }
 
         // The query filter keeps the user to the request's tenant.
-        var current = await db.Users
+        var record = await db.Users
             .AsNoTracking()
             .Where(candidate => candidate.Id == userId)
-            .Select(candidate => new CurrentUserResponse(
-                candidate.Id, candidate.DisplayName, candidate.Email, candidate.Locale, candidate.Theme, candidate.TourCompleted))
+            .Select(candidate => new { candidate.Id, candidate.DisplayName, candidate.Email, candidate.Locale, candidate.Theme, candidate.TourCompleted })
             .SingleOrDefaultAsync(ct);
 
-        return current is null ? IdentityErrors.UserNotFound.ToProblem() : TypedResults.Ok(current);
+        if (record is null)
+        {
+            return IdentityErrors.UserNotFound.ToProblem();
+        }
+
+        var branding = await tenancy.GetBrandingAsync(ct);
+        return TypedResults.Ok(new CurrentUserResponse(
+            record.Id,
+            record.DisplayName,
+            record.Email,
+            record.Locale,
+            record.Theme,
+            record.TourCompleted,
+            new CurrentTenantResponse(branding.DisplayName, branding.AccentColor),
+            await HeldPermissionsAsync(user, catalog, resolver, ct)));
+    }
+
+    /// <summary>
+    /// The catalog's permissions that <paramref name="user"/> holds in any scope (the endpoint-level check, ADR-0007), in the catalog's ordinal order.
+    /// The resolver answers for one permission at a time, so it's asked for each: <c>sgc-admin</c>'s "every permission" is the whole catalog.
+    /// </summary>
+    private static async Task<List<string>> HeldPermissionsAsync(
+        ClaimsPrincipal user, PermissionCatalog catalog, IPermissionResolver resolver, CancellationToken ct)
+    {
+        var held = new List<string>();
+        foreach (var permission in catalog.Names)
+        {
+            if (await resolver.HasPermissionAsync(user, permission, ct))
+            {
+                held.Add(permission);
+            }
+        }
+
+        return held;
     }
 
     /// <summary>
@@ -152,11 +195,29 @@ internal static partial class BffEndpoints
 /// <param name="RedirectUrl">An absolute URL at the provider, or <c>/</c>.</param>
 internal sealed record SignOutResponse(string RedirectUrl);
 
-/// <summary>The signed-in user: their name and email from the identity provider, and their preferences in SGC.</summary>
+/// <summary>
+/// The signed-in user: their name and email from the identity provider, their preferences in SGC, the tenant they're signed in to, and what they may do.
+/// </summary>
 /// <param name="Id">The user's id in SGC.</param>
 /// <param name="DisplayName">The name to show: the provider's name, else the email, else the provider's id for the user.</param>
 /// <param name="Email">The provider's email for the user, if it has one.</param>
 /// <param name="Locale">The language the user picked (<c>fr</c>, <c>ht</c> or <c>en</c>), or <see langword="null"/> before they pick one.</param>
 /// <param name="Theme">The theme the user picked (<c>light</c> or <c>dark</c>), or <see langword="null"/> before they pick one.</param>
 /// <param name="TourCompleted">Whether the user finished or dismissed the product tour.</param>
-internal sealed record CurrentUserResponse(UserId Id, string DisplayName, string? Email, string? Locale, string? Theme, bool TourCompleted);
+/// <param name="Tenant">The request's tenant, as the UI shows it.</param>
+/// <param name="Permissions">The names of the permissions the user holds in any scope, such as <c>tenancy.branding.manage</c>, in ordinal order.
+/// For showing or hiding what the user can do: the API still checks each request.</param>
+internal sealed record CurrentUserResponse(
+    UserId Id,
+    string DisplayName,
+    string? Email,
+    string? Locale,
+    string? Theme,
+    bool TourCompleted,
+    CurrentTenantResponse Tenant,
+    IReadOnlyList<string> Permissions);
+
+/// <summary>The tenant that the user is signed in to, as the UI shows it.</summary>
+/// <param name="DisplayName">The organization's name.</param>
+/// <param name="AccentColor">The UI's accent color, lowercase <c>#rrggbb</c>, with readable white or near-black text on it.</param>
+internal sealed record CurrentTenantResponse(string DisplayName, string AccentColor);
