@@ -8,11 +8,17 @@ namespace Sgc.IntegrationTests.Identity;
 /// Just enough of a browser to sign in through the backend-for-frontend: one cookie jar for every site, as a browser has for <c>localhost</c>
 /// whatever the port, and no automatic redirects, so each test follows them and checks them.
 /// The Host is reached through its public origin (<c>Bff:PublicOrigin</c>), which this browser maps to the test Host's real address,
-/// as Vite's proxy does in development.
+/// as Vite's proxy does in development. Like a browser, it sends a <c>User-Agent</c> with each request.
 /// </summary>
 internal sealed partial class TestBrowser(Uri publicOrigin, Uri hostAddress) : IDisposable
 {
-    private readonly HttpClient _client = new(new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = false });
+    /// <summary>The user agent this browser sends, which the Host records as the request's origin (ADR-0022).</summary>
+    public const string UserAgent = "Mozilla/5.0 (X11; Linux x86_64) Firefox/146.0";
+
+    private readonly HttpClient _client = new(new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = false })
+    {
+        DefaultRequestHeaders = { { "User-Agent", UserAgent } },
+    };
 
     // Name to value. Paths are ignored, except that a __Host- cookie follows the browser's rules (Store).
     private readonly Dictionary<string, string> _cookies = new(StringComparer.Ordinal);

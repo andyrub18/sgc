@@ -132,10 +132,11 @@ public sealed class ModuleBoundaryTests
     }
 
     // ADR-0019: a module publishes by raising events on its aggregates and handles them through adapters. Used directly, Wolverine would publish
-    // outside the business transaction (IMessageBus), read every tenant's envelopes (its tables are global), or set any tenant on a scope.
+    // outside the business transaction (IMessageBus), read every tenant's envelopes (its tables are global), or set any tenant or origin on a scope.
     private static ArchRule<IType> DoNotUseWolverineDirectly(GivenTypesConjunction types) => types
         .Should().NotDependOnAnyTypesThat().ResideInNamespaceMatching(@"^(Wolverine|JasperFx)(\.(?!Generated$).+)?$") // all but GeneratedNamespace
         .AndShould().NotDependOnAnyTypesThat().HaveFullName(typeof(MessageTenantMiddleware).FullName!)
+        .AndShould().NotDependOnAnyTypesThat().HaveFullName(typeof(MessageOriginMiddleware).FullName!)
         .Because("modules publish integration events by raising them on aggregates, and handle them through adapters (ADR-0010, ADR-0019)")
         .WithoutRequiringPositiveResults();
 

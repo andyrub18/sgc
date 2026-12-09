@@ -3,17 +3,23 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Sgc.Shared.Infrastructure.Http;
 
 namespace Sgc.Shared.Infrastructure.Tenancy;
 
 /// <summary>Registers the tenant context and the request tenant resolution (ADR-0005).</summary>
 public static class TenancyRegistration
 {
-    /// <summary>Registers the scoped <see cref="TenantContext"/>, also as <see cref="ITenantContext"/>.</summary>
+    /// <summary>
+    /// Registers what a request's or a message's scope knows of where it comes from: the scoped <see cref="TenantContext"/>, also as
+    /// <see cref="ITenantContext"/>, and the scoped <see cref="RequestOrigin"/>, also as <see cref="IRequestOrigin"/> (ADR-0022).
+    /// </summary>
     public static IServiceCollection AddTenantContext(this IServiceCollection services)
     {
         services.TryAddScoped<TenantContext>();
         services.TryAddScoped<ITenantContext>(provider => provider.GetRequiredService<TenantContext>());
+        services.TryAddScoped<RequestOrigin>();
+        services.TryAddScoped<IRequestOrigin>(provider => provider.GetRequiredService<RequestOrigin>());
         return services;
     }
 
@@ -53,7 +59,8 @@ public static class TenancyRegistration
     }
 
     /// <summary>
-    /// Adds the tenant resolution middleware. Place it before authentication, so that sign-in already knows the tenant.
+    /// Adds the tenant resolution middleware, which also records the request's origin (<see cref="IRequestOrigin"/>).
+    /// Place it before authentication, so that sign-in already knows the tenant.
     /// </summary>
     public static IApplicationBuilder UseTenantResolution(this IApplicationBuilder app) =>
         app.UseMiddleware<TenantResolutionMiddleware>();

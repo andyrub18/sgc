@@ -35,6 +35,9 @@ public sealed record PostingArchived(Guid PostingId) : IIntegrationEvent;
 /// <summary>The event raised by the handler of <see cref="PostingArchived"/>.</summary>
 public sealed record ArchiveNoted(Guid PostingId) : IIntegrationEvent;
 
+/// <summary>An event whose handler fails until Wolverine reads it back from the database.</summary>
+public sealed record PostingExported(Guid PostingId) : IIntegrationEvent;
+
 /// <summary>Records its trace, then saves a note whose event continues the chain.</summary>
 public static class PostingArchivedHandler
 {
@@ -43,7 +46,9 @@ public static class PostingArchivedHandler
         ArgumentNullException.ThrowIfNull(message);
         ArgumentNullException.ThrowIfNull(services);
 
-        services.GetRequiredService<HandledMessages>().RecordTrace(nameof(PostingArchivedHandler));
+        var handled = services.GetRequiredService<HandledMessages>();
+        handled.RecordTrace(nameof(PostingArchivedHandler));
+        handled.RecordOrigin(nameof(PostingArchivedHandler), services);
         var ledger = services.GetRequiredService<LedgerDbContext>();
         ledger.ArchiveNotes.Add(ArchiveNote.Write(message.PostingId));
         await ledger.SaveChangesAsync(ct);
@@ -57,9 +62,18 @@ public static class ArchiveNotedHandler
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        services.GetRequiredService<HandledMessages>().RecordTrace(nameof(ArchiveNotedHandler));
+        var handled = services.GetRequiredService<HandledMessages>();
+        handled.RecordTrace(nameof(ArchiveNotedHandler));
+        handled.RecordOrigin(nameof(ArchiveNotedHandler), services);
         return Task.CompletedTask;
     }
+}
+
+/// <summary>Records each attempt, with the message it got and the origin it saw, and fails until the message is read back from the database.</summary>
+public static class PostingExportedHandler
+{
+    public static Task HandleAsync(PostingExported message, IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<HandledMessages>().AttemptExportAsync(message, services);
 }
 
 /// <summary>Records each edit it handles.</summary>
@@ -150,6 +164,30 @@ internal sealed class HandledMessages
     /// <summary>The span each handler ran in, which Wolverine started for it: its trace, its own id, and the tenant it's tagged with.</summary>
     public ConcurrentDictionary<string, HandlerSpan> Spans { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>The origin each handler saw.</summary>
+    public ConcurrentDictionary<string, HandledOrigin> Origins { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Each attempt of <see cref="PostingExportedHandler"/>: the message object it got, and the origin it saw.</summary>
+    public ConcurrentQueue<(PostingExported Message, HandledOrigin Origin)> ExportAttempts { get; } = new();
+
+    public TaskCompletionSource ExportCompleted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public void RecordOrigin(string handler, IServiceProvider services) => Origins[handler] = HandledOrigin.Of(services);
+
+    // The first attempt and the two quick retries get the object that was published. The first scheduled retry, 10 s later, reads the envelope
+    // back from its table (ADR-0010's retry policy in MessagingRegistration).
+    public Task AttemptExportAsync(PostingExported message, IServiceProvider services)
+    {
+        ExportAttempts.Enqueue((message, HandledOrigin.Of(services)));
+        if (ExportAttempts.Count <= 3)
+        {
+            throw new InvalidOperationException($"{nameof(PostingExportedHandler)} fails until its message is read back from the database.");
+        }
+
+        ExportCompleted.TrySetResult();
+        return Task.CompletedTask;
+    }
+
     public void RecordTrace(string handler) =>
         Spans[handler] = new HandlerSpan(Activity.Current?.TraceId.ToString(), Activity.Current?.SpanId.ToString(), Activity.Current?.GetTagItem("tenant.id"));
 
@@ -193,6 +231,8 @@ internal sealed class Posting : AggregateRoot, ITenantOwned
     public void Break() => Raise(new PostingBroken(Id));
 
     public void Archive() => Raise(new PostingArchived(Id));
+
+    public void Export() => Raise(new PostingExported(Id));
 }
 
 internal sealed class Receipt : ITenantOwned

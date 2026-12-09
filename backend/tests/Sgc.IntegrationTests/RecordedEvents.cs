@@ -8,17 +8,18 @@ using Sgc.Shared.Kernel;
 namespace Sgc.IntegrationTests;
 
 /// <summary>
-/// The integration events that reached a handler, each with the tenant the handler ran in (ADR-0005), on a test Host that records them
+/// The integration events that reached a handler, each with the tenant the handler ran in (ADR-0005) and the origin it saw (ADR-0022),
+/// on a test Host that records them
 /// (<c>BffHostOptions.RecordEvents</c>, <c>ApiHostOptions.RecordEvents</c>). Each such Host registers it and every recording handler below.
 /// </summary>
 internal sealed class RecordedEvents
 {
-    public ConcurrentQueue<(IIntegrationEvent Event, TenantId? Tenant)> Handled { get; } = [];
+    public ConcurrentQueue<(IIntegrationEvent Event, TenantId? Tenant, HandledOrigin Origin)> Handled { get; } = [];
 
     public Task RecordAsync(IIntegrationEvent integrationEvent, IServiceProvider services)
     {
         var tenant = services.GetRequiredService<ITenantContext>();
-        Handled.Enqueue((integrationEvent, tenant.HasTenant ? tenant.TenantId : null));
+        Handled.Enqueue((integrationEvent, tenant.HasTenant ? tenant.TenantId : null, HandledOrigin.Of(services)));
         return Task.CompletedTask;
     }
 }

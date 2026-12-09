@@ -21,6 +21,9 @@ public static class ServiceDefaultsExtensions
     private const string LiveTag = "live";
     private const string HealthPath = "/health";
 
+    // OpenTelemetry's semantic convention for the User-Agent header, which the ASP.NET Core instrumentation tags each request span with.
+    private const string UserAgentAttribute = "user_agent.original";
+
     /// <summary>
     /// The activity sources recorded besides ASP.NET Core's, which comes through its instrumentation: SGC's own (<c>SgcTelemetry.Source</c>
     /// in Shared.Infrastructure), Npgsql's commands, Wolverine's messages, and HttpClient's calls, which .NET publishes itself.
@@ -93,7 +96,13 @@ public static class ServiceDefaultsExtensions
                 .AddMeter(Meters))
             .WithTracing(tracing => tracing
                 .AddSource(Sources)
-                .AddAspNetCoreInstrumentation(options => options.Filter = IsTraced)
+                .AddAspNetCoreInstrumentation(options =>
+                {
+                    options.Filter = IsTraced;
+
+                    // The user agent is personal data (ADR-0022): the audit log keeps it, the traces don't. This runs after the instrumentation's own tags.
+                    options.EnrichWithHttpRequest = (span, _) => span.SetTag(UserAgentAttribute, null);
+                })
                 .AddProcessor<BackgroundQueryFilter>());
 
         if (!string.IsNullOrWhiteSpace(builder.Configuration[OtlpEndpointSetting]))

@@ -242,7 +242,7 @@ Wolverine (ADR-0010) with a durable inbox and outbox in the `wolverine` schema. 
     A synchronous `Commit` with events waiting throws before committing.
   - No `TransactionScope`: a save with events inside one throws, since the outbox can't see its commit.
   - No savepoints of your own (`CreateSavepointAsync`) in a transaction that saves events. Rolling back to one doesn't drop the events saved after it.
-- **Modules don't use Wolverine directly** (architecture test): no `IMessageBus`, no envelope types, no `MessageTenantMiddleware`.
+- **Modules don't use Wolverine directly** (architecture test): no `IMessageBus`, no envelope types, no `MessageTenantMiddleware` or `MessageOriginMiddleware`.
   `IMessageBus` would publish outside the business transaction, and Wolverine's tables hold every tenant's envelopes without row-level security.
 - **Handlers** are public static adapters, the one exception to "implementation types are internal". The architecture test allows exactly this shape:
 
@@ -265,6 +265,15 @@ Wolverine (ADR-0010) with a durable inbox and outbox in the `wolverine` schema. 
   The tenant is the scope's, whatever the aggregate: a global aggregate saved during a request carries the request's tenant.
   That's right for an event about the request's own tenant (Tenancy's branding, E3). Before the first event about another tenant (the SaaS control plane),
   decide how it names the tenant it concerns (Phase 0 spec, Follow-ups).
+- **Origin** (ADR-0022): the handler sees where the request that saved its event came from, through `IRequestOrigin` (Shared.Infrastructure, `Http`):
+  the client's IP address, its `User-Agent` (cut to 512 characters), and the request's W3C trace id as the correlation id.
+  - The tenant resolution middleware records it for each request. The outbox writes the address and the user agent as envelope headers
+    and the trace id as the envelope's correlation id, and `MessageOriginMiddleware` restores them on the handler's scope.
+    An event raised by a handler carries them on, and retries and replayed dead letters keep them.
+  - An event saved outside a request, such as by a job, has no address or user agent.
+  - Read the origin through `IRequestOrigin`, never from envelope headers. The address and the user agent are personal data:
+    never in a log, a span, an exception message, an error response or an event's payload.
+  - Behind a reverse proxy, the address is the proxy's until forwarded headers are configured (Phase 0 spec, Follow-ups).
 - **Retries:** each handler has its own durable queue. A failing handler is retried alone: 100 ms, 1 s, then 10 s, 1 min and 5 min, and then it goes to `wolverine.wolverine_dead_letters`.
   A message whose envelope tenant isn't a tenant id goes there at once.
 - **Storage:** the migration service creates the `wolverine` schema (`MessagingRegistration.CreateMessageStorageAsync`). The Host never creates or changes it,
@@ -277,7 +286,8 @@ OpenTelemetry (C7) is set up by `AddServiceDefaults`, for the Host and the migra
 
 - `tenant.id` and `user.id` (`TelemetryAttributes`) are on the spans: the tenant resolution middleware tags the request's span, from `SgcClaimTypes.UserId`
   for the user, and Wolverine tags each handler's span. Every log record copies them from the nearest span that has them (ADR-0005).
-- Never put personal data or document content in a span or a log (see C# style). Keep `Microsoft.AspNetCore.DataProtection` at Warning or above:
+- Never put personal data or document content in a span or a log (see C# style). That's why the ASP.NET Core instrumentation's
+  `user_agent.original` tag is removed from request spans (`ServiceDefaultsTests`). Keep `Microsoft.AspNetCore.DataProtection` at Warning or above:
   its Debug log shows each key's XML, which holds the key itself. Never set Npgsql's `Include Error Detail` outside Development:
   Npgsql's spans and the logs carry exception messages, and with it a `PostgresException`'s detail carries row values.
 - A library that publishes its own `ActivitySource` or `Meter` is added to `ServiceDefaultsExtensions.Sources` or `Meters`.
