@@ -15,6 +15,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Sgc.IntegrationTests.Persistence;
+using Sgc.Modules.Audit;
 using Sgc.Modules.Identity.Contracts.Queries;
 using Sgc.Modules.Identity.Infrastructure;
 using Sgc.Modules.Identity.Infrastructure.Authorization;
@@ -63,7 +64,7 @@ internal sealed record TestUser(UserId Id, params string[] Roles)
 
 /// <summary>
 /// A Host on Kestrel, set up like the real one (Program.cs): error handling, tenant resolution, authentication and authorization, the API conventions,
-/// messaging and the Tenancy module, connected as <c>sgc_app</c> to a database that the migration service's steps prepared.
+/// messaging, and the Tenancy and Audit modules, connected as <c>sgc_app</c> to a database that the migration service's steps prepared.
 /// </summary>
 /// <remarks>
 /// ADR-0006 (Testing): a test authentication handler signs requests in instead of Keycloak (<see cref="TestUser"/>, sent in headers).
@@ -99,13 +100,14 @@ internal sealed class ApiHost : IAsyncDisposable
         options ??= new ApiHostOptions();
         var database = options.Database ?? await roles.CreateDatabaseAsync(Ct);
 
-        // The migration service's steps, as sgc_migrator: Wolverine's storage, the module's migrations, then the tenant (the development seeder).
+        // The migration service's steps, as sgc_migrator: Wolverine's storage, the modules' migrations, then the tenant (the development seeder).
         // Running them again on a database that has them adds only a missing tenant.
         var migratorSettings = Settings(database.Migrator, options.TenantSlug);
         await using (var migrationService = new ServiceCollection()
                          .AddSingleton(migratorSettings)
                          .AddLogging()
                          .AddTenancyPersistence(migratorSettings)
+                         .AddAuditPersistence(migratorSettings)
                          .BuildServiceProvider())
         {
             await DatabaseMigration.RunAsync(migrationService, seedDevelopmentData: true, Ct);
@@ -124,7 +126,8 @@ internal sealed class ApiHost : IAsyncDisposable
             .AddApi()
             .AddSharedInfrastructure()
             .AddMessaging()
-            .AddTenancyModule(builder.Configuration);
+            .AddTenancyModule(builder.Configuration)
+            .AddAuditModule(builder.Configuration);
         builder.Services
             .AddAuthentication(TestAuthentication.SchemeName)
             .AddScheme<AuthenticationSchemeOptions, TestAuthentication>(TestAuthentication.SchemeName, configureOptions: null);
@@ -147,6 +150,7 @@ internal sealed class ApiHost : IAsyncDisposable
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapTenancyEndpoints();
+        app.MapAuditEndpoints();
         await app.StartAsync(Ct);
 
         var address = new Uri(app.Services.GetRequiredService<IServer>().Features.GetRequiredFeature<IServerAddressesFeature>().Addresses.Single());

@@ -25,6 +25,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Sgc.ArchitectureTests/Sgc.ArchitectureTests.csproj" />
     <Project Path="tests/Sgc.IntegrationTests/Sgc.IntegrationTests.csproj" />
+    <Project Path="tests/Sgc.Modules.Audit.Tests/Sgc.Modules.Audit.Tests.csproj" />
     <Project Path="tests/Sgc.Modules.Identity.Tests/Sgc.Modules.Identity.Tests.csproj" />
     <Project Path="tests/Sgc.Modules.Tenancy.Tests/Sgc.Modules.Tenancy.Tests.csproj" />
     <Project Path="tests/Sgc.Shared.Tests/Sgc.Shared.Tests.csproj" />

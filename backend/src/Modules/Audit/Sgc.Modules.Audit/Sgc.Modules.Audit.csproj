@@ -7,8 +7,10 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Integration tests of the table: its rights, its trigger and its row-level security (F1). -->
+    <!-- Integration tests of the table (F1) and of the chain's verification (F3). -->
     <InternalsVisibleTo Include="Sgc.IntegrationTests" />
+    <!-- Unit tests of the canonical form and the chain, with their golden files (F3). -->
+    <InternalsVisibleTo Include="Sgc.Modules.Audit.Tests" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\Shared\Sgc.Shared.Kernel\Sgc.Shared.Kernel.csproj" />
