@@ -25,3 +25,6 @@ web/src/api/schema.d.ts linguist-generated=true
 backend/artifacts/openapi/v1.json linguist-generated=true
 backend/**/Migrations/*.Designer.cs linguist-generated=true
 backend/**/Migrations/*ModelSnapshot.cs linguist-generated=true
+
+# The audit chain's golden files are compared byte for byte (ADR-0014): never normalized, still shown as text in diffs
+backend/tests/Sgc.Modules.Audit.Tests/Golden/** -text diff

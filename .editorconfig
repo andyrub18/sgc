@@ -23,6 +23,15 @@ indent_style = tab
 [*.{csproj,props,targets,slnx,xml,config,resx}]
 indent_size = 2
 
+# The audit chain's golden files are compared byte for byte (ADR-0014, .gitattributes): editors leave them as they are
+[backend/tests/Sgc.Modules.Audit.Tests/Golden/**]
+trim_trailing_whitespace = false
+insert_final_newline = unset
+charset = unset
+end_of_line = unset
+indent_style = unset
+indent_size = unset
+
 # EF Core migrations are generated: analyzers and style rules skip them
 [backend/**/Migrations/*.cs]
 generated_code = true

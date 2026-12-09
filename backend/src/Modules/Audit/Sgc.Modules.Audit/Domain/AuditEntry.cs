@@ -1,4 +1,7 @@
+using System.Globalization;
 using System.Net;
+using System.Net.Sockets;
+using System.Text.Json;
 using Sgc.Shared.Kernel;
 
 namespace Sgc.Modules.Audit.Domain;
@@ -10,6 +13,7 @@ namespace Sgc.Modules.Audit.Domain;
 /// <remarks>
 /// The database enforces it too (<c>audit.entries</c>, task F1): the application role may only insert and read, and a trigger refuses
 /// any update, delete or truncate. Entries are appended by the module itself, from the integration events other modules publish (task F2).
+/// <see cref="Chain"/> makes each new entry, and <see cref="AuditChain.VerifyAsync"/> checks the stored ones (task F3).
 /// </remarks>
 internal sealed class AuditEntry : ITenantOwned
 {
@@ -32,7 +36,10 @@ internal sealed class AuditEntry : ITenantOwned
     /// <summary>The length of a SHA-256 hash, in bytes.</summary>
     public const int HashLength = 32;
 
-    // For EF Core. The factory comes with the appender (task F2).
+    // UTC with whole microseconds, as timestamptz stores it.
+    private const string InstantFormat = "yyyy-MM-dd'T'HH:mm:ss.ffffff'Z'";
+
+    // For EF Core, and for Chain.
     private AuditEntry()
     {
     }
@@ -93,4 +100,170 @@ internal sealed class AuditEntry : ITenantOwned
 
     /// <summary>SHA-256 of <see cref="PrevHash"/> followed by the canonical JSON of the entry without its hash (ADR-0014).</summary>
     public byte[] Hash { get; private set; } = null!;
+
+    /// <summary>
+    /// The tenant's next entry, after <paramref name="previous"/>, or its first when that's <see langword="null"/>: numbered, linked and hashed.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The entry holds what Postgres will store, so that its hash is the one <see cref="AuditChain.VerifyAsync"/> computes from the stored row:
+    /// instants in UTC, cut to the microsecond (as Npgsql writes them), and an IPv6 address without its zone (which <c>inet</c> doesn't store).
+    /// </para>
+    /// <para>
+    /// A string longer than its column (<see cref="ActionMaxLength"/> and the others, in UTF-16 code units) is refused: Postgres would cut it silently
+    /// when the excess is spaces, and the stored entry would never match its hash. Cutting strings to their column, and removing NUL characters,
+    /// which Postgres refuses, are the appender's (task F2b).
+    /// <paramref name="previous"/> is the tenant's last entry, which the appender reads under the append lock.
+    /// <paramref name="tenantId"/> is set here, since the hash covers it; saving still refuses an entry of another tenant than the context's.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">An id is empty, or a string is longer than its column.</exception>
+    /// <exception cref="ArgumentException">
+    /// The action is empty, or <paramref name="data"/> isn't a JSON object that RFC 8785 accepts (no duplicate key or lone surrogate),
+    /// or it holds a number with more digits than a double keeps, such as an integer beyond 2^53: carry such a value as a string.
+    /// </exception>
+    internal static AuditEntry Chain(
+        AuditLink? previous,
+        AuditEntryId id,
+        TenantId tenantId,
+        DateTimeOffset occurredAt,
+        DateTimeOffset recordedAt,
+        string action,
+        string data,
+        UserId? actorUserId = null,
+        string? actorDisplay = null,
+        UserId? onBehalfOfUserId = null,
+        string? subjectType = null,
+        string? subjectId = null,
+        string? subjectDisplay = null,
+        IPAddress? ip = null,
+        string? userAgent = null,
+        string? correlationId = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(id.Value, Guid.Empty, nameof(id));
+        ArgumentOutOfRangeException.ThrowIfEqual(tenantId.Value, Guid.Empty, nameof(tenantId));
+        ArgumentException.ThrowIfNullOrWhiteSpace(action);
+        FitsItsColumn(action, ActionMaxLength, nameof(action));
+        FitsItsColumn(actorDisplay, ActorDisplayMaxLength, nameof(actorDisplay));
+        FitsItsColumn(subjectType, SubjectTypeMaxLength, nameof(subjectType));
+        FitsItsColumn(subjectId, SubjectIdMaxLength, nameof(subjectId));
+        FitsItsColumn(subjectDisplay, SubjectDisplayMaxLength, nameof(subjectDisplay));
+        FitsItsColumn(userAgent, UserAgentMaxLength, nameof(userAgent));
+        FitsItsColumn(correlationId, CorrelationIdMaxLength, nameof(correlationId));
+        using (ParseData(data))
+        {
+        }
+
+        var entry = new AuditEntry
+        {
+            Id = id,
+            TenantId = tenantId,
+            Seq = (previous?.Seq ?? 0) + 1,
+            OccurredAt = AsStored(occurredAt),
+            RecordedAt = AsStored(recordedAt),
+            ActorUserId = actorUserId,
+            ActorDisplay = actorDisplay,
+            OnBehalfOfUserId = onBehalfOfUserId,
+            Action = action,
+            SubjectType = subjectType,
+            SubjectId = subjectId,
+            SubjectDisplay = subjectDisplay,
+            Data = data,
+            Ip = AsStored(ip),
+            UserAgent = userAgent,
+            CorrelationId = correlationId,
+            PrevHash = previous?.Hash.ToArray() ?? AuditChain.GenesisHash.ToArray(),
+        };
+        entry.Hash = AuditChain.Hash(entry.PrevHash, entry.CanonicalForm());
+        return entry;
+    }
+
+    /// <summary>
+    /// The entry without its two hashes, in canonical JSON (RFC 8785, <see cref="CanonicalJson"/>), which its <see cref="Hash"/> covers.
+    /// This form is hashed for good, so it never changes (golden files in Sgc.Modules.Audit.Tests):
+    /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    /// <item>one member per column but <c>prev_hash</c> and <c>hash</c>, named as the column, always present: <c>null</c> when empty;</item>
+    /// <item>ids as lowercase UUID strings, <c>seq</c> as a number, <c>ip</c> as text (<c>203.0.113.7</c>, <c>2001:db8::1</c>);</item>
+    /// <item>instants in UTC with exactly six decimals of a second, cut rather than rounded: <c>2026-12-09T20:30:00.123456Z</c>;</item>
+    /// <item><c>data</c> as the JSON object itself, in canonical form, never as the stored text: <c>jsonb</c> keeps neither the keys' order nor the spacing.
+    /// Its numbers must have no more digits than a double keeps (<see cref="CanonicalJson.ExactNumbers"/>), so that the hash covers every digit <c>jsonb</c> stores.</item>
+    /// </list>
+    /// </remarks>
+    /// <exception cref="ArgumentException">The entry holds what the canonical form refuses, which <see cref="Chain"/> never makes.</exception>
+    internal byte[] CanonicalForm()
+    {
+        using var data = ParseData(Data);
+        var json = new CanonicalJson { ExactNumbers = true };
+        json.WriteObject(
+        [
+            Member("id", writer => writer.WriteString(Uuid(Id.Value))),
+            Member("tenant_id", writer => writer.WriteString(Uuid(TenantId.Value))),
+            Member("seq", writer => writer.WriteNumber(Seq)),
+            Member("occurred_at", writer => writer.WriteString(Instant(OccurredAt))),
+            Member("recorded_at", writer => writer.WriteString(Instant(RecordedAt))),
+            Member("actor_user_id", writer => writer.WriteString(Uuid(ActorUserId?.Value))),
+            Member("actor_display", writer => writer.WriteString(ActorDisplay)),
+            Member("on_behalf_of_user_id", writer => writer.WriteString(Uuid(OnBehalfOfUserId?.Value))),
+            Member("action", writer => writer.WriteString(Action)),
+            Member("subject_type", writer => writer.WriteString(SubjectType)),
+            Member("subject_id", writer => writer.WriteString(SubjectId)),
+            Member("subject_display", writer => writer.WriteString(SubjectDisplay)),
+            Member("data", writer => writer.WriteValue(data.RootElement)),
+            Member("ip", writer => writer.WriteString(Ip?.ToString())),
+            Member("user_agent", writer => writer.WriteString(UserAgent)),
+            Member("correlation_id", writer => writer.WriteString(CorrelationId)),
+        ]);
+        return json.ToUtf8();
+    }
+
+    // A UTF-16 length is never less than the number of characters Postgres counts, so a string within it fits.
+    private static void FitsItsColumn(string? value, int maxLength, string paramName)
+    {
+        if (value is not null)
+        {
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value.Length, maxLength, paramName);
+        }
+    }
+
+    private static KeyValuePair<string, Action<CanonicalJson>> Member(string name, Action<CanonicalJson> write) => KeyValuePair.Create(name, write);
+
+    private static string Uuid(Guid value) => value.ToString("D", CultureInfo.InvariantCulture);
+
+    private static string? Uuid(Guid? value) => value is { } guid ? Uuid(guid) : null;
+
+    private static string Instant(DateTimeOffset value) => value.UtcDateTime.ToString(InstantFormat, CultureInfo.InvariantCulture);
+
+    private static DateTimeOffset AsStored(DateTimeOffset instant)
+    {
+        var utc = instant.ToUniversalTime();
+        return utc.AddTicks(-(utc.Ticks % TimeSpan.TicksPerMicrosecond));
+    }
+
+    // ScopeId throws on an IPv4 address, so the family is checked first.
+    private static IPAddress? AsStored(IPAddress? address) =>
+        address is { AddressFamily: AddressFamily.InterNetworkV6 } && address.ScopeId != 0 ? new IPAddress(address.GetAddressBytes()) : address;
+
+    private static JsonDocument ParseData(string data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(data);
+        }
+        catch (JsonException error)
+        {
+            throw new ArgumentException("An entry's data isn't JSON.", nameof(data), error);
+        }
+
+        if (document.RootElement.ValueKind != JsonValueKind.Object)
+        {
+            document.Dispose();
+            throw new ArgumentException("An entry's data is a JSON object.", nameof(data));
+        }
+
+        return document;
+    }
 }

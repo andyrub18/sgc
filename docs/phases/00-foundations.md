@@ -829,8 +829,9 @@ Dockerfile
       An envelope id as the entry's id must be a UUIDv7 (ADR-0014): check how the Host's Wolverine generates them.
     - `occurred_at` and `recorded_at` have no database default, since both are hashed: the appender sets them (`TimeProvider` for `recorded_at`).
       `timestamptz` keeps whole microseconds, and a `DateTimeOffset` has 100 ns ticks: the appender truncates both to the microsecond before hashing.
-    - Postgres refuses, rather than cuts, a string longer than its column (22001), and a NUL character in text or `jsonb`. Either would fail every retry
-      and leave a gap in the log. Before hashing, the appender cuts each string to its `AuditEntry.*MaxLength`, removes NUL characters,
+    - Postgres refuses a string longer than its column (22001), and a NUL character in text or `jsonb`. Either would fail every retry
+      and leave a gap in the log. Correction from F3: it doesn't refuse an overlong string whose excess is spaces, it cuts it silently,
+      which would leave an entry that never matches its hash, so `AuditEntry.Chain` refuses any string longer than its column. Before hashing, the appender cuts each string to its `AuditEntry.*MaxLength`, removes NUL characters,
       and drops an IPv6 zone id, which `inet` doesn't store.
     - `seq` has no sequence: the appender numbers a tenant's entries from 1 under the advisory lock.*
   - *For F3: `jsonb` keeps neither the keys' order nor the spacing, so the hash covers a canonical form computed from the values, never from the JSON text:
@@ -926,9 +927,68 @@ Dockerfile
     The handler can read the actor's display name through a query, but not the request's IP, user agent or correlation id: it runs outside the request.
     Decide how they travel with the event through the outbox before writing the handler (`/adr`).
   - Until then nothing handles these events (Wolverine logs "no route"), and they aren't stored.*
-- [ ] **F3** RFC 8785-style canonical JSON plus SHA-256 chaining, with **golden-file tests**. `GET /api/v1/audit/verify` (`audit.verify`) reports the first broken link.
+- [x] **F3** RFC 8785-style canonical JSON plus SHA-256 chaining, with **golden-file tests**. `GET /api/v1/audit/verify` (`audit.verify`) reports the first broken link.
 
   *It comes before F2b, which hashes with it, so its tests build their chains without the appender.*
+
+  *Done in the Audit module (`Domain/CanonicalJson`, `AuditEntry.Chain`, `AuditChain`, `Features/VerifyChain`):*
+  - *The hash (ADR-0014) is `SHA-256(prev_hash ‖ canonical form)`, and a tenant's first entry has 32 zero bytes as its `prev_hash`.
+    The canonical form is hashed for good, so it never changes:
+    - an RFC 8785 JSON object with one member per column but `prev_hash` and `hash`, named as the column, always present (`null` when empty). `tenant_id` is in it;
+    - ids as lowercase UUIDs, `seq` as a number, `ip` as `IPAddress.ToString()` (`203.0.113.7`, `2001:db8::1`, `::ffff:192.0.2.1`);
+    - instants in UTC with exactly six decimals, cut rather than rounded (`2026-12-09T20:30:00.123456Z`);
+    - `data` as the JSON object itself in canonical form, never as the stored text, since `jsonb` keeps neither the keys' order nor the spacing.*
+  - *`CanonicalJson` is our own RFC 8785 writer (about 300 lines with its comments, no package: rule 7). It sorts keys by UTF-16 code units, writes numbers
+    as ECMA-262 does, and refuses what the RFC refuses: a duplicate key, a lone surrogate, NaN or an infinity.
+    For the audit log it's stricter than the RFC (`ExactNumbers`): it refuses a number with more digits than a double keeps (`9007199254740993`, `2.0000000000000001`),
+    which the RFC rounds. `jsonb` stores every digit, so the hash must cover them all: otherwise an edit of a digit that rounding drops would leave the chain intact.
+    The same number written another way is accepted (`1.50`, `15e-1`), and Postgres's own output (`1.50`, `1000000000000000000000` for `1e21`) verifies.*
+  - *`AuditEntry.Chain(previous, …)` makes the tenant's next entry: `seq` and `prev_hash` from the previous link (or 1 and the zero bytes), then the hash.
+    It holds what Postgres stores, so its hash is the one verify computes from the row: instants in UTC cut to the microsecond, and no IPv6 zone.
+    It refuses a string longer than its column (in UTF-16 code units, never fewer than the characters Postgres counts), which Postgres would cut silently
+    when the excess is spaces. It takes the tenant as an argument, since the hash covers it: saving still refuses an entry of another tenant than the context's.*
+  - *`GET /api/v1/audit/verify` (`audit.verify`, in `AuditPermissions`; `sgc-admin` only in Phase 0) reads the tenant's entries one at a time in `seq` order
+    and stops at the first broken link. The answer is a 200, broken or not:
+    `{ intact, verifiedEntries, head: { seq, hash } | null, brokenLink: { seq, problem } | null }`, the hash in lowercase hex.
+    The hash has no secret (ADR-0014): rewriting every entry from any point to the end, hashes included, or removing the last ones, leaves a chain that verifies.
+    Only a head noted down earlier shows it, and Phase 5 anchors the head elsewhere. It checks each entry, in this order:
+    1. `seq_gap`: its `seq` isn't the previous entry's plus 1, or 1 for the first;
+    2. `prev_hash_mismatch`: its `prev_hash` isn't the previous entry's hash, or the zero bytes for the first;
+    3. `hash_mismatch`: its hash isn't that of its content, or it holds what `Chain` never makes. That's data the canonical form refuses, or a row that
+       can't even be read: a nil UUID for an id, an instant beyond the year 9999 (`timestamptz` holds it, `DateTimeOffset` doesn't), or an address
+       with a netmask. Npgsql reads `203.0.113.7/8` as the address alone, so the module maps `ip` through `NpgsqlInet` and refuses a netmask.
+       Such a row breaks the chain right after the last intact entry, whatever `seq` it holds. Any other failure while reading, such as a lost connection, is a 500.*
+  - *For F2b, the appender:
+    - cuts each string to its `AuditEntry.*MaxLength` and removes NUL characters, which `Chain` leaves to it (F1's notes);
+    - carries in `data`, as strings, any integer beyond 2^53 and any decimal that must stay exact, such as an amount: `Chain` refuses them as numbers;
+    - reads the tenant's last link (`seq`, `hash`) under the advisory lock and passes it to `Chain`;
+    - decides what `ApiHost` (Sgc.IntegrationTests) runs: it calls `AddAuditModule` since F3, so once that registers `AuditFactHandler`, a host with `RecordEvents`
+      would run both the real handler and the recording stand-ins that `backend.md` says replace it.*
+  - *Tests:
+    - unit, in the new `Sgc.Modules.Audit.Tests` project (`CanonicalJsonTests`, `AuditEntryTests`, `AuditChainTests`):
+      - the RFC's sample (section 3.2.3) and its UTF-8 bytes (3.2.4), its key-sorting example, the 24 number rows of Appendix B, the switches to an exponent,
+        string escapes, and what the RFC refuses;
+      - strict numbers: refused, and the same number written another way accepted;
+      - an entry's exact canonical string, its numbering and link, instants, the IPv6 zone, addresses written in their RFC 5952 form,
+        strings longer than their column, and refused details;
+      - each break found at its first link: a removed entry or first entry, a changed entry, a changed entry whose hash was computed again,
+        a first entry that doesn't link to the zero bytes, details the chain never holds (a digit that rounding drops, `1e400`, an array),
+        and an entry that can't be read. Any other failure while reading goes up;
+    - golden files (`AuditChainGoldenTests`; `Golden/entries.jsonl` and `Golden/chain.txt`): five entries with every column filled or empty,
+      instants with an offset and finer than a microsecond, IPv4 and IPv6, escapes and Creole text, keys that sort differently by UTF-16 code units
+      than by code points, nested values and numbers. Tests read them and never write them, and `.gitattributes` keeps Git from normalizing them.
+      An independent script (Python's `json` and `hashlib`) checked them once and found the same canonical lines and hashes;
+    - integration (`VerifyAuditChainTests`, Postgres as `sgc_app`): a chain saved through the module verifies after the round trip through `jsonb`, `timestamptz`
+      and `inet`. Each change made behind the application's back is found at its first link: an edited number (`11`, a digit a double drops, `1e400`),
+      an edit whose hash was computed again, a deleted entry, and an edit into what can't be read (a nil id or actor, the year 10000, a netmask).
+      Another tenant's broken chain doesn't show. 403 without `audit.verify`, 401 without a session;
+    - Mutation testing: each of 7 changes made a test fail: the IPv6 zone kept (integration), keys sorted in reverse (RFC and golden tests),
+      strict numbers off (unit, and integration against Postgres), a refused entry not counted as a `hash_mismatch` (unit), no catch while reading (unit),
+      no length check (unit), and `ip` mapped without `NpgsqlInet` (integration). Sorting with the culture's comparison doesn't build (CA1309).*
+  - *Reviewed by `architecture-reviewer`: no blocker. Fixed from its findings: rows that can't be read (a 500 instead of a broken link), strings Postgres cuts
+    silently, the netmask Npgsql drops (it asked for a test, which found the gap), the chain's limits stated plainly, problem codes defined by what verify found,
+    `backend.md`'s tenant rule, and the address forms pinned. Left as they are: `problem` stays a string in the OpenAPI document, and the canonical form
+    is described here and in the code, not in an ADR (see the PR).*
 - [ ] **F4** `GET /api/v1/audit/entries` (`audit.read`): keyset pagination on `seq`, `pageSize` ≤ 100, filters on action and date range.
 
   *From D5, for F3 and F4: `AddAuditModule` registers `AuditPermissions`' constants with `services.AddPermissions(...)`.
@@ -1359,6 +1419,12 @@ Items discovered during Phase 0 that belong to later phases.
 - **Phase 5, the retention purge and the audit log's triggers.** The purge runs as `sgc_migrator` (ADR-0014), and F1's triggers refuse its `DELETE` too.
   Its procedure disables `entries_append_only` inside its own transaction (`ALTER TABLE audit.entries DISABLE TRIGGER …`, which the owner may run
   and a rollback undoes; it also holds back appends until the commit), deletes, writes the checkpoint entry, and enables the trigger again before committing.
+  Verify (F3) then starts from the checkpoint: it expects a chain to start at `seq` 1 with the zero bytes, and would report the first kept entry as a `seq_gap`.
+- **Before the on-premise release, the verify CLI (ADR-0014).** ADR-0014 plans a CLI command next to `GET /api/v1/audit/verify`, so that an auditor or an operator
+  can check a chain without the web app. F3 built the endpoint only. The command reuses `AuditChain` and `CanonicalJson`, reads as a role that row-level security
+  limits to the tenant, and has its own tests against the golden files.
+- **When a tenant's log grows large, verification as a background job.** `GET /api/v1/audit/verify` reads the whole chain in one request, which suits Phase 0's volumes.
+  For a large tenant, run it as a job that stores its result, and let the endpoint report the latest run.
 - **Phase 5, on-premise: creating the one tenant outside Development.** The Host's `appsettings.json` sets `Tenancy:Mode=Single`,
   but only the Development seeder creates a tenant (E1). A production install that sets `Tenancy:DefaultTenantSlug` would answer every request
   with a 404 `tenancy.tenant.not_found`. The installer, or a step of the migration service, creates the tenant that the setting names, and audits it.

@@ -275,10 +275,109 @@
           }
         ]
       }
+    },
+    "/api/v1/audit/verify": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "operationId": "VerifyAuditChain",
+        "responses": {
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditChainResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": [ ]
+          }
+        ]
+      }
     }
   },
   "components": {
     "schemas": {
+      "AuditChainResponse": {
+        "required": [
+          "intact",
+          "verifiedEntries",
+          "head",
+          "brokenLink"
+        ],
+        "type": "object",
+        "properties": {
+          "intact": {
+            "type": "boolean"
+          },
+          "verifiedEntries": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "head": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AuditLinkResponse"
+              }
+            ]
+          },
+          "brokenLink": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BrokenLinkResponse"
+              }
+            ]
+          }
+        }
+      },
+      "AuditLinkResponse": {
+        "required": [
+          "seq",
+          "hash"
+        ],
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "hash": {
+            "type": "string"
+          }
+        }
+      },
       "BrandingResponse": {
         "required": [
           "displayName",
@@ -290,6 +389,22 @@
             "type": "string"
           },
           "accentColor": {
+            "type": "string"
+          }
+        }
+      },
+      "BrokenLinkResponse": {
+        "required": [
+          "seq",
+          "problem"
+        ],
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "problem": {
             "type": "string"
           }
         }
@@ -520,6 +635,9 @@
     }
   },
   "tags": [
+    {
+      "name": "audit"
+    },
     {
       "name": "bff"
     },

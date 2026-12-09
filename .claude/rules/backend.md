@@ -66,6 +66,8 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
   Saving publishes them (see Messaging). In-module domain events (ADR-0010) have no dispatcher yet: the first phase that needs one adds it.
 - Tenant-owned entities implement `ITenantOwned` (Kernel) with `public TenantId TenantId { get; private set; }`. Domain code never sets it:
   saving stamps the current tenant, and refuses an entity of another tenant or a changed tenant.
+  The one exception is an entity whose hash covers its tenant, the audit log's `AuditEntry` (F3): its factory takes the tenant, which the caller reads
+  from `ITenantContext`, and saving still refuses another tenant's.
 
 ## Endpoints
 

@@ -1,8 +1,12 @@
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Sgc.Modules.Audit.Contracts;
+using Sgc.Modules.Audit.Features.VerifyChain;
 using Sgc.Modules.Audit.Infrastructure;
+using Sgc.Shared.Infrastructure.Http;
 using Sgc.Shared.Infrastructure.Persistence;
+using Sgc.Shared.Infrastructure.Security;
 
 namespace Sgc.Modules.Audit;
 
@@ -12,9 +16,11 @@ namespace Sgc.Modules.Audit;
 /// </summary>
 public static class AuditModule
 {
-    /// <summary>Registers the module's services, its persistence included.</summary>
+    /// <summary>Registers the module's services, its persistence included, and its permissions in the catalog (D5, ADR-0007).</summary>
     public static IServiceCollection AddAuditModule(this IServiceCollection services, IConfiguration configuration) =>
-        services.AddAuditPersistence(configuration);
+        services
+            .AddAuditPersistence(configuration)
+            .AddPermissions(AuditPermissions.Verify);
 
     /// <summary>
     /// Registers the module's DbContext and development seeders, and nothing else: the migration service calls only this,
@@ -23,6 +29,11 @@ public static class AuditModule
     public static IServiceCollection AddAuditPersistence(this IServiceCollection services, IConfiguration configuration) =>
         services.AddModuleDbContext<AuditDbContext>(configuration, AuditDbContext.Schema);
 
-    /// <summary>Maps the module's HTTP endpoints.</summary>
-    public static IEndpointRouteBuilder MapAuditEndpoints(this IEndpointRouteBuilder endpoints) => endpoints;
+    /// <summary>Maps the module's HTTP endpoints: <c>/api/v1/audit/verify</c> (task F3).</summary>
+    public static IEndpointRouteBuilder MapAuditEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapApiGroup("audit")
+            .MapVerifyChain();
+        return endpoints;
+    }
 }
