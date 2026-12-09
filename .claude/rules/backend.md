@@ -21,8 +21,10 @@ Modules/<Name>/Sgc.Modules.<Name>/
 Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and other modules' Contracts. Identity.Contracts references
                      no other module's: every Contracts project may use its UserId, so a reference back would be a cycle
   Events/            integration events: public sealed records, past tense (VersionBecameEffective)
-  Queries/           in-process query interfaces for other modules (I<Name>Queries)
-  <Name>Permissions.cs  permission constants ("<module>.<resource>.<action>"), such as IdentityPermissions
+  Queries/           in-process query interfaces for other modules (I<Name>Queries). A query on a global table takes the tenant
+                     from ITenantContext, never as an argument (ITenancyQueries)
+  <Name>Permissions.cs  permission constants ("<module>.<resource>.<action>"), such as IdentityPermissions. Add<Name>Module
+                     registers every one in the permission catalog with AddPermissions
 ```
 
 ## C# style
@@ -81,8 +83,8 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
     The Scalar API reference is at `/scalar/v1` in Development, with its telemetry, AI chat and MCP integration off. Each build of the Host writes the document to
     `backend/artifacts/openapi/v1.json`, which the web client is generated from: commit it with the regenerated client.
     The Host writes it with `--write-openapi-document <path>` and exits without starting, so it maps every endpoint before `TryWriteApiDocumentAsync`.
-    That build also fails when an endpoint breaks one of three rules: an `/api` endpoint outside `MapApiGroup`, request validators that never run,
-    or a `TenantId` bound from the request.
+    That build also fails when an endpoint breaks one of four rules: an `/api` endpoint outside `MapApiGroup`, request validators that never run,
+    a `TenantId` bound from the request, or a permission outside the catalog (D5).
 - Every endpoint: `.RequirePermission(<Module>Permissions.X)`, `.WithName(...)`, `.Produces<T>()`, `.ProducesProblem(...)`,
   and `.ProducesValidationProblem()` when its request has a validator.
   Resource-level checks go in the handler through `IAuthorizationService` with the resource.
@@ -93,6 +95,9 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
     and Scalar outside Production (I2's allow-list).
   - A permission is a constant in the module's Contracts: lowercase segments separated by dots, two or more, usually `<module>.<resource>.<action>`
     (`audit.read` has two). Name read permissions `….read`.
+  - The module's `Add<Name>Module` registers each of its permissions in the catalog (D5): `services.AddPermissions(TenancyPermissions.BrandingRead, …)`.
+    A name registered twice throws. The Host's build refuses an endpoint whose permission isn't in the catalog (`TryWriteApiDocumentAsync`).
+    `GET /bff/user` lists the catalog's permissions that the user holds, so the SPA can hide what they can't do.
   - `IPermissionResolver` decides, in the request's scope. `AddPermissionAuthorization<TResolver>()` registers the only one. Until the Access module (Phase 1),
     Identity's `TemporaryPermissionResolver` gives every permission to the Keycloak realm role `sgc-admin`, and to every signed-in user the read permissions
     (except the audit module's, ADR-0007) and `identity.me.manage`.

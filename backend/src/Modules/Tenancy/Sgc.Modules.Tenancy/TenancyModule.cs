@@ -2,10 +2,13 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Sgc.Modules.Tenancy.Contracts;
+using Sgc.Modules.Tenancy.Contracts.Queries;
 using Sgc.Modules.Tenancy.Features.Branding;
 using Sgc.Modules.Tenancy.Infrastructure;
 using Sgc.Shared.Infrastructure.Http;
 using Sgc.Shared.Infrastructure.Persistence;
+using Sgc.Shared.Infrastructure.Security;
 using Sgc.Shared.Infrastructure.Tenancy;
 using Sgc.Shared.Infrastructure.Validation;
 
@@ -18,13 +21,20 @@ namespace Sgc.Modules.Tenancy;
 public static class TenancyModule
 {
     /// <summary>
-    /// Registers the module's services, its persistence included, and the tenant resolution of requests (<c>Tenancy</c> settings, ADR-0005),
-    /// which finds tenants through this module. The Host adds the middleware with <c>UseTenantResolution()</c>.
+    /// Registers the module's services, its persistence included:
+    /// <list type="bullet">
+    /// <item>the tenant resolution of requests (<c>Tenancy</c> settings, ADR-0005), which finds tenants through this module.
+    /// The Host adds the middleware with <c>UseTenantResolution()</c>;</item>
+    /// <item>its permissions, in the catalog (D5, ADR-0007);</item>
+    /// <item><see cref="ITenancyQueries"/>, for the other modules: the current tenant's branding (D5).</item>
+    /// </list>
     /// </summary>
     public static IServiceCollection AddTenancyModule(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddTenancyPersistence(configuration);
         services.TryAddScoped<ITenantDirectory, TenantDirectory>();
+        services.AddScoped<ITenancyQueries, TenancyQueries>();
+        services.AddPermissions(TenancyPermissions.BrandingRead, TenancyPermissions.BrandingManage);
         services.AddRequestValidators(typeof(TenancyModule).Assembly);
         return services.AddTenantResolution(configuration);
     }

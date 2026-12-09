@@ -294,6 +294,21 @@
           }
         }
       },
+      "CurrentTenantResponse": {
+        "required": [
+          "displayName",
+          "accentColor"
+        ],
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "accentColor": {
+            "type": "string"
+          }
+        }
+      },
       "CurrentUserResponse": {
         "required": [
           "id",
@@ -301,7 +316,9 @@
           "email",
           "locale",
           "theme",
-          "tourCompleted"
+          "tourCompleted",
+          "tenant",
+          "permissions"
         ],
         "type": "object",
         "properties": {
@@ -331,6 +348,15 @@
           },
           "tourCompleted": {
             "type": "boolean"
+          },
+          "tenant": {
+            "$ref": "#/components/schemas/CurrentTenantResponse"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.OpenApi;
 using Scalar.AspNetCore;
+using Sgc.Shared.Infrastructure.Security;
 using Sgc.Shared.Infrastructure.Validation;
 using Sgc.Shared.Kernel;
 
@@ -119,7 +120,8 @@ public static partial class ApiExtensions
     /// <list type="bullet">
     /// <item>every <c>/api</c> endpoint is in a <see cref="MapApiGroup"/> group, so it requires <c>X-CSRF</c>;</item>
     /// <item>every endpoint whose argument has request validators runs them;</item>
-    /// <item>no endpoint reads a <see cref="TenantId"/> from the request: the tenant comes from <c>ITenantContext</c> (ADR-0005).</item>
+    /// <item>no endpoint reads a <see cref="TenantId"/> from the request: the tenant comes from <c>ITenantContext</c> (ADR-0005);</item>
+    /// <item>every permission that an endpoint requires is in the <see cref="PermissionCatalog"/> (ADR-0007, D5).</item>
     /// </list>
     /// The file is replaced in one move, so a failed run never leaves half a document.
     /// </remarks>
@@ -191,11 +193,13 @@ public static partial class ApiExtensions
                 .Select(endpoint => $"{endpoint} has request validators that never run: map it in MapApiGroup, or add WithRequestValidation()."),
             .. FindOperationsReadingTheTenantId(operations)
                 .Select(operation => $"{operation} reads a tenant id from the request: the tenant comes from ITenantContext (ADR-0005)."),
+            .. PermissionAuthorization.FindUncataloguedPermissions(endpoints, app.Services.GetService<PermissionCatalog>() ?? PermissionCatalog.Empty)
+                .Select(permission => $"{permission} is not in the permission catalog: register it with AddPermissions in its module (ADR-0007)."),
         ];
 
         if (problems.Length > 0)
         {
-            throw new InvalidOperationException($"The endpoints break the API rules (C6):{Environment.NewLine}{string.Join(Environment.NewLine, problems)}");
+            throw new InvalidOperationException($"The endpoints break the API rules (C6, D5):{Environment.NewLine}{string.Join(Environment.NewLine, problems)}");
         }
     }
 

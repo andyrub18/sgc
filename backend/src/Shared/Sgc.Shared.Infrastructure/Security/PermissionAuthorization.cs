@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -8,7 +9,7 @@ namespace Sgc.Shared.Infrastructure.Security;
 
 /// <summary>
 /// Endpoint permissions (ADR-0007, task D4): <see cref="RequirePermission{TBuilder}"/> on every endpoint, checked by the authorization middleware
-/// against the registered <see cref="IPermissionResolver"/>.
+/// against the registered <see cref="IPermissionResolver"/>, and the <see cref="PermissionCatalog"/> that modules fill (task D5).
 /// </summary>
 public static partial class PermissionAuthorization
 {
@@ -29,11 +30,7 @@ public static partial class PermissionAuthorization
         where TBuilder : IEndpointConventionBuilder
     {
         ArgumentNullException.ThrowIfNull(builder);
-        if (permission is null || !PermissionName().IsMatch(permission))
-        {
-            throw new ArgumentException(
-                $"'{permission}' is not a permission: use lowercase segments separated by dots, such as tenancy.branding.manage.", nameof(permission));
-        }
+        ThrowIfNotAPermission(permission, nameof(permission));
 
         var policy = new AuthorizationPolicyBuilder()
             .RequireAuthenticatedUser()
@@ -45,7 +42,7 @@ public static partial class PermissionAuthorization
 
     /// <summary>
     /// Registers authorization with the permission check: <typeparamref name="TResolver"/> as the scoped <see cref="IPermissionResolver"/>,
-    /// and the 403 with its own code for a missing permission. Register it once, in the module that owns permissions.
+    /// the 403 with its own code for a missing permission, and the <see cref="PermissionCatalog"/>. Register it once, in the module that owns permissions.
     /// </summary>
     /// <exception cref="InvalidOperationException">A resolver is already registered. Otherwise the last one would win without a word,
     /// and the Phase 0 resolver could stay in force beside the Access module's (Phase 1).</exception>
@@ -63,7 +60,64 @@ public static partial class PermissionAuthorization
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAuthorizationHandler, PermissionAuthorizationHandler>());
         services.Replace(ServiceDescriptor.Singleton<IAuthorizationMiddlewareResultHandler, PermissionDeniedResultHandler>());
         services.AddScoped<IPermissionResolver, TResolver>();
+        AddPermissionCatalog(services);
         return services;
+    }
+
+    /// <summary>
+    /// Adds a module's permissions to the <see cref="PermissionCatalog"/> (ADR-0007, task D5): every constant of its <c>&lt;Name&gt;Permissions</c> class.
+    /// Call it in the module's <c>Add&lt;Name&gt;Module</c>.
+    /// </summary>
+    /// <exception cref="ArgumentException">A name isn't lowercase segments separated by dots, as <see cref="RequirePermission{TBuilder}"/> requires.</exception>
+    /// <exception cref="InvalidOperationException">A name is already in the catalog: each permission belongs to one module, which registers it once.</exception>
+    public static IServiceCollection AddPermissions(this IServiceCollection services, params IEnumerable<string> permissions)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(permissions);
+
+        var registered = services
+            .Select(service => service.ImplementationInstance)
+            .OfType<PermissionRegistration>()
+            .Select(registration => registration.Name)
+            .ToHashSet(StringComparer.Ordinal);
+
+        foreach (var permission in permissions)
+        {
+            ThrowIfNotAPermission(permission, nameof(permissions));
+            if (!registered.Add(permission))
+            {
+                throw new InvalidOperationException($"The permission {permission} is already in the catalog: register each permission once, in its module.");
+            }
+
+            services.AddSingleton(new PermissionRegistration(permission));
+        }
+
+        AddPermissionCatalog(services);
+        return services;
+    }
+
+    /// <summary>
+    /// The endpoints that require a permission outside <paramref name="catalog"/>, as <c>endpoint: permission</c>.
+    /// A misspelled constant, or a module's permission it forgot to register, would otherwise be one that no role can hold, and that <c>GET /bff/user</c> never lists.
+    /// </summary>
+    internal static IEnumerable<string> FindUncataloguedPermissions(IEnumerable<Endpoint> endpoints, PermissionCatalog catalog) =>
+        from endpoint in endpoints
+        from policy in endpoint.Metadata.GetOrderedMetadata<AuthorizationPolicy>()
+        from requirement in policy.Requirements.OfType<PermissionRequirement>()
+        where !catalog.Contains(requirement.Permission)
+        select $"{endpoint.DisplayName}: {requirement.Permission}";
+
+    // A singleton that collects the modules' registrations, whichever order they come in. An app without registrations gets an empty catalog.
+    private static void AddPermissionCatalog(IServiceCollection services) =>
+        services.TryAddSingleton(provider => new PermissionCatalog(provider.GetServices<PermissionRegistration>().Select(registration => registration.Name)));
+
+    private static void ThrowIfNotAPermission(string? permission, string parameterName)
+    {
+        if (permission is null || !PermissionName().IsMatch(permission))
+        {
+            throw new ArgumentException(
+                $"'{permission}' is not a permission: use lowercase segments separated by dots, such as tenancy.branding.manage.", parameterName);
+        }
     }
 
     // Two segments or more, as in documents.publish (ADR-0007) and tenancy.branding.manage.

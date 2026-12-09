@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Sgc.Modules.Identity.Contracts;
+using Sgc.Modules.Tenancy.Contracts;
 using Sgc.Modules.Tenancy.Contracts.Events;
 using Sgc.Shared.Kernel;
 
