@@ -1,0 +1,200 @@
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Sgc.IntegrationTests.Persistence;
+using Sgc.Modules.Identity;
+using Sgc.Modules.Identity.Domain;
+using Sgc.Modules.Identity.Infrastructure;
+using Sgc.Modules.Identity.Infrastructure.Authentication;
+using Sgc.Modules.Tenancy;
+using Sgc.Shared.Infrastructure;
+using Sgc.Shared.Infrastructure.Http;
+using Sgc.Shared.Infrastructure.Messaging;
+using Sgc.Shared.Infrastructure.Persistence;
+using Sgc.Shared.Infrastructure.Tenancy;
+using Sgc.Shared.Kernel;
+using Wolverine.Tracking;
+
+namespace Sgc.IntegrationTests.Identity;
+
+/// <summary>How a test Host differs from the default one.</summary>
+internal sealed record BffHostOptions
+{
+    /// <summary>A database that another Host already uses, so with the same Data Protection keys. By default, a new one.</summary>
+    public TestDatabase? Database { get; init; }
+
+    /// <summary>The tenant that every request resolves to (<c>Tenancy:Mode=Single</c>). The Host adds it to the database if it's missing.</summary>
+    public string TenantSlug { get; init; } = BffHost.DemoTenantSlug;
+
+    /// <summary>Another OpenID Connect authority than Keycloak.</summary>
+    public string? Authority { get; init; }
+
+    /// <summary>
+    /// Whether handlers record <c>UserSignedIn</c> and <c>UserSignedOut</c>. Without them, nothing handles the events, as in the Host until the audit module (F2).
+    /// </summary>
+    public bool RecordEvents { get; init; }
+}
+
+/// <summary>
+/// A Host on Kestrel, set up like the real one (Program.cs): error handling, tenant resolution, authentication and authorization,
+/// the Tenancy and Identity modules and messaging, connected as <c>sgc_app</c> to a database that the migration service's steps prepared.
+/// Its OpenID Connect provider is the Keycloak of <see cref="KeycloakFixture"/>, with the development realm.
+/// </summary>
+internal sealed class BffHost : IAsyncDisposable
+{
+    /// <summary>The tenant of the development environment (E1).</summary>
+    public const string DemoTenantSlug = "demo";
+
+    /// <summary>The Vite origin of the development realm's redirect URIs (task D1). <see cref="TestBrowser"/> maps it to the Host's real address.</summary>
+    public static readonly Uri PublicOrigin = new("http://localhost:3000");
+
+    private readonly WebApplication _app;
+
+    private BffHost(WebApplication app, TestDatabase database, TenantId tenantId, Uri address, TestClock clock)
+    {
+        _app = app;
+        Database = database;
+        TenantId = tenantId;
+        Address = address;
+        Clock = clock;
+    }
+
+    public TestDatabase Database { get; }
+
+    /// <summary>The id of the tenant that every request resolves to.</summary>
+    public TenantId TenantId { get; }
+
+    public Uri Address { get; }
+
+    public TestClock Clock { get; }
+
+    /// <summary>The events handled so far, on a Host that records them (<see cref="BffHostOptions.RecordEvents"/>).</summary>
+    public RecordedIdentityEvents Events => _app.Services.GetRequiredService<RecordedIdentityEvents>();
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public static async Task<BffHost> StartAsync(RolesDatabase roles, KeycloakFixture keycloak, BffHostOptions? options = null)
+    {
+        options ??= new BffHostOptions();
+        var database = options.Database ?? await roles.CreateDatabaseAsync(Ct);
+        var authority = options.Authority ?? keycloak.Authority;
+
+        // The migration service's steps, as sgc_migrator: Wolverine's storage, the modules' migrations, then the tenant (the development seeder).
+        // Running them again on a database that has them adds only a missing tenant.
+        var migratorSettings = Settings(database.Migrator, options.TenantSlug, authority, keycloak);
+        await using (var migrationService = new ServiceCollection()
+                         .AddSingleton(migratorSettings)
+                         .AddLogging()
+                         .AddTenancyPersistence(migratorSettings)
+                         .AddIdentityPersistence(migratorSettings)
+                         .BuildServiceProvider())
+        {
+            await DatabaseMigration.RunAsync(migrationService, seedDevelopmentData: true, Ct);
+        }
+
+        var tenantId = TenantId.From((await PostgresFixture.QueryAsync(
+            database.Superuser, $"SELECT id FROM tenancy.tenants WHERE slug = '{options.TenantSlug}'", reader => reader.GetGuid(0), Ct)).Single());
+
+        var clock = new TestClock();
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Logging.ClearProviders();
+        builder.Configuration.AddConfiguration(Settings(database.App, options.TenantSlug, authority, keycloak));
+        builder.Host.UseDefaultServiceProvider(serviceProvider => (serviceProvider.ValidateScopes, serviceProvider.ValidateOnBuild) = (true, true));
+        builder.Services
+            .AddSingleton<TimeProvider>(clock)
+            .AddErrorHandling()
+            .AddApi()
+            .AddSharedInfrastructure()
+            .AddMessaging()
+            .AddTenancyModule(builder.Configuration)
+            .AddIdentityModule(builder.Configuration);
+        if (options.RecordEvents)
+        {
+            builder.Services.AddMessageHandlers(typeof(BffHost).Assembly).AddSingleton<RecordedIdentityEvents>();
+        }
+
+        var app = builder.Build();
+        app.UseErrorHandling();
+        app.UseTenantResolution();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.MapIdentityEndpoints();
+        app.MapApiGroup("probe").MapGet("/", () => "ok").RequireAuthorization();
+        await app.StartAsync(Ct);
+
+        var address = new Uri(app.Services.GetRequiredService<IServer>().Features.GetRequiredFeature<IServerAddressesFeature>().Addresses.Single());
+        return new BffHost(app, database, tenantId, address, clock);
+    }
+
+    public TestBrowser Browser() => new(PublicOrigin, Address);
+
+    /// <summary>The ticket inside the browser's session cookie, decrypted with the Host's Data Protection keys.</summary>
+    public AuthenticationTicket ReadSessionTicket(TestBrowser browser)
+    {
+        ArgumentNullException.ThrowIfNull(browser);
+        var options = CookieOptions();
+        var context = new DefaultHttpContext();
+        context.Request.Headers.Cookie = browser.CookieHeader;
+        var cookie = options.CookieManager.GetRequestCookie(context, BffAuthentication.CookieName);
+        return options.TicketDataFormat.Unprotect(cookie) ?? throw new InvalidOperationException("The session cookie can't be read.");
+    }
+
+    /// <summary>A session cookie's value for <paramref name="ticket"/>, encrypted as the Host encrypts its own.</summary>
+    public string ProtectSessionTicket(AuthenticationTicket ticket) => CookieOptions().TicketDataFormat.Protect(ticket);
+
+    /// <summary>The users of the Host's tenant, read as a request of that tenant reads them.</summary>
+    public async Task<List<User>> UsersAsync()
+    {
+        await using var scope = _app.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantContext>().Set(TenantId);
+        return await scope.ServiceProvider.GetRequiredService<IdentityDbContext>().Users.AsNoTracking().ToListAsync(Ct);
+    }
+
+    /// <summary>Runs <paramref name="action"/>, then waits until every message it led to has been handled.</summary>
+    public Task<ITrackedSession> TrackAsync(Func<Task> action) =>
+        _app.TrackActivity(TimeSpan.FromSeconds(30)).ExecuteAndWaitAsync(_ => action());
+
+    public async ValueTask DisposeAsync()
+    {
+        await _app.StopAsync(CancellationToken.None);
+        await _app.DisposeAsync();
+    }
+
+    private static IConfiguration Settings(string connectionString, string tenantSlug, string authority, KeycloakFixture keycloak) =>
+        new ConfigurationBuilder()
+            .AddInMemoryCollection(
+            [
+                new($"ConnectionStrings:{ModuleDbContextRegistration.ConnectionStringName}", connectionString),
+                new("Tenancy:DefaultTenantSlug", tenantSlug),
+                new("IdentityProvider:Authority", authority),
+                new("IdentityProvider:ClientId", "sgc-web"),
+                new("IdentityProvider:ClientSecret", keycloak.ClientSecret),
+                new("Bff:PublicOrigin", PublicOrigin.GetLeftPart(UriPartial.Authority)),
+            ])
+            .Build();
+
+    private CookieAuthenticationOptions CookieOptions() =>
+        _app.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(BffAuthentication.CookieScheme);
+}
+
+/// <summary>A clock that starts now, for Keycloak's tokens, and moves forward when a test says so.</summary>
+internal sealed class TestClock : TimeProvider
+{
+    private TimeSpan _offset;
+
+    public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + _offset;
+
+    public void Advance(TimeSpan by) => _offset += by;
+}

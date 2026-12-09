@@ -7,8 +7,8 @@ using Microsoft.Extensions.Options;
 namespace Sgc.Modules.Identity.Infrastructure.Authentication;
 
 /// <summary>
-/// The session cookie's events (ADR-0006): no request is ever redirected to sign in, and a session ends at the latest
-/// <see cref="BffOptions.SessionAbsoluteTimeout"/> after sign-in, however active it is.
+/// The session cookie's events (ADR-0006): no request is ever redirected to sign in, a session ends at the latest
+/// <see cref="BffOptions.SessionAbsoluteTimeout"/> after sign-in, however active it is, and a session without SGC's claims ends at once.
 /// </summary>
 internal sealed class SessionCookieEvents(IOptions<BffOptions> options, TimeProvider clock) : CookieAuthenticationEvents
 {
@@ -46,14 +46,19 @@ internal sealed class SessionCookieEvents(IOptions<BffOptions> options, TimeProv
         return Task.CompletedTask;
     }
 
-    /// <summary>Ends a session past its absolute end, or without one, before the handler renews its cookie.</summary>
+    /// <summary>
+    /// Before the handler renews its cookie, ends a session past its absolute end or without one, and a session without <c>sgc:user_id</c>
+    /// and <c>sgc:tenant_id</c>, such as one started before task D3: the code behind every endpoint can count on both.
+    /// </summary>
     public override async Task ValidatePrincipal(CookieValidatePrincipalContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
 
         if (context.Properties.Items.TryGetValue(SessionEndsItem, out var value)
             && DateTimeOffset.TryParseExact(value, "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out var ends)
-            && clock.GetUtcNow() < ends)
+            && clock.GetUtcNow() < ends
+            && context.Principal is { } principal
+            && SessionClaims.HasSgcClaims(principal))
         {
             return;
         }
