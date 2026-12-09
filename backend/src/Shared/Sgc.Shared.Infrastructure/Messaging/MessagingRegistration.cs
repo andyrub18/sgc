@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Sgc.Shared.Infrastructure.Http;
 using Sgc.Shared.Infrastructure.Persistence;
 using Sgc.Shared.Infrastructure.Tenancy;
 using Wolverine;
@@ -73,6 +74,10 @@ public static class MessagingRegistration
 
         options.PersistMessagesWithPostgresqlUsingNamedConnection(ModuleDbContextRegistration.ConnectionStringName, Schema);
         options.AutoBuildMessageStorageOnStartup = AutoCreate.None;
+
+        // Strongly-typed ids as UUID strings, as the API writes them (C6). System.Text.Json can't set their get-only Value, so without this
+        // a message read back from the database (a restart, a scheduled retry, a replayed dead letter) would get empty ids.
+        options.UseSystemTextJsonForSerialization(json => json.Converters.Add(new StronglyTypedIdJsonConverter()));
 
         // A message published inside a transaction waits in the database until the commit, then runs from a durable queue.
         // Each handler of an event has its own queue, so a failing handler is retried alone (ADR-0019).

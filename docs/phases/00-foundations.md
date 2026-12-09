@@ -247,6 +247,13 @@ Dockerfile
     - It found that a concurrency conflict, an exception while storing events, or a transaction disposed without a commit let a later save or commit publish events of a change that never committed.
     - Fixed, with a test for each. Its reproductions failed before the fix.
     - What it found for later tasks is noted under C7, I1, I6 and the Follow-ups.*
+
+  *Fixed during E3 (2026-12-09), from E3's review: Wolverine serialized messages with its default System.Text.Json settings, which can't set a strongly-typed id's
+  get-only `Value`. The first delivery hands the handler the published object, so every test passed; but a message read back from the database
+  (after a restart, a scheduled retry, or a dead letter replayed) got empty ids, such as `UserSignedIn.UserId`. `AddMessaging` now gives Wolverine's
+  serializer the API's `StronglyTypedIdJsonConverter`: ids are UUID strings in envelopes too. `IntegrationEventSerializationTests` round-trips each event
+  through the Host's serializer (it failed before the fix), and fails when a module's event has no case there.
+  An envelope stored in a development database before the fix, still waiting, would now fail to read and go to the dead-letter table.*
 - [x] **C6 API conventions:**
   - `/api/v1/{module}` route groups and an `X-CSRF: 1` requirement filter on `/api`;
   - OpenAPI document at `/openapi/v1.json`, also generated at build time to `backend/artifacts/openapi/v1.json` for the drift check;
@@ -751,6 +758,7 @@ Dockerfile
   - *The tenant: the event is about the request's own tenant, which the outbox stamps on it, and its `TenantId` names it too (project owner, 2026-12-09).*
   - *Until the audit module (F2), nothing handles it: Wolverine finds no route and logs it, as for `UserSignedIn`, and the event isn't stored.
     So branding changes made before F2 ships are never audited: don't release between E3 and F2.*
+  - *From the review: Wolverine's serializer read strongly-typed ids back empty, for every event since C5. Fixed in its own commit (C5's note).*
   - *Tests:
     - unit, in `TenantTests`: the event with its before, after, user and time; one per change, each with its own before; none for the current values
       (trimmed and lowercased) or a refused value; none from `Create`;

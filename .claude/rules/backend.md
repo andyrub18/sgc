@@ -224,6 +224,9 @@ Wolverine (ADR-0010) with a durable inbox and outbox in the `wolverine` schema. 
 
 - **Integration events** are `public sealed record`s in the Contracts' `Events/`, named in the past tense, implementing `IIntegrationEvent` (Kernel).
   They evolve by addition only. A breaking change means a new event type.
+  - Wolverine stores them as JSON (System.Text.Json, with strongly-typed ids as UUID strings). The first delivery hands the handler the published object,
+    so only a message read back from the database shows a value that doesn't round-trip. Add a case for each new event to `IntegrationEventSerializationTests`,
+    which fails until you do.
 - **Publishing:** an aggregate calls `Raise(…)`, and `SaveChangesAsync` stores its events as envelope rows in the same transaction as the change.
   The interceptor that does it is on every `ModuleDbContext`.
   - Once the transaction commits, the events go to their queues and the aggregate forgets them.
