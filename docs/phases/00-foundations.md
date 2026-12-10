@@ -893,7 +893,7 @@ Dockerfile
   - *Reviewed by `architecture-reviewer`: no blocker. Fixed from its findings: the user agent in request spans, the sign-in origins,
     and the save without an origin after one with an origin, whose correlation id must be present. Left as they are: the name `AddTenantContext`,
     whose summary says it registers the origin too, and the two middlewares' shared predicate, which is `MessageTenantMiddleware.AppliesTo`.*
-- [ ] **F2b** `Audit.Contracts`: an `IAuditFact` shape (action, subject, data, actor, on-behalf-of, occurredAt). The handler appends with a per-tenant advisory lock and the hash chain.
+- [x] **F2b** `Audit.Contracts`: an `IAuditFact` shape (action, subject, data, actor, on-behalf-of, occurredAt). The handler appends with a per-tenant advisory lock and the hash chain.
   - [x] First, in its own pull request: `UserId` moves from `Identity.Contracts` to `Sgc.Shared.Kernel`, a namespace change only (ADR-0022).
 
     *Done. `Tenancy.Contracts` and the Audit module no longer reference `Identity.Contracts`, which they used only for `UserId`. The Tenancy module,
@@ -927,6 +927,81 @@ Dockerfile
     The handler can read the actor's display name through a query, but not the request's IP, user agent or correlation id: it runs outside the request.
     Decide how they travel with the event through the outbox before writing the handler (`/adr`).
   - Until then nothing handles these events (Wolverine logs "no route"), and they aren't stored.*
+
+  *Done in `Audit.Contracts`, the three events, the Audit module (`Features/AppendFact`) and Shared.Infrastructure:*
+  - *`IAuditFact` and `AuditSubject` are as ADR-0022 has them. The events implement them with explicit members, so their JSON gains only `factId`:
+    - `UserSignedIn`: `identity.user.signed_in`, data `firstSignIn`;
+    - `UserSignedOut`: `identity.user.signed_out`, no data;
+    - `TenantBrandingChanged`: `tenancy.branding.changed`, data `before` and `after`, about the tenant under its new name, `ConcernedTenant` the tenant.
+
+    A sign-in's subject is the user, by id only: the actor's name is already in `actor_display` (project owner, 2026-12-09).*
+  - *`AuditFactHandler` has one line per event. `AppendAuditFact` appends the fact:
+    1. it reads the fact's members once. It refuses a fact without a `FactId`, one whose members throw (an event read back without a property),
+       one handled without a tenant, and one handled in another tenant than its `ConcernedTenant`;
+    2. it writes the data (`AuditData`): camelCase names, ids as UUID strings, enums as camelCase names, and `null` as `{}`.
+       `long`, `ulong`, `decimal`, `Int128`, `UInt128` and `BigInteger` are written as strings, by type, keys included. NUL characters are removed,
+       and anything but an object is refused;
+    3. it reads the actor's display name through `IIdentityQueries.FindDisplayNameAsync` (new), in the scope's tenant;
+    4. in one transaction, explicitly READ COMMITTED, it takes `pg_advisory_xact_lock(hashtextextended('audit:' || tenant_id, 0))` and looks for the `FactId`,
+       so a fact delivered again changes nothing. REPEATABLE READ would take its snapshot before the lock is granted, and number two entries the same.
+       A `FactId` found with another action or time logs an error: an event copied with `with` keeps its `FactId`, and `backend.md` forbids that;
+    5. it reads the tenant's last link and calls `AuditEntry.Chain`, with the origin from `IRequestOrigin` and `recorded_at` from `TimeProvider`.
+       Display names, the user agent and the correlation id are cut to their column (never inside a surrogate pair) and lose their NUL characters.
+       The action and the subject's type and id, keys the code defines, are refused instead, since cut they would name something else.*
+  - *A fact it can never append throws `UnprocessableMessageException` (Shared.Infrastructure, `Messaging`, public), which Wolverine sends to the dead letters
+    at once, without retries. `InvalidMessageTenantException` now derives from it. The error log and the exception message carry the fact's id, its action and
+    the reason (with the type of the exception it comes from), never an inner exception, whose message could quote the data.
+    `Chain` now also refuses a NUL character, which Postgres would refuse at the insert, and an empty actor or on-behalf-of id: such a row could be stored
+    but never read back, and verify would report it as a broken link for good (ADR-0023).*
+  - *`StronglyTypedIdJsonConverter` is public, for `AuditData`. `Identity.Contracts` and `Tenancy.Contracts` reference `Audit.Contracts`, and the Audit module
+    references their Contracts. `backend.md` has the rules in its new "Audit facts" section.*
+  - *Test hosts: `ApiHost` adds Identity's persistence and `IdentityQueries`, and `BffHost` the Audit module, so both append real entries.
+    The recording handlers (`RecordEvents`) run beside the audit module's, each on its own queue.
+    `RolesDatabase`'s test databases now have pooling off, as `PostgresFixture`'s do: each host's idle pool outlived it, and a run reached `max_connections`.
+    `TenantIsolationTests` now has one test on a pooled connection instead.*
+  - *Tests:
+    - unit:
+      - what each event says (`UserEventsTests`, `TenantBrandingChangedTests`): action, subject, data as JSON, actor, tenant, and a distinct UUIDv7 `FactId`;
+      - `AuditDataTests`: names, ids, enums, wide numbers by type and as keys, smaller numbers left as numbers, NUL removed, non-objects and NaN refused;
+      - `Fit` removes NUL and cuts without splitting a surrogate pair. `Chain` refuses NUL and an empty actor. The domain tests compare events apart from their `FactId`;
+    - integration (`AuditFactTests`):
+      - a branding change end to end, with every column checked (the actor's name, the origin with the client's trace id, `recorded_at` from the Host's clock),
+        and the chain verifies;
+      - the actor's name, and none for an unknown user or the system;
+      - a fact delivered twice is appended once without an error, and four deliveries at once give one entry;
+      - a copy made with `with` isn't appended, and the error log names its `FactId`;
+      - 24 appends at once across two tenants are numbered 1 to 12 in each, and both chains verify;
+      - ten refusals append nothing, and no exception carries an inner exception or the data;
+      - a name, a user agent and the data are cut and cleaned through Postgres, and the chain verifies;
+      - a save that fails once is retried in a new scope and appended once;
+      - a fact about another tenant goes to the dead letters after one attempt, with no entry in either chain;
+    - integration elsewhere:
+      - `IdentityQueriesTests`: the name in its tenant only;
+      - `OutboxTests`: `UnprocessableMessageException` means one attempt, then one dead letter;
+      - `UserSignInTests`: the entries of a sign-in, a sign-out and a sign-in, by the user, with each request's origin;
+      - `TenantIsolationTests`: one pooled connection serves tenant A, tenant B, no tenant and A again, and each sees only its own rows;
+    - architecture: `AuditFactHandler` handles every `IAuditFact` and nothing else, an event's JSON has its `factId` and none of its description,
+      and Contracts use only the Kernel and other Contracts, `Audit.Contracts` only the Kernel;
+    - Mutation testing: each of 11 changes made a test fail:
+      - no lock (a duplicate `seq`), no redelivery check, no `ConcernedTenant` check;
+      - `long` or `decimal` written as numbers, no NUL removal in the data, and none in `Fit`;
+      - no empty-actor check (unit and integration), a member read outside the refusal's guard, no error on a reused `FactId`;
+      - a subject id cut instead of refused.
+
+      One survived: the connection interceptor setting nothing without a tenant. Npgsql resets a pooled connection's settings before it reuses it,
+      so the pooled test still sees no rows: two protections, of which the test pins the result.*
+  - *Reviewed by `architecture-reviewer`: one blocker, fixed (an empty actor id, which would have stored an unreadable row). Also fixed from its findings:
+    - the copy made with `with`;
+    - subject keys that were cut;
+    - members read outside the refusal's guard;
+    - inner exceptions in refusals;
+    - the explicit isolation level;
+    - the missing tests (concurrent redelivery, cuts through Postgres, a retry after a failed save);
+    - a pooled-connection test;
+    - the Contracts rule;
+    - `backend.md`'s wording.
+
+    Left as it is: a refusal is logged twice, by the appender and by Wolverine. The appender's line is the one to alert on (Follow-ups).*
 - [x] **F3** RFC 8785-style canonical JSON plus SHA-256 chaining, with **golden-file tests**. `GET /api/v1/audit/verify` (`audit.verify`) reports the first broken link.
 
   *It comes before F2b, which hashes with it, so its tests build their chains without the appender.*
@@ -1425,6 +1500,9 @@ Items discovered during Phase 0 that belong to later phases.
   limits to the tenant, and has its own tests against the golden files.
 - **When a tenant's log grows large, verification as a background job.** `GET /api/v1/audit/verify` reads the whole chain in one request, which suits Phase 0's volumes.
   For a large tenant, run it as a job that stores its result, and let the endpoint report the latest run.
+- **Before the deploy work, an alert on dead-lettered audit facts.** A fact the audit log refuses (F2b) goes to `wolverine.wolverine_dead_letters`
+  with an error log, and nothing else tells anyone: the action is missing from the log, while the chain still verifies.
+  Alert on that log or on the table until the Phase 5 dead-letter page shows them.
 - **Phase 5, on-premise: creating the one tenant outside Development.** The Host's `appsettings.json` sets `Tenancy:Mode=Single`,
   but only the Development seeder creates a tenant (E1). A production install that sets `Tenancy:DefaultTenantSlug` would answer every request
   with a 404 `tenancy.tenant.not_found`. The installer, or a step of the migration service, creates the tenant that the setting names, and audits it.

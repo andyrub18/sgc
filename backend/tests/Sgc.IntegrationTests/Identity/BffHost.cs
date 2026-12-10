@@ -13,6 +13,9 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Sgc.IntegrationTests.Persistence;
+using Sgc.Modules.Audit;
+using Sgc.Modules.Audit.Domain;
+using Sgc.Modules.Audit.Infrastructure;
 using Sgc.Modules.Identity;
 using Sgc.Modules.Identity.Domain;
 using Sgc.Modules.Identity.Infrastructure;
@@ -42,7 +45,7 @@ internal sealed record BffHostOptions
     public string? Authority { get; init; }
 
     /// <summary>
-    /// Whether handlers record <c>UserSignedIn</c> and <c>UserSignedOut</c>. Without them, nothing handles the events, as in the Host until the audit module (F2).
+    /// Whether handlers record the events that reach them (<see cref="BffHost.Events"/>), beside the audit module's handler, which always runs (F2b).
     /// </summary>
     public bool RecordEvents { get; init; }
 }
@@ -105,6 +108,7 @@ internal sealed class BffHost : IAsyncDisposable
                          .AddLogging()
                          .AddTenancyPersistence(migratorSettings)
                          .AddIdentityPersistence(migratorSettings)
+                         .AddAuditPersistence(migratorSettings)
                          .BuildServiceProvider())
         {
             await DatabaseMigration.RunAsync(migrationService, seedDevelopmentData: true, Ct);
@@ -127,6 +131,7 @@ internal sealed class BffHost : IAsyncDisposable
             .AddMessaging()
             .AddTenancyModule(builder.Configuration)
             .AddIdentityModule(builder.Configuration)
+            .AddAuditModule(builder.Configuration)
             .AddPermissions(ProbeManagePermission);
         if (options.RecordEvents)
         {
@@ -170,6 +175,14 @@ internal sealed class BffHost : IAsyncDisposable
         await using var scope = _app.Services.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<TenantContext>().Set(TenantId);
         return await scope.ServiceProvider.GetRequiredService<IdentityDbContext>().Users.AsNoTracking().ToListAsync(Ct);
+    }
+
+    /// <summary>The audit entries of the Host's tenant, in chain order, read as a request of that tenant reads them.</summary>
+    public async Task<List<AuditEntry>> AuditEntriesAsync()
+    {
+        await using var scope = _app.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantContext>().Set(TenantId);
+        return await scope.ServiceProvider.GetRequiredService<AuditDbContext>().Entries.AsNoTracking().OrderBy(entry => entry.Seq).ToListAsync(Ct);
     }
 
     /// <summary>

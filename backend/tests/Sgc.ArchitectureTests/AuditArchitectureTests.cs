@@ -1,4 +1,6 @@
 using System.Reflection;
+using Sgc.Modules.Audit.Contracts;
+using Sgc.Modules.Audit.Features.AppendFact;
 using Sgc.Shared.Infrastructure.Http;
 
 namespace Sgc.ArchitectureTests;
@@ -17,5 +19,25 @@ public sealed class AuditArchitectureTests
             .ToList();
 
         Assert.Equal([typeof(RequestOrigin)], implementations);
+    }
+
+    [Fact]
+    public void AuditFactHandler_HandlesEveryAuditFact_AndNothingElse()
+    {
+        // Wolverine hands an event only to the handlers it finds: an IAuditFact without its line in AuditFactHandler never reaches the log (ADR-0022).
+        // A line for an event that isn't an IAuditFact couldn't append it. MessageHandlerAdaptersTests checks the lines' shape.
+        var facts = SgcAssemblies.Paths
+            .Select(Assembly.LoadFrom)
+            .SelectMany(assembly => assembly.GetTypes())
+            .Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IAuditFact).IsAssignableFrom(type))
+            .Select(type => type.FullName)
+            .Order(StringComparer.Ordinal);
+        var handled = typeof(AuditFactHandler)
+            .GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)
+            .Select(method => method.GetParameters()[0].ParameterType.FullName)
+            .Order(StringComparer.Ordinal);
+
+        Assert.NotEmpty(facts);
+        Assert.Equal(facts, handled);
     }
 }

@@ -12,4 +12,12 @@ public interface IIdentityQueries
     /// </summary>
     /// <param name="principal">The request's user.</param>
     UserId? FindUserId(ClaimsPrincipal principal);
+
+    /// <summary>
+    /// The current name of <paramref name="userId"/> in the current tenant, as the UI shows it, or <see langword="null"/> when the tenant has no such user.
+    /// The audit log records it with each entry, so that the entry still reads the same after a rename (F2b).
+    /// </summary>
+    /// <param name="userId">The user.</param>
+    /// <param name="ct">Cancels the query.</param>
+    Task<string?> FindDisplayNameAsync(UserId userId, CancellationToken ct);
 }

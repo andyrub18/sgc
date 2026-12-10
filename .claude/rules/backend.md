@@ -5,7 +5,7 @@ paths:
 
 # Backend conventions (.NET 10)
 
-Binding context: ADR-0002 (modules), 0004 (Postgres), 0005 (tenancy), 0007 (authz), 0010 (outbox), 0014 (audit), 0015 (licenses), 0019 (message handlers).
+Binding context: ADR-0002 (modules), 0004 (Postgres), 0005 (tenancy), 0007 (authz), 0010 (outbox), 0014 (audit), 0015 (licenses), 0019 (message handlers), 0022 (audit facts), 0023 (audit canonical form).
 
 ## Module layout
 
@@ -14,7 +14,8 @@ Modules/<Name>/Sgc.Modules.<Name>/
   Domain/            aggregates, value objects, domain events. No EF Core / ASP.NET Core references
   Features/<UseCase>/ one folder per use case: endpoint mapping, request/response records, validator, handler
                      (start as a single <UseCase>.cs; split into files once it passes ~150 lines).
-                     A use case that reacts to an event also holds its <Event>Handler adapter (see Messaging)
+                     A use case that reacts to an event also holds its <Event>Handler adapter (see Messaging),
+                     except audited events, which the Audit module's AuditFactHandler handles (see Audit facts)
   Infrastructure/    <Name>DbContext, IEntityTypeConfiguration<T>, Migrations/, adapters
   <Name>Module.cs    public static Add<Name>Module(...), Add<Name>Persistence(...) (see Migrations) and Map<Name>Endpoints(...).
                      The only public type besides Contracts and message handler adapters (ADR-0019)
@@ -143,9 +144,10 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
   The cookie stays in one chunk, under 4 KB (`BffAuthenticationTests`): put a claim in the session only when the Host reads it.
 - An endpoint outside `/api` that changes state requires `X-CSRF: 1` with `.RequireCsrfHeader()`, as `POST /bff/logout` does.
 - Sign-in is tested against a real Keycloak with the development realm (`KeycloakFixture`). Other integration tests replace it with a test authentication handler (ADR-0006):
-  `ApiHost` (Sgc.IntegrationTests) copies the Host's middleware order with the Tenancy module, the Phase 0 resolver and `IIdentityQueries`, and signs requests in
-  as `TestUser.Admin()` or `TestUser.Reader()`. It doesn't add `AddIdentityModule`, whose resolver would be a second one.
-  With `RecordEvents` (on `BffHost` too), recording handlers stand in for the audit module's and fill `RecordedEvents`.
+  `ApiHost` (Sgc.IntegrationTests) copies the Host's middleware order with the Tenancy and Audit modules, the Phase 0 resolver, and Identity's users and `IIdentityQueries`,
+  and signs requests in as `TestUser.Admin()` or `TestUser.Reader()`. It doesn't add `AddIdentityModule`, whose resolver would be a second one.
+  `BffHost` runs the Audit module too, so both append real audit entries (`AuditEntriesAsync`). With `RecordEvents`, recording handlers run beside the audit module's
+  and fill `RecordedEvents`.
 
 ## Persistence
 
@@ -230,8 +232,8 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
 
 Wolverine (ADR-0010) with a durable inbox and outbox in the `wolverine` schema. The Host calls `AddMessaging()`; ADR-0019 sets the handler shape.
 
-- **Integration events** are `public sealed record`s in the Contracts' `Events/`, named in the past tense, implementing `IIntegrationEvent` (Kernel).
-  They evolve by addition only. A breaking change means a new event type.
+- **Integration events** are `public sealed record`s in the Contracts' `Events/`, named in the past tense, implementing `IIntegrationEvent` (Kernel),
+  or `IAuditFact` for an action the audit log records (see Audit facts). They evolve by addition only. A breaking change means a new event type.
   - Wolverine stores them as JSON (System.Text.Json, with strongly-typed ids as UUID strings). The first delivery hands the handler the published object,
     so only a message read back from the database shows a value that doesn't round-trip. Add a case for each new event to `IntegrationEventSerializationTests`,
     which fails until you do.
@@ -277,10 +279,68 @@ Wolverine (ADR-0010) with a durable inbox and outbox in the `wolverine` schema. 
     never in a log, a span, an exception message, an error response or an event's payload.
   - Behind a reverse proxy, the address is the proxy's until forwarded headers are configured (Phase 0 spec, Follow-ups).
 - **Retries:** each handler has its own durable queue. A failing handler is retried alone: 100 ms, 1 s, then 10 s, 1 min and 5 min, and then it goes to `wolverine.wolverine_dead_letters`.
-  A message whose envelope tenant isn't a tenant id goes there at once.
+  A handler that throws `UnprocessableMessageException` (Shared.Infrastructure, `Messaging`) sends its message there at once, without retries.
+  Throw it only when every attempt would fail the same way, as for an audit fact the log refuses. A message whose envelope tenant isn't a tenant id goes there at once too.
 - **Storage:** the migration service creates the `wolverine` schema (`MessagingRegistration.CreateMessageStorageAsync`). The Host never creates or changes it,
   and it refuses to start when the schema is missing.
 - **Tests:** an integration test per handler, with a real host (`TrackActivity(…).ExecuteAndWaitAsync(…)`). A missing registration only fails when the first message arrives.
+
+## Audit facts
+
+The audit log (ADR-0014) records the meaningful actions (`CLAUDE.md`, rule 5) from integration events that describe themselves (ADR-0022), hashed in the form of ADR-0023.
+
+- An audited event implements `IAuditFact` (Audit.Contracts), which extends `IIntegrationEvent`:
+
+  ```csharp
+  public sealed record TenantBrandingChanged(TenantId TenantId, TenantBranding Before, TenantBranding After, UserId ChangedBy, DateTimeOffset OccurredAt) : IAuditFact
+  {
+      public Guid FactId { get; init; } = Guid.CreateVersion7();
+      string IAuditFact.Action => "tenancy.branding.changed";
+      AuditSubject? IAuditFact.Subject => new("tenant", TenantId.ToString(), After.DisplayName);
+      object? IAuditFact.Data => new { Before, After };
+      UserId? IAuditFact.Actor => ChangedBy;
+      TenantId? IAuditFact.ConcernedTenant => TenantId;
+  }
+  ```
+
+  - `FactId` is public, so it's stored with the event: it becomes the entry's id, and a fact delivered again is appended once. Only tests set it.
+    Never copy an audited event with `with`: the copy keeps the `FactId`, so the log appends only the first of the two and logs an error.
+    Create each event with its constructor.
+  - Every other member except `OccurredAt` is explicit, so that the description stays out of the event's JSON (`IntegrationEventSerializationTests`).
+  - `Action` is `<module>.<resource>.<verb>` in the past tense, lowercase, at most 100 characters. It keeps its meaning once shipped.
+  - `Subject` names what it happened to: a type, the id as a string (ids in lowercase, as `ToString()` writes them), and optionally its name at the time.
+    The type and the id are keys the code defines, at most 100 characters each, never user input: a name goes in the display, which the log cuts to fit.
+  - `Actor` is the user who did it, `null` for the system itself; `OnBehalfOf` (`null` by default) the user they acted for.
+    The audit log reads the actor's display name itself (`IIdentityQueries.FindDisplayNameAsync`), so the data doesn't carry it.
+  - `ConcernedTenant` (`null` by default) is the tenant the event names, when it names one: handled in another tenant, the fact goes to the dead letters.
+  - `Data` is an object, written as JSON: camelCase names, ids as UUID strings, enums as camelCase names, and `null` as `{}`.
+    `long`, `ulong`, `decimal`, `Int128`, `UInt128` and `BigInteger` are written as strings, by type: the canonical form refuses a number with more digits
+    than a double keeps (ADR-0023). So never carry an exact value, such as an amount, in a `double`. NaN and infinities are refused, and NUL characters removed.
+    The data is hashed for good: it evolves by addition only, like the event.
+- The Audit module's `AuditFactHandler` (`Features/AppendFact`) has one line per audited event, and the Audit module references the event's Contracts:
+
+  ```csharp
+  public static Task HandleAsync(TenantBrandingChanged message, IServiceProvider services, CancellationToken ct) =>
+      services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
+  ```
+
+  `AuditArchitectureTests` fails while an `IAuditFact` has no line, or a line takes an event that isn't one.
+- `AppendAuditFact` appends in the tenant the event was saved in, with its request's origin (`IRequestOrigin`) and `recorded_at` from `TimeProvider`:
+  - in one transaction under READ COMMITTED, it takes `pg_advisory_xact_lock(hashtextextended('audit:' || tenant_id, 0))`, looks for the `FactId`,
+    then reads the tenant's last link and chains the entry (`AuditEntry.Chain`). A snapshot taken before the lock (REPEATABLE READ) would number two entries the same;
+  - it cuts the display names, the user agent and the correlation id to their column, never inside a surrogate pair, and removes their NUL characters,
+    which Postgres refuses. The action and the subject's type and id are never cut: cut, they would name something else;
+  - a fact it can never append throws `UnprocessableMessageException`, so it goes to the dead letters without retries:
+    - one published without a tenant, or in another tenant than its `ConcernedTenant`;
+    - one without a `FactId`, or whose members throw when read (an event read back without a property);
+    - an action, subject type or subject id longer than its column or with a NUL character, or an empty actor id;
+    - data that isn't a JSON object, or that the canonical form refuses.
+
+    Any other failure, such as a lost connection, is retried, each attempt in a new scope. The error log and the exception carry the fact's id, its action
+    and the reason, never an inner exception, whose message could quote the data.
+- Tests: the event's Contracts unit test checks what it says (action, subject, data, actor, tenant), and its integration test appends a real entry,
+  so that a shape the log refuses shows up before it ships (ADR-0023; `AuditFactTests`, `UserSignInTests`). The integration test checks the stored data:
+  a Contracts test that writes the data with `JsonSerializerOptions.Web` writes `long`, `decimal` and enums otherwise than the log does.
 
 ## Observability
 

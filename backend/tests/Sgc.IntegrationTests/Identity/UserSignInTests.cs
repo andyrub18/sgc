@@ -1,13 +1,17 @@
 using System.Net;
 using System.Security.Claims;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
 using Npgsql;
 using Sgc.IntegrationTests.Persistence;
+using Sgc.Modules.Audit.Contracts;
+using Sgc.Modules.Audit.Domain;
 using Sgc.Modules.Identity.Contracts.Events;
 using Sgc.Modules.Identity.Domain;
 using Sgc.Modules.Identity.Infrastructure.Authentication;
 using Sgc.Shared.Infrastructure.Security;
+using Sgc.Shared.Kernel;
 using static Sgc.IntegrationTests.Identity.KeycloakSignIn;
 
 namespace Sgc.IntegrationTests.Identity;
@@ -141,6 +145,24 @@ public sealed class UserSignInTests(RolesDatabase roles, KeycloakFixture keycloa
         var signedInAgain = Assert.IsType<UserSignedIn>(host.Events.Handled.Last().Event);
         Assert.Equal(user.Id, signedInAgain.UserId);
         Assert.False(signedInAgain.FirstSignIn);
+
+        // The audit log appended the three to the tenant's chain (F2b, ADR-0014): by the user, about the user, from each request.
+        var entries = await host.AuditEntriesAsync();
+        Assert.Equal(host.Events.Handled.Select(handled => ((IAuditFact)handled.Event).FactId), entries.Select(entry => entry.Id.Value));
+        Assert.Equal([1L, 2L, 3L], entries.Select(entry => entry.Seq));
+        Assert.Equal(
+            [
+                ("identity.user.signed_in", """{"firstSignIn":true}"""),
+                ("identity.user.signed_out", "{}"),
+                ("identity.user.signed_in", """{"firstSignIn":false}"""),
+            ],
+            entries.Select(entry => (entry.Action, Encoding.UTF8.GetString(CanonicalJson.Canonicalize(entry.Data)))));
+        Assert.All(entries, entry =>
+        {
+            Assert.Equal(((UserId?)user.Id, user.DisplayName), (entry.ActorUserId, entry.ActorDisplay));
+            Assert.Equal(("user", user.Id.Value.ToString("D"), (string?)null), (entry.SubjectType, entry.SubjectId, entry.SubjectDisplay));
+            Assert.Equal((IPAddress.Loopback, TestBrowser.UserAgent), (entry.Ip, entry.UserAgent));
+        });
     }
 
     [Fact]

@@ -159,7 +159,10 @@ public sealed class TenantTests
         var changed = Assert.IsType<TenantBrandingChanged>(Assert.Single(Events(tenant)));
         Assert.Equal(
             new TenantBrandingChanged(
-                tenant.Id, new TenantBranding("Organisation démo", "#1d4ed8"), new TenantBranding("Banque Acme", "#f59e0b"), admin, ChangedAt),
+                tenant.Id, new TenantBranding("Organisation démo", "#1d4ed8"), new TenantBranding("Banque Acme", "#f59e0b"), admin, ChangedAt)
+            {
+                FactId = changed.FactId, // its own (ADR-0022), which TenantBrandingChangedTests checks
+            },
             changed);
     }
 

@@ -11,11 +11,14 @@ namespace Sgc.Shared.Infrastructure.Http;
 /// <remarks>
 /// An id property that a body leaves out isn't read at all: it keeps the empty id. Request validators check it with
 /// <c>errors.Required(field, id)</c>, which gives the field <c>validation.required</c>.
+/// Public so that a module that writes JSON of its own writes ids the same way, as the audit log does with a fact's details (F2b).
 /// </remarks>
-internal sealed class StronglyTypedIdJsonConverter : JsonConverterFactory
+public sealed class StronglyTypedIdJsonConverter : JsonConverterFactory
 {
+    /// <inheritdoc />
     public override bool CanConvert(Type typeToConvert) => IsStronglyTypedId(typeToConvert);
 
+    /// <inheritdoc />
     public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>
         (JsonConverter)Activator.CreateInstance(typeof(IdConverter<>).MakeGenericType(typeToConvert))!;
 

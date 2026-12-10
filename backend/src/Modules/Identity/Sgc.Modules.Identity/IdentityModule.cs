@@ -40,7 +40,7 @@ public static class IdentityModule
     /// <item>authorization, with the Phase 0 permission resolver (D4, ADR-0007), and the module's permissions in the catalog (D5);</item>
     /// <item>users, signed in to the request's tenant and created at their first sign-in, and their preferences (D3).
     /// <c>GET /bff/user</c> also returns the tenant's branding, which it asks the Tenancy module for, and the user's permissions (D5);</item>
-    /// <item><see cref="IIdentityQueries"/>, for the other modules: the session's user id (E3).</item>
+    /// <item><see cref="IIdentityQueries"/>, for the other modules: the session's user id (E3), and a user's display name (F2b).</item>
     /// </list>
     /// </summary>
     public static IServiceCollection AddIdentityModule(this IServiceCollection services, IConfiguration configuration)

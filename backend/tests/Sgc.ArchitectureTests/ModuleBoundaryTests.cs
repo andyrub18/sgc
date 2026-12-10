@@ -65,6 +65,31 @@ public sealed class ModuleBoundaryTests
         ArchAssert.NoViolations(rule, _architecture);
     }
 
+    [Fact]
+    public void Contracts_UseOnlyTheKernelAndOtherContracts_AndAuditContractsOnlyTheKernel()
+    {
+        // backend.md's Module layout. Every Contracts project may implement Audit.Contracts' IAuditFact (ADR-0022),
+        // so Audit.Contracts using another module's Contracts would put the two in a cycle.
+        const string kernel = "Sgc.Shared.Kernel";
+        const string auditContracts = "Sgc.Modules.Audit.Contracts";
+        var contracts = SgcAssemblies.Paths
+            .Where(path => path.EndsWith(".Contracts.dll", StringComparison.Ordinal))
+            .Select(Assembly.LoadFrom)
+            .ToList();
+
+        var forbidden = contracts
+            .SelectMany(assembly => assembly.GetReferencedAssemblies()
+                .Select(reference => reference.Name!)
+                .Where(reference => reference.StartsWith("Sgc.", StringComparison.Ordinal))
+                .Where(reference => reference != kernel
+                    && (assembly.GetName().Name == auditContracts || !reference.EndsWith(".Contracts", StringComparison.Ordinal)))
+                .Select(reference => $"{assembly.GetName().Name} -> {reference}"))
+            .ToList();
+
+        Assert.Contains(contracts, assembly => assembly.GetName().Name == auditContracts);
+        Assert.Empty(forbidden);
+    }
+
     [Theory]
     [MemberData(nameof(Modules))]
     public void Module_HasAPublicStaticEntryClass(string module)

@@ -50,6 +50,34 @@ public sealed class TenantIsolationTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task APooledConnection_GetsTheTenantOfEachContextThatOpensIt()
+    {
+        // The Host pools its connections, so one connection serves contexts of every tenant in turn. Each open sets app.tenant_id again:
+        // the connection that served tenant A shows tenant B only B's rows, and a context without a tenant none. The test databases don't pool,
+        // so this one test does, with a pool of one connection.
+        var database = await CreateSeededDatabaseAsync();
+        var pooled = new NpgsqlConnectionStringBuilder(database.App) { Pooling = true, MaxPoolSize = 1 }.ConnectionString;
+        List<(string Rows, int Backend)> seen = [];
+
+        foreach (var tenant in (TenantId?[])[_tenantA, _tenantB, null, _tenantA])
+        {
+            await using var context = Notes(pooled, tenant);
+            await context.Database.OpenConnectionAsync(Ct);
+            var rows = await context.Database.SqlQuery<string>($"SELECT text AS \"Value\" FROM notes.notes").ToListAsync(Ct);
+            var backend = await context.Database.SqlQuery<int>($"SELECT pg_backend_pid() AS \"Value\"").SingleAsync(Ct);
+            seen.Add((string.Join(',', rows), backend));
+        }
+
+        await using (var connection = new NpgsqlConnection(pooled))
+        {
+            NpgsqlConnection.ClearPool(connection);
+        }
+
+        Assert.Equal(["note of A", "note of B", "", "note of A"], seen.Select(row => row.Rows));
+        Assert.Single(seen.Select(row => row.Backend).Distinct()); // one connection all along
+    }
+
+    [Fact]
     public async Task SaveChanges_StampsTheCurrentTenantOnNewRows()
     {
         var database = await CreateSeededDatabaseAsync();

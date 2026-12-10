@@ -86,8 +86,8 @@ public static class MessagingRegistration
 
         // ADR-0010, rule 3: two quick retries for a passing fault, three later ones for an outage (the message waits in the database),
         // then the dead-letter table (wolverine_dead_letters). Handlers are idempotent, so running one again is safe.
-        // The first rule that matches applies: a message whose tenant isn't a tenant id can't succeed, so it isn't retried.
-        options.OnException<InvalidMessageTenantException>().MoveToErrorQueue();
+        // The first rule that matches applies: a message that can't succeed, such as one whose tenant isn't a tenant id, isn't retried.
+        options.OnException<UnprocessableMessageException>().MoveToErrorQueue();
         options.OnAnyException()
             .RetryWithCooldown(TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(1))
             .Then.ScheduleRetry(TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5));
