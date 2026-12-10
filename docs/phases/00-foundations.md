@@ -1150,7 +1150,8 @@ Dockerfile
     The one left (`!== "light"` for `=== "dark"`) is equivalent.*
   - *Checked: `vite build`, `tsc --noEmit`, `vitest run`, and Biome on the changed files. In headless Chromium, `/`, `/en/`, `/ht/`, `/dashboard`
     and `/en/dashboard` render in their language, with `<html lang>` following the URL.*
-- [ ] **G2** Dependencies: remove the packages listed in ADR-0012 and **pin every version exactly**. Scripts: `dev`, `build`, `preview`, `check`, `lint`, `format`, `typecheck`, `test`, `api:gen`.
+- [x] **G2** Dependencies: remove the packages listed in ADR-0012 and **pin every version exactly**. Scripts: `dev`, `build`, `preview`, `check`, `lint`, `format`, `typecheck`, `test`
+  (`api:gen` moved to G3 with its package, the project owner, 2026-12-10).
   Exclude the generated `src/paraglide/` from `biome.json` (181 of the 184 current `npm run check` errors come from it) and make `check` pass.
   Following `CLAUDE.md` rule 7, also remove the packages Phase 0 doesn't use:
   - `@xyflow/react` and `@tiptap/*`: no code uses them yet; they come back in the phases that need them;
@@ -1160,7 +1161,7 @@ Dockerfile
   *Paraglide's plugins as a pinned package (the project owner, 2026-12-10). `project.inlang/settings.json` loads them from `cdn.jsdelivr.net`
   with floating major versions (`@4`, `@2`), and the compiler downloads and runs them on every build: the local cache is only a fallback, and it's gitignored.
   A new release, a compromised one or the CDN being down changes or breaks the build without a change in the repo. Install `@inlang/plugin-message-format`
-  as an exact devDependency (4.6.4, MIT) and point `modules` at `./node_modules/@inlang/plugin-message-format/dist/index.js` (paths are relative to `web/`).
+  as an exact devDependency (4.4.4, MIT: the note below says why not 4.6.4) and point `modules` at `./node_modules/@inlang/plugin-message-format/dist/index.js` (paths are relative to `web/`).
   Drop `@inlang/plugin-m-function-matcher`, which only the Sherlock VS Code extension uses. Tried on a copy of `web/` on 2026-12-10: it compiles with no URL in the settings.*
 
   *Frontend budget (the owner's decision on 2026-12-07). Some users may be on slow or mobile connections, so the first load stays small:*
@@ -1169,7 +1170,40 @@ Dockerfile
   - *each route is its own chunk. Heavy libraries (the TipTap editor in Phase 2, the xyflow canvas) load only on the routes that use them, never in the initial bundle;*
   - *`npm run size` (a short Node script, no package, `CLAUDE.md` rule 7) gzips the build's initial chunks and fails above the budget;*
   - *the Host serves the files pre-compressed with long-lived caching for fingerprinted assets (`MapStaticAssets`), and `index.html` without caching (I6).*
+
+  *Done 2026-12-10, in two commits: the agreed removal and pinning, then the updates of vulnerable packages (below).*
+  - *Removed: ADR-0012's list and the packages listed above. Also, with the project owner's agreement: `@tailwindcss/typography` (unused),
+    `@inlang/cli` and its `machine-translate` script (it sends our strings to an outside translation service), `@tanstack/devtools-vite`
+    (redundant since G1 loads the devtools only in development) and `@tanstack/react-devtools` (a shell built on Solid: `Devtools.tsx` renders
+    the router and query panels directly). Kept although unused today: `zod`, `@tanstack/react-form` and `@tanstack/react-table`, for G6.*
+  - *`dependencies` holds only what ships to the browser; the rest is in `devDependencies`. `.npmrc` sets `save-exact=true`, so a later `npm install`
+    pins too. `node_modules` went from 488 MB and 280 top-level packages to 307 MB and 148.*
+  - *Paraglide: 4.4.4 rather than 4.6.4. From 4.4.5 on, the plugin depends on `@inlang/sdk` 3 or 4 while Paraglide uses 2.9.3, and 4.6.4's SDK
+    pulls in `@lix-js/sdk`: 84 MB unpacked before its WebAssembly toolchain, for a self-contained 170 KB file. 4.4.4 depends only on `flat`
+    (12 KB, BSD-3-Clause). Both versions compile our messages into the same 95 files, byte for byte, and the build works with the plugin cache deleted.*
+  - *Budget (the project owner, 2026-12-10): 150 KB of JavaScript and 20 KB of CSS per shell page, gzip, written down in `docs/UI.md` (§4).
+    `npm run size` (`scripts/check-size.mjs`) reads the build manifest (`build.manifest`) and measures the landing page at 107 KB, the dashboard at 112 KB,
+    and 6 KB of CSS. Its KB are 1,024 bytes at gzip's highest level, so it reads lower than Vite's output (G1's 111 and 116 kB).
+    It fails above a limit, listing the files, and when a page's route file is missing from the manifest, so a renamed route can't skip the check.*
+  - *`dev` runs with `--strictPort`: Keycloak accepts redirects only to port 3000 (D1), so a busy port fails at once instead of breaking sign-in.*
+  - *`biome.json` is migrated to Biome 2.4.15. It excludes `src/paraglide` and now also checks `scripts/` and `public/theme-init.js`.*
+  - *Vulnerable packages, the second commit (the project owner, 2026-12-10). `npm audit` found 14 known vulnerabilities (1 critical, 9 high),
+    all already on `main` and none in what ships to the browser: the Vite dev server, Vitest, build tools (`seroval`, `postcss`, `undici`, `browserslist`…)
+    and `zod`, which no code uses yet. Updated: `vite` 8.4.2, `vitest` 4.1.12, `zod` 4.6.7, and the TanStack Router packages to a set built on
+    `router-core` 1.172.0 (`react-router` 1.171.0, `react-router-devtools` 1.167.5, `router-plugin` 1.170.1). `npm audit fix` updated the indirect
+    packages within their ranges. `npm audit` now finds none. The shell got slightly smaller (106 KB and 111 KB).
+    `@tanstack/store` is now there twice (0.11 for the router, 0.9 for React Form): G6's form pages load about 2 KB more until React Form moves to 0.11.*
+  - *Licenses, for I7's gate: the 27 packages that ship to the browser are MIT, except `lucide-react` (ISC) and `isbot` (Unlicense, through the router),
+    all allowed by ADR-0015. Outside its list, and all used only in development or the build: MIT-0 (2 packages), CC0-1.0 (`mdn-data`),
+    CC-BY-4.0 (`caniuse-lite`'s browser data) and BlueOak-1.0.0 (`lru-cache`). `@inlang/plugin-message-format` and `sqlite-wasm-kysely` have no
+    license field in `package.json`; their LICENSE files are MIT.*
+  - *Tests: `scripts/check-size.test.mjs`. Mutation testing: 10 of 11 changes made a test fail. The one left (`includes` for the exact route match)
+    is equivalent, since no route key contains another route's path.*
+  - *Checked after each commit: `npm ci` from the lockfile and a clean `npm ls`; `check`, `typecheck`, `test`, `build` and `size` pass.
+    `size` fails with a 1 KB budget and lists the files. Headless Chromium renders `/`, `/en/` and `/ht/dashboard` from `npm run dev` (port 3000,
+    with the devtools) and from `vite preview`, with no console error.*
 - [ ] **G3** API layer:
+  - `npm run api:gen` (`openapi-typescript`, exact version), moved from G2 so that the package arrives with its first use;
   - `src/api/schema.d.ts` (generated, committed);
   - `src/api/client.ts` (openapi-fetch, `X-CSRF`, ProblemDetails mapping, 401 → `/bff/login?returnUrl=`);
   - per-feature query hooks.
@@ -1207,6 +1241,9 @@ Dockerfile
   `locale` and `theme` are null until the user picks one; keep today's behavior for null (the URL's locale, the stored theme).*
 
   *From D5: the tenant's name comes from `/bff/user`'s `tenant`: the shell needs no call to `GET /api/v1/tenant/branding`.*
+
+  *From G2: `ProductTour` keys its steps by `path + title.name`, and `title.name` is `"title"` for every step, so the first and last steps
+  (both `/dashboard`) share a key and React warns in development. Give each step its own key when G5 reworks the steps.*
 - [ ] **G6** Pages:
   - Dashboard (welcome plus tenant name);
   - Settings → Branding (TanStack Form; read-only without permission);
@@ -1462,6 +1499,9 @@ Dockerfile
 
   *From C6: `Microsoft.AspNetCore.OpenApi`, `Microsoft.OpenApi` and `Scalar.AspNetCore` (about 2.7 MB) reach the migration service's output through Shared.Infrastructure,
   though it serves no HTTP. Prune them from its image, or move the OpenAPI code (`AddApi`, `MapApiDocumentation`, the export and the transformers) into the Host.*
+
+  *From G1 and G2: `public/theme-init.js` isn't fingerprinted, so serve it without long-lived caching, like `index.html`.
+  `dist/.vite/manifest.json` is only for `npm run size`: leave it out of `wwwroot`.*
 - [ ] **I7** *(stretch)* License gate (NuGet and npm reports checked against ADR-0015). Playwright smoke test of the exit demo.
 
 ### J. Agent tooling

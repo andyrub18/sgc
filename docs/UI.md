@@ -47,6 +47,24 @@
 - Ensure icons are clearly recognizable and intuitive
 - Use consistent stroke width and visual weight
 
+## 4. Performance Budget
+
+Some users are on slow or mobile connections, so the first visit stays small (the project owner's decision, 2026-12-07; numbers set 2026-12-10).
+
+| Each page of the shell (landing, dashboard) | Limit (gzip) | Measured 2026-12-10 |
+| --- | --- | --- |
+| JavaScript | 150 KB | 107 KB (landing), 112 KB (dashboard) |
+| CSS | 20 KB | 6 KB |
+
+- **What counts:** everything a first visit to the page loads: the entry file, the chunks of the page's routes, and everything they import, each file once.
+  Chunks loaded later (another route, a lazy import) don't count.
+- **Units:** KB of 1,024 bytes, gzip at its highest level. Vite's build output shows kB of 1,000 bytes at a lower level, so its numbers read higher.
+- **Check:** `npm run build`, then `npm run size` (`web/scripts/check-size.mjs`). It fails above a limit and lists the page's files, largest first.
+  A new shell page goes into the script's `pages`.
+- **Heavy libraries load only on the routes that use them,** never in the shell: the TipTap editor, the xyflow canvas.
+  Each route is its own chunk already (`autoCodeSplitting` in `vite.config.ts`).
+- **Raising a limit** is a change to this table and to `check-size.mjs` together, with the reason in the pull request.
+
 ## Additional Notes
 
 - To be expanded with additional rules as needed
