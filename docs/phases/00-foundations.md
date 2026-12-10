@@ -1121,7 +1121,7 @@ Dockerfile
 
 ### G. Web migration ([ADR-0012](../adr/0012-frontend-react-spa.md))
 
-- [ ] **G1** Convert to a Vite SPA:
+- [x] **G1** Convert to a Vite SPA:
   - Vite with the React, TanStack Router, Tailwind and Paraglide plugins;
   - `index.html` and `main.tsx` (RouterProvider, QueryClientProvider, ThemeProvider);
   - keep Paraglide's URL-prefix strategy (FR default);
@@ -1129,12 +1129,39 @@ Dockerfile
     `routes/index.tsx` and `SideBar.tsx` (better-auth client), `_main.tsx` and `_main/dashboard.tsx` (`getSession`, `markTourCompleted`).
     Stub what G4–G6 replace so the build is green;
   - delete the `_main/sops*` routes. The SOP list returns in Phase 2 against the new API; the prototype version stays at tag `prototype-ts`.
+
+  *Done 2026-12-10. The project owner weighed TanStack Start's per-route rendering (SSR for the heavy pages, prerendering for the others)
+  and kept ADR-0012's SPA (2026-12-10). SSR doesn't send less JavaScript: the editor and the canvas need all of theirs before they can be used,
+  and SSR would bring back a Node server next to the Host and a second BFF. The heavy pages get lighter by separating reading from editing (Follow-ups).*
+  - *Each route's component is its own chunk (`autoCodeSplitting`). Measured, gzip: 103 KB of JavaScript shared by every page (React DOM 54 KB,
+    TanStack Router 26 KB, Query 7 KB, React 3 KB, Paraglide's runtime 8 KB of which 6 KB is a URLPattern polyfill), so 111 KB for the landing page,
+    116 KB for the dashboard opened directly, and 7 KB more to go from the landing page to the dashboard. CSS: 6 KB. For G2's budget.*
+  - *The theme is stored in `localStorage` (`sgc.theme`, as `docs/UI.md` asks), and a missing or unknown value means light. `public/theme-init.js`
+    applies it before the first paint. It's a file rather than an inline script so that a CSP can stay at `script-src 'self'`.
+    It isn't fingerprinted, so I6 serves it without long-lived caching, like `index.html`.*
+  - *After a deploy, a page opened before it can ask for a chunk the new build no longer has. `src/lib/reload-on-stale-chunk.ts` reloads the page
+    on Vite's `vite:preloadError`, and not again within 10 seconds, so a chunk that is really missing can't make it loop.*
+  - *Stubs: `src/features/session/stub.ts` stands in for the session (G4) and the tour preference (G5). `_main` has no guard yet, the landing form goes
+    straight to the dashboard, and Sign out goes to `/`. The dashboard shows `nav_dashboard` until G6. The sidebar's other links and the tour's steps
+    still point to pages that don't exist (G5). No new UI strings.*
+  - *The devtools load only in development (`import.meta.env.DEV`): none of their code is in the build. Vitest runs with `--no-experimental-webstorage`,
+    because Node 25 and later define a `localStorage` that hides jsdom's.*
+  - *Tests: the theme provider, `theme-init.js` reading the key that `theme.ts` writes, and the reload. Mutation testing: 13 of 14 changes made a test fail.
+    The one left (`!== "light"` for `=== "dark"`) is equivalent.*
+  - *Checked: `vite build`, `tsc --noEmit`, `vitest run`, and Biome on the changed files. In headless Chromium, `/`, `/en/`, `/ht/`, `/dashboard`
+    and `/en/dashboard` render in their language, with `<html lang>` following the URL.*
 - [ ] **G2** Dependencies: remove the packages listed in ADR-0012 and **pin every version exactly**. Scripts: `dev`, `build`, `preview`, `check`, `lint`, `format`, `typecheck`, `test`, `api:gen`.
   Exclude the generated `src/paraglide/` from `biome.json` (181 of the 184 current `npm run check` errors come from it) and make `check` pass.
   Following `CLAUDE.md` rule 7, also remove the packages Phase 0 doesn't use:
   - `@xyflow/react` and `@tiptap/*`: no code uses them yet; they come back in the phases that need them;
   - `@tanstack/match-sorter-utils` (unused), `@tanstack/react-router-ssr-query` (SSR only);
   - `dotenv`, `tsx`, `@types/pg` (prototype server and seed only).
+
+  *Paraglide's plugins as a pinned package (the project owner, 2026-12-10). `project.inlang/settings.json` loads them from `cdn.jsdelivr.net`
+  with floating major versions (`@4`, `@2`), and the compiler downloads and runs them on every build: the local cache is only a fallback, and it's gitignored.
+  A new release, a compromised one or the CDN being down changes or breaks the build without a change in the repo. Install `@inlang/plugin-message-format`
+  as an exact devDependency (4.6.4, MIT) and point `modules` at `./node_modules/@inlang/plugin-message-format/dist/index.js` (paths are relative to `web/`).
+  Drop `@inlang/plugin-m-function-matcher`, which only the Sherlock VS Code extension uses. Tried on a copy of `web/` on 2026-12-10: it compiles with no URL in the settings.*
 
   *Frontend budget (the owner's decision on 2026-12-07). Some users may be on slow or mobile connections, so the first load stays small:*
   - *the shell's initial JavaScript (landing, login redirect, dashboard) stays under about 200 KB gzip, and its CSS under about 30 KB gzip.
@@ -1563,3 +1590,13 @@ Items discovered during Phase 0 that belong to later phases.
 - **Phase 5, on-premise: creating the one tenant outside Development.** The Host's `appsettings.json` sets `Tenancy:Mode=Single`,
   but only the Development seeder creates a tenant (E1). A production install that sets `Tenancy:DefaultTenantSlug` would answer every request
   with a 404 `tenancy.tenant.not_found`. The installer, or a step of the migration service, creates the tenant that the setting names, and audits it.
+- **Phase 2, reading a document without the editor.** Most users read and acknowledge documents; few edit them. The read view renders the stored
+  document JSON without loading TipTap and ProseMirror: TipTap's static renderer, or a short renderer of our own for the restricted schema (`CLAUDE.md` rule 7).
+  The editor loads only on the edit route, and the xyflow canvas only on the designer route. This is how the heavy pages stay light without SSR (G1).
+- **When the Host serves the SPA (I6, or a task of its own), security headers.** The Host sends none today: no Content Security Policy, HSTS,
+  `X-Content-Type-Options: nosniff`, `frame-ancestors` or `Referrer-Policy`. The build has no inline script (`theme-init.js` is a file for that reason, G1),
+  so a strict policy works: `script-src 'self'`, `connect-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`,
+  and `form-action` allowing Keycloak's origin for sign-out (see sign-out as a form POST above). Decide whether it needs an ADR.
+- **With the security headers or G7, the fonts served by the Host.** `styles.css` imports Plus Jakarta Sans and JetBrains Mono from `fonts.googleapis.com`.
+  That fails on an on-premise install without internet access, makes the CSP allow Google's origins, sends users' IP addresses to Google,
+  and blocks rendering outside the budget. Serve the woff2 files from `web/public` instead.

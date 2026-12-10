@@ -1,17 +1,11 @@
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { CheckCircle, MapPin, Shield } from "lucide-react";
 import { useState } from "react";
 import { LanguageSwitcher } from "#/components/language-switcher";
 import { ModeToggle } from "#/components/mode-toggle";
-import { authClient } from "#/integrations/better-auth/auth-client";
-import { getSession } from "#/lib/auth/authHandler";
 import { m } from "#/paraglide/messages";
 
 export const Route = createFileRoute("/")({
-	beforeLoad: async () => {
-		const session = await getSession();
-		if (session) throw redirect({ to: "/dashboard" });
-	},
 	component: Login,
 });
 
@@ -19,23 +13,9 @@ function Login() {
 	const navigate = useNavigate();
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
-	const [error, setError] = useState("");
-	const [isLoading, setIsLoading] = useState(false);
-
-	async function handleSubmit(e: React.SyntheticEvent) {
+	// Temporary (G1): G4 replaces this form with a Sign in button to /bff/login.
+	function handleSubmit(e: React.SyntheticEvent) {
 		e.preventDefault();
-		setError("");
-		setIsLoading(true);
-
-		const result = await authClient.signIn.email({ email, password });
-
-		setIsLoading(false);
-
-		if (result.error) {
-			setError(result.error.message ?? "Authentication failed");
-			return;
-		}
-
 		navigate({ to: "/dashboard" });
 	}
 
@@ -138,16 +118,11 @@ function Login() {
 							/>
 						</div>
 
-						{error && (
-							<p className="text-xs text-red-500 dark:text-red-400">{error}</p>
-						)}
-
 						<button
 							type="submit"
-							disabled={isLoading}
 							className="mt-1 w-full py-2.5 rounded-[9px] text-sm font-bold text-white bg-linear-to-r from-[#1D4ED8] to-[#6D28D9] hover:opacity-90 transition-opacity disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed"
 						>
-							{isLoading ? "…" : m.login_submit()}
+							{m.login_submit()}
 						</button>
 					</form>
 				</div>

@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect } from "react";
-import { authClient } from "#/integrations/better-auth/auth-client";
+import { stubUser } from "#/features/session/stub";
 import { m } from "#/paraglide/messages";
 import type { OnClose, RoleKey } from "#/types";
 import Avatar from "./Avatar";
@@ -34,7 +34,6 @@ type SideBarProps = {
 
 export default function SideBar({ open, onClose, wfCount = 0 }: SideBarProps) {
 	const { location } = useRouterState();
-	const { data: session } = authClient.useSession();
 
 	const main: NavItem[] = [
 		{
@@ -98,17 +97,18 @@ export default function SideBar({ open, onClose, wfCount = 0 }: SideBarProps) {
 		return () => document.removeEventListener("keydown", handleKey);
 	}, [open, onClose]);
 
-	const user = session?.user;
-	const initials = user?.name
-		? user.name
+	// G5: the user from useCurrentUser(). /bff/user returns permissions, not a role, so G5 also decides what replaces the badge.
+	const name = stubUser.displayName;
+	const initials = name
+		? name
 				.split(" ")
 				.slice(0, 2)
 				.map((n) => n[0])
 				.join("")
 				.toUpperCase()
 		: "?";
-	const displayName = user?.name?.split(" ").slice(0, 2).join(" ") ?? "";
-	const role = (user?.role as RoleKey | null) ?? "Lecteur";
+	const displayName = name.split(" ").slice(0, 2).join(" ");
+	const role: RoleKey = "Lecteur";
 
 	return (
 		<>
@@ -226,8 +226,8 @@ export default function SideBar({ open, onClose, wfCount = 0 }: SideBarProps) {
 function LogoutButton() {
 	const router = useRouter();
 
-	async function handleLogout() {
-		await authClient.signOut();
+	// G4: POST /bff/logout, then go to the redirectUrl it returns.
+	function handleLogout() {
 		router.navigate({ to: "/" });
 	}
 

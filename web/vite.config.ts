@@ -1,21 +1,21 @@
+/// <reference types="vitest/config" />
 import { paraglideVitePlugin } from "@inlang/paraglide-js";
 import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
 import { devtools } from "@tanstack/devtools-vite";
-import { tanstackStart } from "@tanstack/react-start/plugin/vite";
+import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import viteReact, { reactCompilerPreset } from "@vitejs/plugin-react";
-import { nitro } from "nitro/vite";
 import { defineConfig } from "vite";
 
 const config = defineConfig({
 	resolve: { tsconfigPaths: true },
 	plugins: [
 		devtools(),
-		nitro({ rollupConfig: { external: [/^@sentry\//] } }),
-		tailwindcss(),
-		tanstackStart(),
+		// Before the React plugin. Each route's component becomes its own chunk, loaded when the route is visited.
+		tanstackRouter({ target: "react", autoCodeSplitting: true }),
 		viteReact(),
 		babel({ presets: [reactCompilerPreset()] }),
+		tailwindcss(),
 		paraglideVitePlugin({
 			project: "./project.inlang",
 			outdir: "./src/paraglide",
@@ -35,6 +35,11 @@ const config = defineConfig({
 			],
 		}),
 	],
+	test: {
+		environment: "jsdom",
+		// Node 25+ defines its own localStorage, which hides jsdom's (and is undefined without --localstorage-file).
+		execArgv: ["--no-experimental-webstorage"],
+	},
 });
 
 export default config;

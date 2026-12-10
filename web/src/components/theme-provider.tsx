@@ -1,20 +1,26 @@
-// app/components/theme-provider.tsx
-import { useRouter } from "@tanstack/react-router";
-import { createContext, type PropsWithChildren, use } from "react";
-import { setThemeServerFn, type Theme } from "../theme";
+import {
+	createContext,
+	type PropsWithChildren,
+	use,
+	useEffect,
+	useState,
+} from "react";
+import { applyTheme, readStoredTheme, storeTheme, type Theme } from "#/theme";
 
 type ThemeContextVal = { theme: Theme; setTheme: (val: Theme) => void };
 const ThemeContext = createContext<ThemeContextVal | null>(null);
 
-export function ThemeProvider({
-	children,
-	theme,
-}: PropsWithChildren<{ theme: Theme }>) {
-	const router = useRouter();
+export function ThemeProvider({ children }: PropsWithChildren) {
+	const [theme, setThemeState] = useState(readStoredTheme);
+
+	// public/theme-init.js applies the stored theme before the first paint; this keeps <html> in step afterwards.
+	useEffect(() => {
+		applyTheme(theme);
+	}, [theme]);
 
 	function setTheme(val: Theme) {
-		// Update cookie on server, then invalidate to re-render with new theme
-		setThemeServerFn({ data: val }).then(() => router.invalidate());
+		storeTheme(val);
+		setThemeState(val);
 	}
 
 	return <ThemeContext value={{ theme, setTheme }}>{children}</ThemeContext>;
