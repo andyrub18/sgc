@@ -26,7 +26,7 @@ ADR that supersedes the old one, and set the old one's status to `Superseded by 
 | [0011](0011-search-postgres-first.md) | Search: Postgres full-text first, pgvector later | Accepted |
 | [0012](0012-frontend-react-spa.md) | Frontend: React SPA (Vite + TanStack Router) with generated API client | Accepted |
 | [0013](0013-ports-and-adapters-for-deployment-parity.md) | Ports and adapters for on-prem / SaaS parity | Accepted |
-| [0014](0014-tamper-evident-audit-log.md) | Tamper-evident, hash-chained audit log | Accepted |
+| [0014](0014-tamper-evident-audit-log.md) | Tamper-evident, hash-chained audit log | Accepted, amended by [0023](0023-audit-chain-canonical-form.md) |
 | [0015](0015-dependency-licensing-policy.md) | Dependency licensing policy | Accepted |
 | [0016](0016-project-license-and-open-core.md) | Project license and open-core model (AGPL-3.0-only core + commercial `ee/`) | Accepted |
 | [0017](0017-dotnet-sdk-pin-and-tools-at-repository-root.md) | .NET SDK pin and tool manifest at the repository root | Accepted |
@@ -34,4 +34,5 @@ ADR that supersedes the old one, and set the old one's status to `Superseded by 
 | [0019](0019-message-handlers-public-adapters-runtime-codegen.md) | Message handlers are public adapters, compiled at runtime | Accepted |
 | [0020](0020-data-protection-keys-global-table.md) | Data Protection keys are a global table | Accepted |
 | [0021](0021-session-cookie-keeps-the-id-token.md) | The session cookie keeps the ID token, for sign-out | Accepted |
-| [0022](0022-audit-facts-are-integration-events.md) | Audit facts are integration events, with the request's origin on the envelope | Accepted |
+| [0022](0022-audit-facts-are-integration-events.md) | Audit facts are integration events, with the request's origin on the envelope | Accepted, amended by [0023](0023-audit-chain-canonical-form.md) |
+| [0023](0023-audit-chain-canonical-form.md) | The audit chain's canonical form | Accepted |

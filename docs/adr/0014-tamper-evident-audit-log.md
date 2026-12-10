@@ -1,6 +1,6 @@
 # ADR-0014: Tamper-evident, hash-chained audit log
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0023](0023-audit-chain-canonical-form.md) (the canonical form that the hash covers)
 - **Date:** 2026-12-06
 - **Related:** [ADR-0002](0002-modular-monolith-dotnet.md), [ADR-0005](0005-multi-tenancy-shared-database-rls.md), [ADR-0010](0010-domain-events-outbox-wolverine.md)
 
