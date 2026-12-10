@@ -1,0 +1,61 @@
+import { m } from "#/paraglide/messages";
+import { ApiError } from "./errors";
+
+/**
+ * The message for each code an API call can fail with. A code's key in `messages/*.json` is `err_` and the code with its dots
+ * as underscores, so a test can find each code's key (G8). Listed here rather than looked up by name, so that the bundle holds
+ * only these messages. A code without an entry shows `err_unknown`.
+ */
+const messages = new Map<string, () => string>([
+	["network.unreachable", m.err_network_unreachable],
+	["validation.failed", m.err_validation_failed],
+	["validation.required", m.err_validation_required],
+	["validation.length", m.err_validation_length],
+	["validation.range", m.err_validation_range],
+	["validation.format", m.err_validation_format],
+	["http.bad_request", m.err_http_bad_request],
+	["http.not_found", m.err_http_not_found],
+	["http.internal_server_error", m.err_http_internal_server_error],
+	["csrf.header_missing", m.err_csrf_header_missing],
+	["authorization.permission_missing", m.err_authorization_permission_missing],
+	["tenancy.tenant.not_found", m.err_tenancy_tenant_not_found],
+	[
+		"tenancy.branding.concurrent_change",
+		m.err_tenancy_branding_concurrent_change,
+	],
+	[
+		"tenancy.branding.accent_color_low_contrast",
+		m.err_tenancy_branding_accent_color_low_contrast,
+	],
+	["identity.user.deactivated", m.err_identity_user_deactivated],
+	["identity.user.not_found", m.err_identity_user_not_found],
+	[
+		"identity.preferences.locale_not_supported",
+		m.err_identity_preferences_locale_not_supported,
+	],
+	[
+		"identity.preferences.theme_not_supported",
+		m.err_identity_preferences_theme_not_supported,
+	],
+	["audit.entries.unreadable", m.err_audit_entries_unreadable],
+]);
+
+/** The codes that have their own message. */
+export const codesWithMessages: readonly string[] = [...messages.keys()];
+
+/** The message key of a code: `err_` and the code with its dots as underscores. */
+export function messageKey(code: string): string {
+	return `err_${code.replaceAll(".", "_")}`;
+}
+
+/** The message for a code, in the current language: its own, or a general one. */
+export function messageForCode(code: string): string {
+	return (messages.get(code) ?? m.err_unknown)();
+}
+
+/** The message for whatever a call threw. */
+export function errorMessage(error: unknown): string {
+	return error instanceof ApiError
+		? messageForCode(error.code)
+		: m.err_unknown();
+}

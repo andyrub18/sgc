@@ -14,7 +14,8 @@
     "format": "biome format --write",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "size": "node scripts/check-size.mjs"
+    "size": "node scripts/check-size.mjs",
+    "api:gen": "openapi-typescript ../backend/artifacts/openapi/v1.json --output src/api/schema.d.ts"
   },
   "dependencies": {
     "@tanstack/react-form": "1.31.0",
@@ -22,6 +23,7 @@
     "@tanstack/react-router": "1.171.0",
     "@tanstack/react-table": "8.21.3",
     "lucide-react": "1.14.0",
+    "openapi-fetch": "0.17.0",
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "zod": "4.6.7"
@@ -43,9 +45,15 @@
     "@vitejs/plugin-react": "6.0.1",
     "babel-plugin-react-compiler": "1.0.0",
     "jsdom": "29.1.1",
+    "openapi-typescript": "7.13.0",
     "tailwindcss": "4.3.0",
     "typescript": "6.0.3",
     "vite": "8.4.2",
     "vitest": "4.1.12"
+  },
+  "overrides": {
+    "openapi-typescript": {
+      "typescript": "$typescript"
+    }
   }
 }
