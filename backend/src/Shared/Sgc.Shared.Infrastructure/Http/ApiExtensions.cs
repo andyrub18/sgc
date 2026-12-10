@@ -39,6 +39,10 @@ public static partial class ApiExtensions
 
                 // The web default also reads numbers written as strings, so the document would type every integer as "integer or string".
                 options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
+
+                // An audit entry's details may be 64 levels deep, the depth at which the audit log writes a fact's data (F2b),
+                // and the list of entries wraps them in three more (F4). The default, 64, would fail such a response once it has begun.
+                options.SerializerOptions.MaxDepth = 72;
             })
             .AddOpenApi(DocumentName, ApiDocumentTransformers.Configure);
 

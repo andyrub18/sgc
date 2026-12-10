@@ -1064,10 +1064,60 @@ Dockerfile
     silently, the netmask Npgsql drops (it asked for a test, which found the gap), the chain's limits stated plainly, problem codes defined by what verify found,
     `backend.md`'s tenant rule, and the address forms pinned. Left as they are: `problem` stays a string in the OpenAPI document, and the canonical form
     was described here and in the code only. The project owner then asked for an ADR: [ADR-0023](../adr/0023-audit-chain-canonical-form.md).*
-- [ ] **F4** `GET /api/v1/audit/entries` (`audit.read`): keyset pagination on `seq`, `pageSize` ≤ 100, filters on action and date range.
+- [x] **F4** `GET /api/v1/audit/entries` (`audit.read`): keyset pagination on `seq`, `pageSize` ≤ 100, filters on action and date range.
 
   *From D5, for F3 and F4: `AddAuditModule` registers `AuditPermissions`' constants with `services.AddPermissions(...)`.
   Otherwise the Host's build refuses the endpoints, whose permissions aren't in the catalog.*
+
+  *Done in the Audit module (`Features/ListEntries`, `Domain/AuditErrors`). It's the first list endpoint, so it sets the paging contract of every later list,
+  recorded in `backend.md` (Lists) rather than in an ADR (project owner, 2026-12-10):*
+  - *Paging: `pageSize` (1–100, 50 by default) and an opaque `cursor`. The answer is `{ items, nextCursor }`, newest entry first by `seq`;
+    `nextCursor` is `null` on the last page. The query reads one row more than the page to know whether another follows, and the cursor is the last item's
+    `seq` as text. No total count, since counting a large log costs as much as reading it: the SPA keeps the cursors it visited to go back.
+    An entry appended between two pages never shifts the next one.*
+  - *Filters, each one narrowing the others, all in SQL before paging:
+    - `action`: an exact match, repeated for "any of" (`action=a&action=b`), at most 20;
+    - `from` (included) and `to` (excluded) on `occurred_at`: ISO 8601 instants with an offset (`2026-12-01T00:00:00-05:00`, `…Z`), up to seven decimals.
+      A date alone or a time without an offset is a 400, since it would mean another instant in each time zone, and so is a `to` that isn't after `from`.
+      Postgres keeps microseconds and Npgsql would cut a finer bound, so a bound is rounded up to the microsecond: "at or after" and "before"
+      `12:00:00.0000001` keep their meaning.*
+  - *An item is a flat object with every column but the tenant and the hashes: `seq`, `id`, `occurredAt`, `recordedAt`, `action`, `actorUserId`, `actorDisplay`,
+    `onBehalfOfUserId`, `subjectType`, `subjectId`, `subjectDisplay`, `data` (a JSON object, `type: object` in the OpenAPI document), `ip`, `userAgent`,
+    `correlationId`. Absent values are `null`, never left out.*
+  - *Errors:
+    - 400 `validation.failed`: `pageSize` `validation.range`; `cursor` `validation.format`, whatever is wrong with it, since it's opaque;
+      `action` `validation.range` past 20; `action[i]` `validation.required` or `validation.length`; `from` and `to` `validation.length` (empty, or longer
+      than any ISO 8601 instant) or `validation.format`; `to` `validation.range` when it isn't after `from`;
+    - 400 `http.bad_request` when `pageSize` isn't a number; 401; 403 (`authorization.permission_missing`, `csrf.header_missing`);
+    - 409 `audit.entries.unreadable` when the page, or the row read after it, holds an entry no appender makes. That's what verify reports as a broken link:
+      a nil id or actor, the year 10000, a netmask, or details that aren't a JSON object or are nested deeper than a fact's can be (64 levels;
+      the depth case is also added to verify's tests). The row after the page is read too, so such an entry also fails the page before its own.*
+  - *`audit.read` is in `AuditPermissions` and the catalog. Only `sgc-admin` holds it in Phase 0 (D4's resolver leaves the audit module out of the read permissions).
+    It's checked in any scope until Phase 1, like `audit.verify` (`PHASE-1` markers; Follow-ups). The query filter and row-level security keep the log
+    to the request's tenant. The query projects to the response, so neither the tenant nor the hashes are read. Reading it isn't audited (ADR-0014).
+    No migration: the `(tenant_id, seq)` unique index from F1 serves the scan (see Follow-ups for the filters).*
+  - *HTTP JSON (`AddApi`) now nests up to 72 levels instead of 64: a fact's data may be 64 deep, and the list wraps it in three more,
+    so the response failed after it had begun.*
+  - *The OpenAPI artifact (`backend/artifacts/openapi/v1.json`) has the new operation. The web client is generated from it once G2 adds `api:gen`.*
+  - *Tests:
+    - unit (`ListAuditEntriesRequestValidatorTests`): page sizes, cursors (zero, signs, spaces, non-ASCII digits, beyond a `long`), the action count and each
+      action's length, instants accepted and refused (no offset, a date alone, eight decimals, `+15:00`, February 30, before year 1, fullwidth digits),
+      the length check before the pattern, and `to` compared with `from` as instants;
+    - integration (`ListAuditEntriesTests`, Postgres as `sgc_app`): newest first with every field, `null`s and `{}`; every entry read once across pages,
+      including a full last page; 50 by default; an entry appended between pages; actions (any of, exact match); bounds included and excluded, in another
+      time zone, and finer than a microsecond; filters with paging; an empty log; another tenant's entries; 403 without `audit.read` or `X-CSRF`, 401;
+      both kinds of 400; the deepest details an entry holds (64 levels); and the 409 for each unreadable row (also details that are an array or `null`),
+      on its page and on the page before it, while the page after it still reads;
+    - `CurrentUserTests`: the admin's permissions include `audit.read`, the author's still don't;
+    - Mutation testing: each of 15 changes made a test fail: the cursor off by one, `from` exclusive, `to` inclusive, no look-ahead row, the cursor taken
+      from the look-ahead row, oldest first, the action filter ignored, no catch, `JsonException` not caught, bounds cut rather than rounded up,
+      details that aren't an object let through, the response's depth left at 64, `to` equal to `from` accepted, the offset optional, and 21 actions accepted.*
+  - *Reviewed by `architecture-reviewer`: no blocker. Fixed from its findings: the deepest details failed the response (a 500), details that aren't an object
+    were a 500 rather than a 409, the error codes listed here, the file split past 150 lines, and the projection. Noted: `audit.read` and `audit.verify`
+    in any scope (Follow-ups). Left as it is: the catch also covers writing the query's parameters, as verify's does, and every bound is UTC.*
+
+  *For G3 and G6: the audit log page passes `nextCursor` back as `cursor` and keeps the visited cursors for "previous". It shows `audit.entries.unreadable`
+  with its own message, beside **Verify chain**. `data`'s members vary by action: G6 decides how the table shows them.*
 
 ### G. Web migration ([ADR-0012](../adr/0012-frontend-react-spa.md))
 
@@ -1477,6 +1527,9 @@ Items discovered during Phase 0 that belong to later phases.
 - **Phase 1, Access module: tenant-wide settings need the permission at Tenant scope.** `RequirePermission` accepts a permission held in any scope (ADR-0007),
   and `PUT /api/v1/tenant/branding` has no resource check, so a role with `tenancy.branding.manage` assigned on one org unit would change the whole tenant's branding.
   Require a Tenant-scope assignment there, through a resource check or a catalog flag for tenant-wide permissions (`PHASE-1` marker in `UpdateBranding`).
+  The same goes for the audit log (F4): its entries belong to no org unit, so an Auditor (ADR-0007) assigned on one unit would read and verify the whole tenant's log
+  through `audit.read` and `audit.verify` (`PHASE-1` markers in `ListAuditEntries` and `VerifyChain`). Either both are Tenant-scope only, or entries get a scope,
+  which would need an ADR.
 - **Phase 1, Access module: the roles come from SGC.** Phase 0 reads `sgc-admin` from Keycloak's realm roles, for every tenant of the realm, and a change counts
   from the next sign-in. ADR-0007 keeps roles out of the identity provider; the Access module replaces `TemporaryPermissionResolver`.
 - **Phase 1, Access module: the permissions summary in one pass.** `GET /bff/user` asks `IPermissionResolver` once per permission in the catalog (D5),
@@ -1498,6 +1551,10 @@ Items discovered during Phase 0 that belong to later phases.
 - **Before the on-premise release, the verify CLI (ADR-0014).** ADR-0014 plans a CLI command next to `GET /api/v1/audit/verify`, so that an auditor or an operator
   can check a chain without the web app. F3 built the endpoint only. The command reuses `AuditChain` and `CanonicalJson`, reads as a role that row-level security
   limits to the tenant, and has its own tests against the golden files.
+- **When a tenant's log grows large, indexes for the audit log's filters (F4).** `GET /api/v1/audit/entries` walks the `(tenant_id, seq)` index from the newest entry
+  and filters as it goes, which suits Phase 0's volumes. An action that is rare, or a date range far in the past, then reads many rows for one page.
+  Measure with `EXPLAIN` on real volumes first. Likely fixes: an index on `(tenant_id, action, seq)`, and for dates, the range's `seq` bounds found first,
+  since `occurred_at` follows `seq` closely.
 - **When a tenant's log grows large, verification as a background job.** `GET /api/v1/audit/verify` reads the whole chain in one request, which suits Phase 0's volumes.
   For a large tenant, run it as a job that stores its result, and let the endpoint report the latest run.
 - **Before the deploy work, an alert on dead-lettered audit facts.** A fact the audit log refuses (F2b) goes to `wolverine.wolverine_dead_letters`

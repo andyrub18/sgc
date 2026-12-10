@@ -70,6 +70,7 @@ public sealed class VerifyAuditChainTests(RolesDatabase roles) : IClassFixture<R
     [InlineData("actor_user_id = '00000000-0000-0000-0000-000000000000'")]
     [InlineData("occurred_at = '10000-01-01T00:00:00Z'")] // timestamptz holds it, DateTimeOffset doesn't
     [InlineData("ip = set_masklen(ip, 64)")] // the same address with a netmask, which Npgsql would read as the address alone
+    [InlineData("data = (repeat('{\"a\":', 70) || '1' || repeat('}', 70))::jsonb")] // deeper than a fact's details can be (64 levels)
     public async Task AnEntryEditedIntoWhatCantBeRead_BreaksTheChainThere(string set)
     {
         await using var host = await ApiHost.StartAsync(roles);

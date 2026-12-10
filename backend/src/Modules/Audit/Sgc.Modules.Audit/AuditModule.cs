@@ -3,12 +3,14 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Sgc.Modules.Audit.Contracts;
 using Sgc.Modules.Audit.Features.AppendFact;
+using Sgc.Modules.Audit.Features.ListEntries;
 using Sgc.Modules.Audit.Features.VerifyChain;
 using Sgc.Modules.Audit.Infrastructure;
 using Sgc.Shared.Infrastructure.Http;
 using Sgc.Shared.Infrastructure.Messaging;
 using Sgc.Shared.Infrastructure.Persistence;
 using Sgc.Shared.Infrastructure.Security;
+using Sgc.Shared.Infrastructure.Validation;
 
 namespace Sgc.Modules.Audit;
 
@@ -19,13 +21,14 @@ namespace Sgc.Modules.Audit;
 public static class AuditModule
 {
     /// <summary>
-    /// Registers the module's services, its persistence included, its permissions in the catalog (D5, ADR-0007),
+    /// Registers the module's services, its persistence included, its permissions in the catalog (D5, ADR-0007), its request validators,
     /// and its message handler, which appends every audited event to its tenant's chain (F2b, ADR-0022).
     /// </summary>
     public static IServiceCollection AddAuditModule(this IServiceCollection services, IConfiguration configuration) =>
         services
             .AddAuditPersistence(configuration)
-            .AddPermissions(AuditPermissions.Verify)
+            .AddPermissions(AuditPermissions.Read, AuditPermissions.Verify)
+            .AddRequestValidators(typeof(AuditModule).Assembly)
             .AddScoped<AppendAuditFact>()
             .AddMessageHandlers(typeof(AuditModule).Assembly);
 
@@ -36,10 +39,11 @@ public static class AuditModule
     public static IServiceCollection AddAuditPersistence(this IServiceCollection services, IConfiguration configuration) =>
         services.AddModuleDbContext<AuditDbContext>(configuration, AuditDbContext.Schema);
 
-    /// <summary>Maps the module's HTTP endpoints: <c>/api/v1/audit/verify</c> (task F3).</summary>
+    /// <summary>Maps the module's HTTP endpoints: <c>/api/v1/audit/entries</c> (task F4) and <c>/api/v1/audit/verify</c> (task F3).</summary>
     public static IEndpointRouteBuilder MapAuditEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapApiGroup("audit")
+            .MapListEntries()
             .MapVerifyChain();
         return endpoints;
     }

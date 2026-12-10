@@ -82,7 +82,8 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
     the empty id, so the validator checks it with `errors.Required(nameof(request.OwnerId), request.OwnerId)`.
     A new id type implements `IParsable<TSelf>` through `StronglyTypedId.Parse`/`TryParse`, like `TenantId`.
   - A `TenantId` is never bound from a request (ADR-0005): not from a route, a query string, a header or a body. Read it from `ITenantContext`.
-  - JSON reads numbers only as JSON numbers, not as strings, so the document types integers as `integer`.
+  - JSON reads numbers only as JSON numbers, not as strings, so the document types integers as `integer`. It nests up to 72 levels:
+    an audit entry's details may be 64 deep, and a list wraps them in three more (F4).
   - The OpenAPI document is served at `/openapi/v1.json` in every environment except Production, where it would lay out the whole API; integrations use a sandbox.
     The Scalar API reference is at `/scalar/v1` in Development, with its telemetry, AI chat and MCP integration off. Each build of the Host writes the document to
     `backend/artifacts/openapi/v1.json`, which the web client is generated from: commit it with the regenerated client.
@@ -125,7 +126,19 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
   - A failure is a 400 problem with the code `validation.failed`, whose `errors` map each camelCase field to one code.
     Codes carry no arguments: the web form's zod schema already knows the limits.
   - Put `Length` before `Matches`, so that oversized text never reaches the pattern. A null argument, such as an optional body that wasn't sent, isn't validated.
-- Lists: server-side paging (keyset for large or append-only sets), `pageSize` capped (≤ 100), sorting by an allow-listed column, permission predicate in SQL.
+- Lists: the contract F4 set (`GET /api/v1/audit/entries`, `ListAuditEntries`), for every list endpoint.
+  - Keyset paging, never `OFFSET`. The request takes `pageSize` (1–100, with a default per list: 50 for the audit log) and an opaque `cursor`.
+    The answer is `{ items, nextCursor }`, with `nextCursor` null on the last page. No total count: counting a large set costs as much as reading it,
+    so the SPA keeps the cursors it visited to go back.
+  - The query reads one row more than the page to know whether another follows. The cursor is the last item's sort key as text (the audit log's `seq`),
+    but clients treat it as opaque, so its form may change. One that doesn't parse is a 400 (`validation.format` on `cursor`).
+  - Sort by an allow-listed column, with a unique key last (the id, or `seq`), so that no two rows tie across pages.
+  - Filters are query parameters, checked by the request's validator: "any of" as a repeated parameter (`action=a&action=b`) with a cap;
+    instants as ISO 8601 with an offset (a date alone or a time without an offset is a 400), a range as `from` included and `to` excluded.
+    Postgres keeps microseconds and Npgsql cuts finer ticks, so round a bound up to the microsecond, as `ListAuditEntries` does.
+  - Bind the query parameters with an `[AsParameters]` record whose parameters carry `[FromQuery(Name = "camelCase")]`, so the OpenAPI document
+    names them as clients send them. Bind instants as strings and parse them in the validator, so that a bad one is a field's code rather than `http.bad_request`.
+  - The permission predicate and every filter go in SQL, before `Take`. Never filter or check permissions on a page in memory.
 
 ## Authentication
 
