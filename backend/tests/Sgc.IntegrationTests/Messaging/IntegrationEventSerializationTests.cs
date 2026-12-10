@@ -1,6 +1,8 @@
+using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Sgc.Modules.Audit.Contracts;
 using Sgc.Modules.Identity.Contracts.Events;
 using Sgc.Modules.Tenancy.Contracts;
 using Sgc.Modules.Tenancy.Contracts.Events;
@@ -39,6 +41,29 @@ public sealed class IntegrationEventSerializationTests
         var read = serializer.ReadFromData(published.GetType(), new Envelope { Data = data });
 
         Assert.Equal(published, read);
+    }
+
+    /// <summary>The cases above that the audit log records.</summary>
+    public static TheoryData<IIntegrationEvent> AuditFacts => new(Events.Select(row => row.Data).Where(published => published is IAuditFact));
+
+    [Theory]
+    [MemberData(nameof(AuditFacts))]
+    public void AnAuditFact_StoresItsFactId_ButNotWhatItSaysToTheAuditLog(IIntegrationEvent published)
+    {
+        // A redelivery read back from the database keeps its FactId, so the log appends the fact once (ADR-0022). The description is worked out
+        // from the event's values, so it isn't stored: a stored copy would be one more thing that evolves by addition only.
+        var fact = (IAuditFact)published;
+        using var json = JsonDocument.Parse(HostSerializer().WriteMessage(published));
+        var names = json.RootElement.EnumerateObject().Select(property => property.Name).ToList();
+
+        var factId = Assert.Single(names, name => name.Equals(nameof(IAuditFact.FactId), StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(fact.FactId, json.RootElement.GetProperty(factId).GetGuid());
+        string[] description =
+        [
+            nameof(IAuditFact.Action), nameof(IAuditFact.Subject), nameof(IAuditFact.Data), nameof(IAuditFact.Actor), nameof(IAuditFact.OnBehalfOf),
+            nameof(IAuditFact.ConcernedTenant),
+        ];
+        Assert.DoesNotContain(names, name => description.Contains(name, StringComparer.OrdinalIgnoreCase));
     }
 
     [Fact]

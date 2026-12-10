@@ -236,6 +236,20 @@ public sealed class OutboxTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task AnUnprocessableMessage_GoesToTheDeadLetters_AfterOneAttempt()
+    {
+        await using var ledger = await StartAsync();
+        var posting = Posting.Add("a2");
+        posting.Reject();
+
+        await ledger.TrackAsync(() => ledger.SaveAsync(_tenantA, context => context.Postings.Add(posting)), expectFailures: true);
+
+        // UnprocessableMessageException says that every attempt would fail the same way, such as an audit fact about another tenant (F2b).
+        Assert.Equal(1, ledger.Handled.Attempts[nameof(PostingRejectedHandler)]);
+        Assert.Equal(1, await DeadLetterCountAsync(ledger.Admin));
+    }
+
+    [Fact]
     public async Task EachHandlerOfAnEvent_IsRetriedAlone()
     {
         await using var ledger = await StartAsync();

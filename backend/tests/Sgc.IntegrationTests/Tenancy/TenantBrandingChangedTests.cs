@@ -12,7 +12,7 @@ namespace Sgc.IntegrationTests.Tenancy;
 
 /// <summary>
 /// <c>TenantBrandingChanged</c> (task E3): a change of the branding publishes it through the outbox, with the change, in the tenant it concerns,
-/// for the audit log (ADR-0010, ADR-0014). Until the audit module (F2), a recording handler stands in for its handler.
+/// for the audit log (ADR-0010, ADR-0014). A recording handler runs beside the audit module's, whose entries <c>AuditFactTests</c> checks (F2b).
 /// </summary>
 public sealed class TenantBrandingChangedTests(RolesDatabase roles) : IClassFixture<RolesDatabase>
 {

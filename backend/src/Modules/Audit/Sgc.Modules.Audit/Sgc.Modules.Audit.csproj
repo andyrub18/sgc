@@ -16,5 +16,8 @@
     <ProjectReference Include="..\..\..\Shared\Sgc.Shared.Kernel\Sgc.Shared.Kernel.csproj" />
     <ProjectReference Include="..\..\..\Shared\Sgc.Shared.Infrastructure\Sgc.Shared.Infrastructure.csproj" />
     <ProjectReference Include="..\Sgc.Modules.Audit.Contracts\Sgc.Modules.Audit.Contracts.csproj" />
+    <!-- The audited events that AuditFactHandler takes (ADR-0022), and the actor's display name (IIdentityQueries). -->
+    <ProjectReference Include="..\..\Identity\Sgc.Modules.Identity.Contracts\Sgc.Modules.Identity.Contracts.csproj" />
+    <ProjectReference Include="..\..\Tenancy\Sgc.Modules.Tenancy.Contracts\Sgc.Modules.Tenancy.Contracts.csproj" />
   </ItemGroup>
 </Project>

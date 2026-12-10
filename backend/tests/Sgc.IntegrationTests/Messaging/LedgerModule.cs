@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Sgc.Shared.Infrastructure.Messaging;
 using Sgc.Shared.Infrastructure.Persistence;
 using Sgc.Shared.Infrastructure.Tenancy;
 using Sgc.Shared.Kernel;
@@ -37,6 +38,9 @@ public sealed record ArchiveNoted(Guid PostingId) : IIntegrationEvent;
 
 /// <summary>An event whose handler fails until Wolverine reads it back from the database.</summary>
 public sealed record PostingExported(Guid PostingId) : IIntegrationEvent;
+
+/// <summary>An event whose handler can never process it, as the audit log can't append a fact about another tenant.</summary>
+public sealed record PostingRejected(Guid PostingId) : IIntegrationEvent;
 
 /// <summary>Records its trace, then saves a note whose event continues the chain.</summary>
 public static class PostingArchivedHandler
@@ -93,6 +97,13 @@ public static class PostingEditedHandler
 public static class PostingBrokenHandler
 {
     public static Task HandleAsync(PostingBroken message, IServiceProvider services, CancellationToken ct) => Task.CompletedTask;
+}
+
+/// <summary>Throws <see cref="UnprocessableMessageException"/> on every attempt.</summary>
+public static class PostingRejectedHandler
+{
+    public static Task HandleAsync(PostingRejected message, IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<HandledMessages>().RejectAsync(nameof(PostingRejectedHandler));
 }
 
 /// <summary>Fails its first attempt, as after a passing fault, then completes.</summary>
@@ -191,6 +202,12 @@ internal sealed class HandledMessages
     public void RecordTrace(string handler) =>
         Spans[handler] = new HandlerSpan(Activity.Current?.TraceId.ToString(), Activity.Current?.SpanId.ToString(), Activity.Current?.GetTagItem("tenant.id"));
 
+    public Task RejectAsync(string handler)
+    {
+        Attempts.AddOrUpdate(handler, 1, (_, attempts) => attempts + 1);
+        throw new UnprocessableMessageException($"{handler} can never process its message.");
+    }
+
     public Task FailOnceThenCompleteAsync(string handler)
     {
         if (Attempts.AddOrUpdate(handler, 1, (_, attempts) => attempts + 1) == 1)
@@ -233,6 +250,8 @@ internal sealed class Posting : AggregateRoot, ITenantOwned
     public void Archive() => Raise(new PostingArchived(Id));
 
     public void Export() => Raise(new PostingExported(Id));
+
+    public void Reject() => Raise(new PostingRejected(Id));
 }
 
 internal sealed class Receipt : ITenantOwned

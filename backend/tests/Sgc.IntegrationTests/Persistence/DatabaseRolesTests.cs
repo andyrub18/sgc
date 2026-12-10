@@ -274,8 +274,10 @@ public sealed class RolesDatabase : IAsyncLifetime
     private string As(string role, string password) =>
         new NpgsqlConnectionStringBuilder(Container.GetConnectionString()) { Username = role, Password = password }.ConnectionString;
 
+    // No pooling, as in PostgresFixture: each test's database would keep its own pool of idle connections after its host stops,
+    // and the hosts of a run would exhaust max_connections.
     private static string In(string connectionString, string database) =>
-        new NpgsqlConnectionStringBuilder(connectionString) { Database = database }.ConnectionString;
+        new NpgsqlConnectionStringBuilder(connectionString) { Database = database, Pooling = false }.ConnectionString;
 
     private static string InitScriptsPath()
     {

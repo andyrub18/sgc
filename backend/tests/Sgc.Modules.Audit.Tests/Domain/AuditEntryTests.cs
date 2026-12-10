@@ -141,11 +141,31 @@ public sealed class AuditEntryTests
     }
 
     [Fact]
+    public void ANulCharacter_IsRefused_InAStringOrTheDetails_SincePostgresRefusesIt()
+    {
+        Assert.Throws<ArgumentException>(() => AuditEntry.Chain(null, AuditEntryId.New(), _tenant, _at, _at, "a.b.c", "{}", actorDisplay: "Marie\0"));
+        Assert.Throws<ArgumentException>(() => AuditEntry.Chain(null, AuditEntryId.New(), _tenant, _at, _at, "a.b.c", """{"note":"a\u0000b"}"""));
+        Assert.Throws<ArgumentException>(() => AuditEntry.Chain(null, AuditEntryId.New(), _tenant, _at, _at, "a.b.c", """{"list":[{"a\u0000":1}]}"""));
+    }
+
+    [Fact]
     public void EmptyIds_AndAnEmptyAction_AreRefused()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => AuditEntry.Chain(null, default, _tenant, _at, _at, "a.b.c", "{}"));
         Assert.Throws<ArgumentOutOfRangeException>(() => AuditEntry.Chain(null, AuditEntryId.New(), default, _at, _at, "a.b.c", "{}"));
         Assert.Throws<ArgumentException>(() => AuditEntry.Chain(null, AuditEntryId.New(), _tenant, _at, _at, " ", "{}"));
+    }
+
+    [Fact]
+    public void AnEmptyActor_IsRefused_SinceItsRowCouldNeverBeReadBack()
+    {
+        // default(UserId) is what a message without its user id reads back as.
+        var actor = Assert.Throws<ArgumentOutOfRangeException>(
+            () => AuditEntry.Chain(null, AuditEntryId.New(), _tenant, _at, _at, "a.b.c", "{}", actorUserId: default(UserId)));
+        var onBehalfOf = Assert.Throws<ArgumentOutOfRangeException>(
+            () => AuditEntry.Chain(null, AuditEntryId.New(), _tenant, _at, _at, "a.b.c", "{}", actorUserId: UserId.New(), onBehalfOfUserId: default(UserId)));
+
+        Assert.Equal(("actorUserId", "onBehalfOfUserId"), (actor.ParamName, onBehalfOf.ParamName));
     }
 
     [Fact]

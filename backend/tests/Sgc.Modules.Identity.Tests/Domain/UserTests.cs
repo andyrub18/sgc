@@ -34,7 +34,8 @@ public sealed class UserTests
     {
         var user = User.SignInFirstTime(Issuer, Subject, "ada@example.test", "Ada Lovelace", _now);
 
-        Assert.Equal([new UserSignedIn(user.Id, _now, FirstSignIn: true)], Events(user));
+        var signedIn = Assert.IsType<UserSignedIn>(Assert.Single(Events(user)));
+        Assert.Equal(new UserSignedIn(user.Id, _now, FirstSignIn: true) { FactId = signedIn.FactId }, signedIn);
     }
 
     [Fact]
@@ -49,7 +50,10 @@ public sealed class UserTests
         Assert.Equal("ada.king@example.test", user.Email);
         Assert.Equal("Ada King", user.DisplayName);
         Assert.Equal(later, user.LastSignedInAt);
-        Assert.Equal([new UserSignedIn(user.Id, _now, FirstSignIn: true), new UserSignedIn(user.Id, later, FirstSignIn: false)], Events(user));
+        var events = Events(user).Cast<UserSignedIn>().ToList();
+        Assert.Equal(
+            [new UserSignedIn(user.Id, _now, FirstSignIn: true) { FactId = events[0].FactId }, new UserSignedIn(user.Id, later, FirstSignIn: false) { FactId = events[1].FactId }],
+            events);
     }
 
     [Fact]
@@ -127,7 +131,8 @@ public sealed class UserTests
 
         user.SignOut(later);
 
-        Assert.Equal(new UserSignedOut(user.Id, later), Events(user)[^1]);
+        var signedOut = Assert.IsType<UserSignedOut>(Events(user)[^1]);
+        Assert.Equal(new UserSignedOut(user.Id, later) { FactId = signedOut.FactId }, signedOut);
         Assert.Equal(_now, user.LastSignedInAt);
     }
 
@@ -179,5 +184,6 @@ public sealed class UserTests
         Assert.Equal(((string?)null, (string?)null, false), (user.Locale, user.Theme, user.TourCompleted));
     }
 
+    // Each event has its own FactId (ADR-0022), which UserEventsTests checks: the assertions above compare the rest.
     private static List<IIntegrationEvent> Events(User user) => [.. ((IHasIntegrationEvents)user).IntegrationEvents];
 }

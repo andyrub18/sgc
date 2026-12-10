@@ -863,9 +863,16 @@
           "xunit.v3.runner.common": "[4.0.4]"
         }
       },
+      "sgc.modules.audit.contracts": {
+        "type": "Project",
+        "dependencies": {
+          "Sgc.Shared.Kernel": "[1.0.0, )"
+        }
+      },
       "sgc.modules.identity.contracts": {
         "type": "Project",
         "dependencies": {
+          "Sgc.Modules.Audit.Contracts": "[1.0.0, )",
           "Sgc.Shared.Kernel": "[1.0.0, )"
         }
       },
@@ -881,6 +888,7 @@
       "sgc.modules.tenancy.contracts": {
         "type": "Project",
         "dependencies": {
+          "Sgc.Modules.Audit.Contracts": "[1.0.0, )",
           "Sgc.Shared.Kernel": "[1.0.0, )"
         }
       },

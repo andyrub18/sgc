@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Sgc.IntegrationTests.Persistence;
+using Sgc.Modules.Audit.Contracts;
 using Sgc.Modules.Identity.Contracts;
 using Sgc.Modules.Tenancy.Contracts;
 using static Sgc.IntegrationTests.Identity.KeycloakSignIn;
@@ -25,10 +26,13 @@ public sealed class CurrentUserTests(RolesDatabase roles, KeycloakFixture keyclo
         using var author = host.Browser();
         await SignInAsync(author, "author@demo.test");
 
-        // The Host's catalog: Identity's, Tenancy's and the probe's, which BffHost registers. sgc-admin holds all of them in Phase 0;
-        // another user, the read permissions and their own account (D4).
+        // The Host's catalog: Audit's, Identity's, Tenancy's and the probe's, which BffHost registers. sgc-admin holds all of them in Phase 0;
+        // another user, the read permissions except the audit module's, and their own account (D4).
         Assert.Equal(
-            [IdentityPermissions.ManageOwnAccount, BffHost.ProbeManagePermission, TenancyPermissions.BrandingManage, TenancyPermissions.BrandingRead],
+            [
+                AuditPermissions.Verify, IdentityPermissions.ManageOwnAccount, BffHost.ProbeManagePermission, TenancyPermissions.BrandingManage,
+                TenancyPermissions.BrandingRead,
+            ],
             Permissions(await CurrentUserAsync(admin)));
         Assert.Equal([IdentityPermissions.ManageOwnAccount, TenancyPermissions.BrandingRead], Permissions(await CurrentUserAsync(author)));
 

@@ -111,15 +111,19 @@ internal sealed class AuditEntry : ITenantOwned
     /// </para>
     /// <para>
     /// A string longer than its column (<see cref="ActionMaxLength"/> and the others, in UTF-16 code units) is refused: Postgres would cut it silently
-    /// when the excess is spaces, and the stored entry would never match its hash. Cutting strings to their column, and removing NUL characters,
-    /// which Postgres refuses, are the appender's (task F2b).
+    /// when the excess is spaces, and the stored entry would never match its hash. So is a NUL character, in a string or in the details,
+    /// which Postgres refuses. Cutting strings and removing NUL characters are the appender's (ADR-0023).
     /// <paramref name="previous"/> is the tenant's last entry, which the appender reads under the append lock.
     /// <paramref name="tenantId"/> is set here, since the hash covers it; saving still refuses an entry of another tenant than the context's.
+    /// </para>
+    /// <para>
+    /// No id is the empty UUID, the actors' included: such a row could be hashed and stored, but never read back, so verify would report it
+    /// as a broken link for good (ADR-0023). A <c>UserId</c> read from a message without its property is the empty one.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">An id is empty, or a string is longer than its column.</exception>
     /// <exception cref="ArgumentException">
-    /// The action is empty, or <paramref name="data"/> isn't a JSON object that RFC 8785 accepts (no duplicate key or lone surrogate),
+    /// The action is empty, a string or the details hold a NUL character, or <paramref name="data"/> isn't a JSON object that RFC 8785 accepts (no duplicate key or lone surrogate),
     /// or it holds a number with more digits than a double keeps, such as an integer beyond 2^53: carry such a value as a string.
     /// </exception>
     internal static AuditEntry Chain(
@@ -142,14 +146,16 @@ internal sealed class AuditEntry : ITenantOwned
     {
         ArgumentOutOfRangeException.ThrowIfEqual(id.Value, Guid.Empty, nameof(id));
         ArgumentOutOfRangeException.ThrowIfEqual(tenantId.Value, Guid.Empty, nameof(tenantId));
+        NotEmpty(actorUserId, nameof(actorUserId));
+        NotEmpty(onBehalfOfUserId, nameof(onBehalfOfUserId));
         ArgumentException.ThrowIfNullOrWhiteSpace(action);
-        FitsItsColumn(action, ActionMaxLength, nameof(action));
-        FitsItsColumn(actorDisplay, ActorDisplayMaxLength, nameof(actorDisplay));
-        FitsItsColumn(subjectType, SubjectTypeMaxLength, nameof(subjectType));
-        FitsItsColumn(subjectId, SubjectIdMaxLength, nameof(subjectId));
-        FitsItsColumn(subjectDisplay, SubjectDisplayMaxLength, nameof(subjectDisplay));
-        FitsItsColumn(userAgent, UserAgentMaxLength, nameof(userAgent));
-        FitsItsColumn(correlationId, CorrelationIdMaxLength, nameof(correlationId));
+        Storable(action, ActionMaxLength, nameof(action));
+        Storable(actorDisplay, ActorDisplayMaxLength, nameof(actorDisplay));
+        Storable(subjectType, SubjectTypeMaxLength, nameof(subjectType));
+        Storable(subjectId, SubjectIdMaxLength, nameof(subjectId));
+        Storable(subjectDisplay, SubjectDisplayMaxLength, nameof(subjectDisplay));
+        Storable(userAgent, UserAgentMaxLength, nameof(userAgent));
+        Storable(correlationId, CorrelationIdMaxLength, nameof(correlationId));
         using (ParseData(data))
         {
         }
@@ -175,6 +181,16 @@ internal sealed class AuditEntry : ITenantOwned
             PrevHash = previous?.Hash.ToArray() ?? AuditChain.GenesisHash.ToArray(),
         };
         entry.Hash = AuditChain.Hash(entry.PrevHash, entry.CanonicalForm());
+
+        // After the canonical form, which refuses a lone surrogate that reading the strings would throw on.
+        using (var parsed = ParseData(data))
+        {
+            if (HoldsNul(parsed.RootElement))
+            {
+                throw new ArgumentException("An entry's data holds a NUL character, which jsonb refuses.", nameof(data));
+            }
+        }
+
         return entry;
     }
 
@@ -219,15 +235,37 @@ internal sealed class AuditEntry : ITenantOwned
     }
 
     // A UTF-16 length is never less than the number of characters Postgres counts, so a string within it fits.
-    private static void FitsItsColumn(string? value, int maxLength, string paramName)
+    private static void Storable(string? value, int maxLength, string paramName)
     {
-        if (value is not null)
+        if (value is null)
         {
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(value.Length, maxLength, paramName);
+            return;
+        }
+
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(value.Length, maxLength, paramName);
+        if (value.Contains('\0', StringComparison.Ordinal))
+        {
+            throw new ArgumentException("A string holds a NUL character, which Postgres refuses.", paramName);
         }
     }
 
+    private static bool HoldsNul(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Object => value.EnumerateObject().Any(member => member.Name.Contains('\0', StringComparison.Ordinal) || HoldsNul(member.Value)),
+        JsonValueKind.Array => value.EnumerateArray().Any(HoldsNul),
+        JsonValueKind.String => value.GetString()!.Contains('\0', StringComparison.Ordinal),
+        _ => false,
+    };
+
     private static KeyValuePair<string, Action<CanonicalJson>> Member(string name, Action<CanonicalJson> write) => KeyValuePair.Create(name, write);
+
+    private static void NotEmpty(UserId? user, string parameter)
+    {
+        if (user is { Value: var value } && value == Guid.Empty)
+        {
+            throw new ArgumentOutOfRangeException(parameter, "A user id is never the empty UUID.");
+        }
+    }
 
     private static string Uuid(Guid value) => value.ToString("D", CultureInfo.InvariantCulture);
 
@@ -235,7 +273,8 @@ internal sealed class AuditEntry : ITenantOwned
 
     private static string Instant(DateTimeOffset value) => value.UtcDateTime.ToString(InstantFormat, CultureInfo.InvariantCulture);
 
-    private static DateTimeOffset AsStored(DateTimeOffset instant)
+    /// <summary>An instant as Postgres stores it: in UTC, cut to the microsecond.</summary>
+    internal static DateTimeOffset AsStored(DateTimeOffset instant)
     {
         var utc = instant.ToUniversalTime();
         return utc.AddTicks(-(utc.Ticks % TimeSpan.TicksPerMicrosecond));

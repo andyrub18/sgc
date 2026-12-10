@@ -1,0 +1,25 @@
+using Microsoft.Extensions.DependencyInjection;
+using Sgc.Modules.Identity.Contracts.Events;
+using Sgc.Modules.Tenancy.Contracts.Events;
+
+namespace Sgc.Modules.Audit.Features.AppendFact;
+
+/// <summary>
+/// The Audit module's message handler (ADR-0019): appends each audited event to its tenant's chain (ADR-0014, ADR-0022).
+/// It has one method per event that implements <c>IAuditFact</c>, since Wolverine routes each concrete event; an architecture test
+/// fails when one is missing.
+/// </summary>
+public static class AuditFactHandler
+{
+    /// <summary>Appends <c>identity.user.signed_in</c>.</summary>
+    public static Task HandleAsync(UserSignedIn message, IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
+
+    /// <summary>Appends <c>identity.user.signed_out</c>.</summary>
+    public static Task HandleAsync(UserSignedOut message, IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
+
+    /// <summary>Appends <c>tenancy.branding.changed</c>.</summary>
+    public static Task HandleAsync(TenantBrandingChanged message, IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
+}

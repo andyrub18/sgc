@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Public contract of the Audit module: integration events, query interfaces, permission names. -->
+  <!-- Public contract of the Audit module: the audit fact that other modules' events implement (ADR-0022), permission names.
+       It references only the Kernel, so that every Contracts project may reference it. -->
   <ItemGroup>
     <ProjectReference Include="..\..\..\Shared\Sgc.Shared.Kernel\Sgc.Shared.Kernel.csproj" />
   </ItemGroup>

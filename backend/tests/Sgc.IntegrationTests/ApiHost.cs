@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -16,6 +17,9 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Sgc.IntegrationTests.Persistence;
 using Sgc.Modules.Audit;
+using Sgc.Modules.Audit.Domain;
+using Sgc.Modules.Audit.Infrastructure;
+using Sgc.Modules.Identity;
 using Sgc.Modules.Identity.Contracts.Queries;
 using Sgc.Modules.Identity.Infrastructure;
 using Sgc.Modules.Identity.Infrastructure.Authorization;
@@ -44,8 +48,7 @@ internal sealed record ApiHostOptions
     public Action<IServiceCollection>? ConfigureServices { get; init; }
 
     /// <summary>
-    /// Whether a handler records <c>TenantBrandingChanged</c> (<see cref="ApiHost.Events"/>). Without it, nothing handles the event,
-    /// as in the Host until the audit module (F2).
+    /// Whether handlers record the events that reach them (<see cref="ApiHost.Events"/>), beside the audit module's handler, which always runs (F2b).
     /// </summary>
     public bool RecordEvents { get; init; }
 }
@@ -64,7 +67,8 @@ internal sealed record TestUser(UserId Id, params string[] Roles)
 
 /// <summary>
 /// A Host on Kestrel, set up like the real one (Program.cs): error handling, tenant resolution, authentication and authorization, the API conventions,
-/// messaging, and the Tenancy and Audit modules, connected as <c>sgc_app</c> to a database that the migration service's steps prepared.
+/// messaging, the Tenancy and Audit modules, and the Identity module's users and queries, connected as <c>sgc_app</c> to a database that
+/// the migration service's steps prepared.
 /// </summary>
 /// <remarks>
 /// ADR-0006 (Testing): a test authentication handler signs requests in instead of Keycloak (<see cref="TestUser"/>, sent in headers).
@@ -107,6 +111,7 @@ internal sealed class ApiHost : IAsyncDisposable
                          .AddSingleton(migratorSettings)
                          .AddLogging()
                          .AddTenancyPersistence(migratorSettings)
+                         .AddIdentityPersistence(migratorSettings)
                          .AddAuditPersistence(migratorSettings)
                          .BuildServiceProvider())
         {
@@ -135,8 +140,8 @@ internal sealed class ApiHost : IAsyncDisposable
         // PHASE-1: the Access module's resolver, as in the Host.
         builder.Services.AddPermissionAuthorization<TemporaryPermissionResolver>();
 
-        // The part of the Identity module that other modules use (AddIdentityModule would add its own authentication).
-        builder.Services.AddScoped<IIdentityQueries, IdentityQueries>();
+        // The part of the Identity module that other modules use, and the users it reads (AddIdentityModule would add its own authentication).
+        builder.Services.AddIdentityPersistence(builder.Configuration).AddScoped<IIdentityQueries, IdentityQueries>();
         if (options.RecordEvents)
         {
             builder.Services.AddMessageHandlers(typeof(ApiHost).Assembly).AddSingleton<RecordedEvents>();
@@ -198,9 +203,22 @@ internal sealed class ApiHost : IAsyncDisposable
         return scope;
     }
 
-    /// <summary>Runs <paramref name="action"/>, then waits until every message it led to has been handled.</summary>
-    public Task<ITrackedSession> TrackAsync(Func<Task> action) =>
-        _app.TrackActivity(TimeSpan.FromSeconds(30)).ExecuteAndWaitAsync(_ => action());
+    /// <summary>
+    /// Runs <paramref name="action"/>, then waits until every message it led to has been handled. A handler's exception fails the test,
+    /// unless <paramref name="expectFailures"/>.
+    /// </summary>
+    public Task<ITrackedSession> TrackAsync(Func<Task> action, bool expectFailures = false)
+    {
+        var tracking = _app.TrackActivity(TimeSpan.FromSeconds(30));
+        return (expectFailures ? tracking.DoNotAssertOnExceptionsDetected() : tracking).ExecuteAndWaitAsync(_ => action());
+    }
+
+    /// <summary>The audit entries of <paramref name="tenantId"/>, by default the Host's tenant, in chain order, read as a request of that tenant reads them.</summary>
+    public async Task<List<AuditEntry>> AuditEntriesAsync(TenantId? tenantId = null)
+    {
+        await using var scope = CreateScope(tenantId ?? TenantId);
+        return await scope.ServiceProvider.GetRequiredService<AuditDbContext>().Entries.AsNoTracking().OrderBy(entry => entry.Seq).ToListAsync(Ct);
+    }
 
     public async ValueTask DisposeAsync()
     {

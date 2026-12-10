@@ -11,6 +11,7 @@ namespace Sgc.IntegrationTests;
 /// The integration events that reached a handler, each with the tenant the handler ran in (ADR-0005) and the origin it saw (ADR-0022),
 /// on a test Host that records them
 /// (<c>BffHostOptions.RecordEvents</c>, <c>ApiHostOptions.RecordEvents</c>). Each such Host registers it and every recording handler below.
+/// They run beside the audit module's handler (F2b): they show what a module published, and the audit entries show what the log made of it.
 /// </summary>
 internal sealed class RecordedEvents
 {
@@ -24,21 +25,21 @@ internal sealed class RecordedEvents
     }
 }
 
-/// <summary>Stands in for the audit module's handler (F2).</summary>
+/// <summary>Records the event, beside the audit module's handler.</summary>
 public static class UserSignedInRecordingHandler
 {
     public static Task HandleAsync(UserSignedIn message, IServiceProvider services, CancellationToken ct) =>
         services.GetRequiredService<RecordedEvents>().RecordAsync(message, services);
 }
 
-/// <summary>Stands in for the audit module's handler (F2).</summary>
+/// <summary>Records the event, beside the audit module's handler.</summary>
 public static class UserSignedOutRecordingHandler
 {
     public static Task HandleAsync(UserSignedOut message, IServiceProvider services, CancellationToken ct) =>
         services.GetRequiredService<RecordedEvents>().RecordAsync(message, services);
 }
 
-/// <summary>Stands in for the audit module's handler (F2).</summary>
+/// <summary>Records the event, beside the audit module's handler.</summary>
 public static class TenantBrandingChangedRecordingHandler
 {
     public static Task HandleAsync(TenantBrandingChanged message, IServiceProvider services, CancellationToken ct) =>

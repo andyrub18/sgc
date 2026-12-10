@@ -428,6 +428,14 @@
       "sgc.modules.identity.contracts": {
         "type": "Project",
         "dependencies": {
+          "Sgc.Modules.Audit.Contracts": "[1.0.0, )",
+          "Sgc.Shared.Kernel": "[1.0.0, )"
+        }
+      },
+      "sgc.modules.tenancy.contracts": {
+        "type": "Project",
+        "dependencies": {
+          "Sgc.Modules.Audit.Contracts": "[1.0.0, )",
           "Sgc.Shared.Kernel": "[1.0.0, )"
         }
       },

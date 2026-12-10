@@ -2,9 +2,11 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Sgc.Modules.Audit.Contracts;
+using Sgc.Modules.Audit.Features.AppendFact;
 using Sgc.Modules.Audit.Features.VerifyChain;
 using Sgc.Modules.Audit.Infrastructure;
 using Sgc.Shared.Infrastructure.Http;
+using Sgc.Shared.Infrastructure.Messaging;
 using Sgc.Shared.Infrastructure.Persistence;
 using Sgc.Shared.Infrastructure.Security;
 
@@ -16,11 +18,16 @@ namespace Sgc.Modules.Audit;
 /// </summary>
 public static class AuditModule
 {
-    /// <summary>Registers the module's services, its persistence included, and its permissions in the catalog (D5, ADR-0007).</summary>
+    /// <summary>
+    /// Registers the module's services, its persistence included, its permissions in the catalog (D5, ADR-0007),
+    /// and its message handler, which appends every audited event to its tenant's chain (F2b, ADR-0022).
+    /// </summary>
     public static IServiceCollection AddAuditModule(this IServiceCollection services, IConfiguration configuration) =>
         services
             .AddAuditPersistence(configuration)
-            .AddPermissions(AuditPermissions.Verify);
+            .AddPermissions(AuditPermissions.Verify)
+            .AddScoped<AppendAuditFact>()
+            .AddMessageHandlers(typeof(AuditModule).Assembly);
 
     /// <summary>
     /// Registers the module's DbContext and development seeders, and nothing else: the migration service calls only this,
