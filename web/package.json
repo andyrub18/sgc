@@ -19,12 +19,12 @@
   "dependencies": {
     "@tanstack/react-form": "1.31.0",
     "@tanstack/react-query": "5.100.9",
-    "@tanstack/react-router": "1.169.2",
+    "@tanstack/react-router": "1.171.0",
     "@tanstack/react-table": "8.21.3",
     "lucide-react": "1.14.0",
     "react": "19.2.6",
     "react-dom": "19.2.6",
-    "zod": "4.4.3"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.15",
@@ -33,8 +33,8 @@
     "@rolldown/plugin-babel": "0.2.3",
     "@tailwindcss/vite": "4.3.0",
     "@tanstack/react-query-devtools": "5.100.9",
-    "@tanstack/react-router-devtools": "1.166.13",
-    "@tanstack/router-plugin": "1.167.35",
+    "@tanstack/react-router-devtools": "1.167.5",
+    "@tanstack/router-plugin": "1.170.1",
     "@testing-library/dom": "10.4.1",
     "@testing-library/react": "16.3.2",
     "@types/node": "25.7.0",
@@ -45,7 +45,7 @@
     "jsdom": "29.1.1",
     "tailwindcss": "4.3.0",
     "typescript": "6.0.3",
-    "vite": "8.0.12",
-    "vitest": "4.1.6"
+    "vite": "8.4.2",
+    "vitest": "4.1.12"
   }
 }

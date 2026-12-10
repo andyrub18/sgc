@@ -1187,10 +1187,21 @@ Dockerfile
     It fails above a limit, listing the files, and when a page's route file is missing from the manifest, so a renamed route can't skip the check.*
   - *`dev` runs with `--strictPort`: Keycloak accepts redirects only to port 3000 (D1), so a busy port fails at once instead of breaking sign-in.*
   - *`biome.json` is migrated to Biome 2.4.15. It excludes `src/paraglide` and now also checks `scripts/` and `public/theme-init.js`.*
+  - *Vulnerable packages, the second commit (the project owner, 2026-12-10). `npm audit` found 14 known vulnerabilities (1 critical, 9 high),
+    all already on `main` and none in what ships to the browser: the Vite dev server, Vitest, build tools (`seroval`, `postcss`, `undici`, `browserslist`…)
+    and `zod`, which no code uses yet. Updated: `vite` 8.4.2, `vitest` 4.1.12, `zod` 4.6.7, and the TanStack Router packages to a set built on
+    `router-core` 1.172.0 (`react-router` 1.171.0, `react-router-devtools` 1.167.5, `router-plugin` 1.170.1). `npm audit fix` updated the indirect
+    packages within their ranges. `npm audit` now finds none. The shell got slightly smaller (106 KB and 111 KB).
+    `@tanstack/store` is now there twice (0.11 for the router, 0.9 for React Form): G6's form pages load about 2 KB more until React Form moves to 0.11.*
+  - *Licenses, for I7's gate: the 27 packages that ship to the browser are MIT, except `lucide-react` (ISC) and `isbot` (Unlicense, through the router),
+    all allowed by ADR-0015. Outside its list, and all used only in development or the build: MIT-0 (2 packages), CC0-1.0 (`mdn-data`),
+    CC-BY-4.0 (`caniuse-lite`'s browser data) and BlueOak-1.0.0 (`lru-cache`). `@inlang/plugin-message-format` and `sqlite-wasm-kysely` have no
+    license field in `package.json`; their LICENSE files are MIT.*
   - *Tests: `scripts/check-size.test.mjs`. Mutation testing: 10 of 11 changes made a test fail. The one left (`includes` for the exact route match)
     is equivalent, since no route key contains another route's path.*
-  - *Checked: `npm ci` from the lockfile and a clean `npm ls`; `check`, `typecheck`, `test`, `build` and `size` pass; `size` fails with a 1 KB budget
-    and lists the files; `npm run dev` serves on port 3000, where headless Chromium renders `/` and `/dashboard` with the devtools and no console error.*
+  - *Checked after each commit: `npm ci` from the lockfile and a clean `npm ls`; `check`, `typecheck`, `test`, `build` and `size` pass.
+    `size` fails with a 1 KB budget and lists the files. Headless Chromium renders `/`, `/en/` and `/ht/dashboard` from `npm run dev` (port 3000,
+    with the devtools) and from `vite preview`, with no console error.*
 - [ ] **G3** API layer:
   - `npm run api:gen` (`openapi-typescript`, exact version), moved from G2 so that the package arrives with its first use;
   - `src/api/schema.d.ts` (generated, committed);
