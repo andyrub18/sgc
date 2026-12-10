@@ -1,23 +1,14 @@
-import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
+import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { useState } from "react";
 import Footer from "#/components/Footer";
 import ProductTour from "#/components/ProductTour";
 import Sidebar from "#/components/SideBar";
 import TopBar from "#/components/TopBar";
-import { getSession, markTourCompleted } from "#/lib/auth/authHandler";
+import { markTourCompleted, stubUser } from "#/features/session/stub";
 
 export const Route = createFileRoute("/_main")({
-	beforeLoad: async () => {
-		const session = await getSession();
-		if (!session) throw redirect({ to: "/" });
-		return { session };
-	},
-	loader: async ({ context }) => {
-		const tourCompleted =
-			(context.session.user as { tourCompleted?: boolean }).tourCompleted ??
-			false;
-		return { tourCompleted };
-	},
+	// G4: beforeLoad loads /bff/user and sends anonymous users to the landing page.
+	loader: () => ({ tourCompleted: stubUser.tourCompleted }),
 	component: AuthenticatedLayout,
 });
 

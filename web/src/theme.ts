@@ -1,21 +1,25 @@
-import { createServerFn } from "@tanstack/react-start";
-import { getCookie, setCookie } from "@tanstack/react-start/server";
-import { z } from "zod";
+export type Theme = "light" | "dark";
 
-const themeSchema = z.enum(["light", "dark"]).catch("light");
-const cookieKey = "_preferred-theme";
+// public/theme-init.js reads the same key before the app renders.
+const storageKey = "sgc.theme";
 
-export type Theme = z.infer<typeof themeSchema>;
+/** The stored theme: light when none is stored or storage is unavailable. */
+export function readStoredTheme(): Theme {
+	try {
+		return localStorage.getItem(storageKey) === "dark" ? "dark" : "light";
+	} catch {
+		return "light";
+	}
+}
 
-export const getThemeServerFn = createServerFn().handler(async () => {
-	return themeSchema.parse(getCookie(cookieKey));
-});
+export function storeTheme(theme: Theme): void {
+	try {
+		localStorage.setItem(storageKey, theme);
+	} catch {
+		// Storage unavailable: the theme still applies until the next load.
+	}
+}
 
-export const setThemeServerFn = createServerFn({ method: "POST" })
-	.inputValidator(themeSchema)
-	.handler(async ({ data }) => {
-		setCookie(cookieKey, data, {
-			maxAge: 60 * 60 * 24 * 365, // 1 year
-			path: "/",
-		});
-	});
+export function applyTheme(theme: Theme): void {
+	document.documentElement.classList.toggle("dark", theme === "dark");
+}

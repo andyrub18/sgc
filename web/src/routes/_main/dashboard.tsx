@@ -1,21 +1,15 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
-import { getSession } from "#/lib/auth/authHandler";
+import { createFileRoute } from "@tanstack/react-router";
+import { m } from "#/paraglide/messages";
 
 export const Route = createFileRoute("/_main/dashboard")({
-	beforeLoad: async () => {
-		const session = await getSession();
-		if (!session) throw redirect({ to: "/" });
-	},
 	component: Dashboard,
 });
 
+// G6 adds the welcome and the tenant's name.
 function Dashboard() {
 	return (
 		<div className="p-8">
-			<h1 className="text-4xl font-bold">Welcome to TanStack Start</h1>
-			<p className="mt-4 text-lg">
-				Edit <code>src/routes/_main/dashboard.tsx</code> to get started.
-			</p>
+			<h1 className="text-2xl font-bold text-text-col">{m.nav_dashboard()}</h1>
 		</div>
 	);
 }
