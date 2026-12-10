@@ -958,7 +958,7 @@ Dockerfile
        can't even be read: a nil UUID for an id, an instant beyond the year 9999 (`timestamptz` holds it, `DateTimeOffset` doesn't), or an address
        with a netmask. Npgsql reads `203.0.113.7/8` as the address alone, so the module maps `ip` through `NpgsqlInet` and refuses a netmask.
        Such a row breaks the chain right after the last intact entry, whatever `seq` it holds. Any other failure while reading, such as a lost connection, is a 500.*
-  - *For F2b, the appender:
+  - *For F2b, the appender (the form and these rules are recorded in [ADR-0023](../adr/0023-audit-chain-canonical-form.md)):
     - cuts each string to its `AuditEntry.*MaxLength` and removes NUL characters, which `Chain` leaves to it (F1's notes);
     - carries in `data`, as strings, any integer beyond 2^53 and any decimal that must stay exact, such as an amount: `Chain` refuses them as numbers;
     - reads the tenant's last link (`seq`, `hash`) under the advisory lock and passes it to `Chain`;
@@ -988,7 +988,7 @@ Dockerfile
   - *Reviewed by `architecture-reviewer`: no blocker. Fixed from its findings: rows that can't be read (a 500 instead of a broken link), strings Postgres cuts
     silently, the netmask Npgsql drops (it asked for a test, which found the gap), the chain's limits stated plainly, problem codes defined by what verify found,
     `backend.md`'s tenant rule, and the address forms pinned. Left as they are: `problem` stays a string in the OpenAPI document, and the canonical form
-    is described here and in the code, not in an ADR (see the PR).*
+    was described here and in the code only. The project owner then asked for an ADR: [ADR-0023](../adr/0023-audit-chain-canonical-form.md).*
 - [ ] **F4** `GET /api/v1/audit/entries` (`audit.read`): keyset pagination on `seq`, `pageSize` ≤ 100, filters on action and date range.
 
   *From D5, for F3 and F4: `AddAuditModule` registers `AuditPermissions`' constants with `services.AddPermissions(...)`.
