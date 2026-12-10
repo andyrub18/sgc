@@ -1,0 +1,69 @@
+import {
+	queryOptions,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
+import { api, unwrap } from "#/api/client";
+import { ApiError } from "#/api/errors";
+import type { components } from "#/api/schema";
+
+export type CurrentUser = components["schemas"]["CurrentUserResponse"];
+export type UpdatePreferencesRequest =
+	components["schemas"]["UpdatePreferencesRequest"];
+
+export const sessionKeys = {
+	all: ["session"] as const,
+	user: () => [...sessionKeys.all, "user"] as const,
+};
+
+/**
+ * The signed-in user (`GET /bff/user`), or `null` when nobody is: no session (401), or a session whose user no longer exists
+ * in this tenant (404 `identity.user.not_found`). The shell's guard reads it (G4).
+ */
+export const currentUserQuery = queryOptions({
+	queryKey: sessionKeys.user(),
+	queryFn: async ({ signal }): Promise<CurrentUser | null> => {
+		try {
+			return await unwrap(api.GET("/bff/user", { signal }));
+		} catch (error) {
+			if (
+				error instanceof ApiError &&
+				(error.status === 401 || error.code === "identity.user.not_found")
+			) {
+				return null;
+			}
+			throw error;
+		}
+	},
+});
+
+export function useCurrentUser() {
+	return useQuery(currentUserQuery);
+}
+
+/**
+ * Ends the session (`POST /bff/logout`), then goes to the URL it returns, which ends the identity provider's session and comes back to `/`.
+ * A full-page navigation, so nothing of the session stays in memory.
+ */
+export async function signOut(
+	navigate: (url: string) => void = (url) => window.location.assign(url),
+): Promise<void> {
+	const { redirectUrl } = await unwrap(api.POST("/bff/logout"));
+	navigate(redirectUrl);
+}
+
+export function useSignOut() {
+	return useMutation({ mutationFn: () => signOut() });
+}
+
+/** Saves the user's language, theme or tour state (`PATCH /api/v1/me/preferences`), then reloads the user, who carries them. */
+export function useUpdatePreferences() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (preferences: UpdatePreferencesRequest) =>
+			unwrap(api.PATCH("/api/v1/me/preferences", { body: preferences })),
+		onSuccess: () =>
+			queryClient.invalidateQueries({ queryKey: sessionKeys.user() }),
+	});
+}

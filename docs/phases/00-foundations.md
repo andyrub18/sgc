@@ -1202,7 +1202,7 @@ Dockerfile
   - *Checked after each commit: `npm ci` from the lockfile and a clean `npm ls`; `check`, `typecheck`, `test`, `build` and `size` pass.
     `size` fails with a 1 KB budget and lists the files. Headless Chromium renders `/`, `/en/` and `/ht/dashboard` from `npm run dev` (port 3000,
     with the devtools) and from `vite preview`, with no console error.*
-- [ ] **G3** API layer:
+- [x] **G3** API layer:
   - `npm run api:gen` (`openapi-typescript`, exact version), moved from G2 so that the package arrives with its first use;
   - `src/api/schema.d.ts` (generated, committed);
   - `src/api/client.ts` (openapi-fetch, `X-CSRF`, ProblemDetails mapping, 401 → `/bff/login?returnUrl=`);
@@ -1222,6 +1222,38 @@ Dockerfile
     A 403 with `csrf.header_missing` means a request went out without it; tell it apart from a missing permission (D4, also 403) by its code.
     A request without the header can also get 400 `http.bad_request` first, when its route, query or body doesn't bind.
   - Numbers go out as JSON numbers: the API refuses `"3"` where it expects `3`.*
+
+  *Done 2026-12-10.*
+  - *Packages (rule 7, ADR-0015): `openapi-fetch` 0.17.0 (MIT) ships, with its types-only `openapi-typescript-helpers`: 2.5 KB gzip.
+    `openapi-typescript` 7.13.0 (MIT) is dev only and brings 24 packages: MIT, ISC, Apache-2.0, `MIT OR CC0-1.0`, and `argparse` (Python-2.0,
+    through `js-yaml`) for I7's gate. It declares a peer dependency on TypeScript `^5.x`, so an `overrides` entry in `package.json` gives it our 6.0.3
+    (the project owner, 2026-12-10; see the Follow-ups). Two runs of `api:gen` give the same file, and a Host build rewrites `v1.json` unchanged.*
+  - *`client.ts`: `createApiClient({ fetch, navigate })` and the app's `api`. Every request goes to `window.location.origin` with `X-CSRF: 1`
+    and same-origin credentials. A 401 navigates once, however many calls fail together, to `signInUrl()`: `/bff/login?returnUrl=` and the current
+    path and query, language prefix included. On `/bff/user` a 401 means signed out, so it doesn't navigate. `unwrap()` returns the data
+    (`undefined` for a 204) or throws an `ApiError`. When no response arrives (`fetch`'s `TypeError`), the code is `network.unreachable`
+    (status 0), which exists only on the client. A cancelled call, or a success whose body isn't JSON (a fallback HTML page), rejects as it did.*
+  - *`errors.ts`: `ApiError { status, code, fieldErrors, detail }`. `validation.failed`'s `errors` give one code per field, the first of each list.
+    An error body that isn't a problem gets `http.error`, the code the backend gives a status without a reason phrase.*
+  - *`error-messages.ts`: a code's key is `err_` and the code with its dots as underscores (G8). The file lists 19 codes with their `m.err_*` function,
+    so the bundle holds only the error messages; any other code shows `err_unknown`. 20 messages in `fr`, `en` and `ht` (HT drafted, for review).*
+  - *`query-client.ts`: queries retry a network error or a 5xx twice, never a 4xx. Mutations never retry. `main.tsx` uses it.*
+  - *Hooks. Every query passes TanStack Query's `signal`, so cancelling it aborts the request.*
+    - *`features/session/queries.ts`: `currentUserQuery` and `useCurrentUser()` (`null` on a 401 or a 404 `identity.user.not_found`), `signOut()`
+      and `useSignOut()`, and `useUpdatePreferences()`, which ends once the user is reloaded;*
+    - *`features/branding/queries.ts`: `useBranding()` and `useUpdateBranding()`, which keeps the returned branding and reloads the user,
+      or reloads the branding on a 409 `tenancy.branding.concurrent_change`;*
+    - *`features/audit/queries.ts`: `useAuditEntries(params)`, keyed by every parameter, and `useVerifyChain()`, which runs only through `refetch()`.*
+  - *Bundle: the shell grows by 0.2 KB (landing 106 KB, dashboard 111 KB), since no route imports the hooks yet. With all of `src/api` and the hooks
+    imported, it's 115 KB and 119 KB. Of those 8.5 KB, the error messages (each holds its three languages) are the largest part, then `openapi-fetch`
+    and TanStack Query's mutation code. Tailwind also read the new tests and added its `filter` utility, from `list.filter(…)`. `styles.css` now
+    leaves out the tests, `src/test` and `schema.d.ts` (`@source not`), and the CSS is byte for byte what it was.*
+  - *Tests: `src/api/{client,errors,error-messages,query-client}.test.ts` and `features/{session,branding,audit}/queries.test.tsx` (71 tests),
+    with the helpers `src/test/fetch.ts` and `src/test/query-client.tsx`. Mutation testing: 49 of 51 changes made a test fail. The two left are
+    equivalent. One drops `credentials: "same-origin"`, the Fetch default, kept because ADR-0012 names it. The other drops `shouldRetry`'s
+    `instanceof ApiError`, which TypeScript needs: at run time, another error has no status.*
+  - *Checked: `npm ci` and `npm audit` (no vulnerabilities); `check`, `typecheck`, `test` (84 tests), `build` and `size` pass.
+    Headless Chromium renders `/`, `/en/` and `/ht/dashboard` from `npm run dev`. The only console warning is G5's duplicate key.*
 - [ ] **G4** Session:
   - `useCurrentUser()` on `/bff/user`; `_main` `beforeLoad` redirects anonymous users to the landing page `/`;
   - the landing page reuses the prototype's left panel with a **Sign in** button (no password form);
@@ -1233,6 +1265,11 @@ Dockerfile
   - A sign-in that SGC refuses lands on `/?error=<code>`, for now only `identity.user.deactivated`: show that code's message on the landing page.*
 
   *From D5: `/bff/user` also returns `tenant` (`displayName`, `accentColor`) and `permissions` (names, in ordinal order).*
+
+  *From G3: `useCurrentUser()`, `currentUserQuery`, `signOut()` and `useSignOut()` exist (`features/session/queries.ts`), and so does `signInUrl()`
+  (`api/client.ts`) for the **Sign in** button. In `_main`'s `beforeLoad`, `context.queryClient.ensureQueryData(currentUserQuery)` gives `null`
+  for an anonymous visitor: redirect to `/`. Any other failure, such as `tenancy.tenant.not_found`, is an `ApiError`: show `errorMessage(error)`.
+  Show `/?error=<code>` with `messageForCode(code)`, which shows `err_unknown` for a code it doesn't know, never the parameter itself.*
 - [ ] **G5** Layout:
   - Sidebar and TopBar use the real user and tenant; product tour completion goes through `PATCH /me/preferences`;
   - the nav shows only *Dashboard*, *Audit*, *Settings* (other items come back with their phases).
@@ -1244,6 +1281,8 @@ Dockerfile
 
   *From G2: `ProductTour` keys its steps by `path + title.name`, and `title.name` is `"title"` for every step, so the first and last steps
   (both `/dashboard`) share a key and React warns in development. Give each step its own key when G5 reworks the steps.*
+
+  *From G3: `useUpdatePreferences()` (`features/session/queries.ts`) saves and ends once the user is reloaded.*
 - [ ] **G6** Pages:
   - Dashboard (welcome plus tenant name);
   - Settings → Branding (TanStack Form; read-only without permission);
@@ -1261,6 +1300,10 @@ Dockerfile
 
   *From E2: `PUT /api/v1/tenant/branding` returns the stored branding (200), and refuses with 409 `tenancy.branding.concurrent_change`
   a save that another one overtook: show its message and load the branding again.*
+
+  *From G3: `useBranding()` and `useUpdateBranding()` (`features/branding/queries.ts`) already reload the user after a save and the branding after a 409.
+  `ApiError.fieldErrors` holds a `validation.failed`'s code per field. `useAuditEntries(params)` and `useVerifyChain()` are in `features/audit/queries.ts`.
+  For paging, `placeholderData: keepPreviousData` keeps the current page on screen while the next one loads.*
 - [ ] **G7** Theming: tenant accent color as a CSS variable. Remove the hardcoded hex colors from the landing page (use tokens from `styles.css`).
 
   *From E2: the API accepts an accent when white **or** near-black (`#0f172a`) text on it reaches 4.5:1, so write on the accent in whichever of the two
@@ -1285,6 +1328,12 @@ Dockerfile
   *From D4: and `authorization.permission_missing` (`PermissionDeniedResultHandler`, Shared.Infrastructure).*
 
   *From E2: `TenancyErrors` has `tenancy.branding.concurrent_change` and `tenancy.branding.accent_color_low_contrast`.*
+
+  *From G3: a code's key is `err_` and the code with its dots as underscores (`messageKey()` in `web/src/api/error-messages.ts`), so the test can work out
+  each code's key. It can also check that no two codes give the same key. The web table lists the 19 codes above, `network.unreachable` (client only)
+  included, and a web test keeps it and the three files in step. The `http.<reason>` codes are open-ended, one per status the framework sets:
+  G3 has messages for `http.bad_request`, `http.not_found` and `http.internal_server_error`. Decide which others the test requires.
+  Any code without a message shows `err_unknown`.*
 - [ ] **G9** Dev proxy: Vite proxies `/api`, `/bff`, `/signin-oidc`, `/signout-callback-oidc` to the Host URL injected by the AppHost (with a documented fallback).
 
   *From H1: the AppHost has no web resource yet, since the web app can't run before G1. Add it with G1 or here, with `WithReference` to the Host
@@ -1477,6 +1526,8 @@ Dockerfile
     and `/signin-oidc` already has the tenant (D2). `TenancyModuleTests` and `ServiceDefaultsTests` only test copies of the pipeline.*
 - [ ] **I3 Unit tests:** canonical JSON golden files, hash chain, branding validation (contrast).
 - [ ] **I4 Web tests:** API client (CSRF header, 401 redirect, ProblemDetails mapping) and the branding form (validation, read-only state).
+
+  *From G3: the API client part is done (`web/src/api/*.test.ts`). The branding form's tests come with G6.*
 - [ ] **I5 GitHub Actions** (path-filtered):
   - `backend.yml`: `dotnet tool restore` (the AppHost builds with the pinned Aspire CLI), restore in locked mode, build, test.
     Set `TESTINGPLATFORM_TELEMETRY_OPTOUT=1` and `DOTNET_CLI_TELEMETRY_OPTOUT=1`;
@@ -1486,6 +1537,11 @@ Dockerfile
 
   *From C6: the backend build rewrites the committed `backend/artifacts/openapi/v1.json`, so the drift job's `git diff` also catches an API change whose document wasn't committed.
   Run the job on a fresh checkout, or build with `--no-incremental`: with cached `bin`/`obj`, the build can skip writing the document.*
+
+  *From G3: `api:gen` (in `web/`, after `npm ci`) writes `web/src/api/schema.d.ts`, the same file on every run, so the job's `git diff` covers both files.*
+
+  *Also from G3: `typecheck` needs `web/src/paraglide/`, which is gitignored and written only by Vite's Paraglide plugin (in `dev`, `build` and `test`).
+  On a fresh checkout, run `test` or `build` before `typecheck`, or compile the messages first.*
 - [ ] **I6** `Dockerfile`, multi-stage: build the web app → `dotnet publish` the Host with the SPA in `wwwroot` → `aspnet:10.0` runtime image, non-root user, health check.
 
   *From C5 ([ADR-0019](../adr/0019-message-handlers-public-adapters-runtime-codegen.md)):
@@ -1640,3 +1696,5 @@ Items discovered during Phase 0 that belong to later phases.
 - **With the security headers or G7, the fonts served by the Host.** `styles.css` imports Plus Jakarta Sans and JetBrains Mono from `fonts.googleapis.com`.
   That fails on an on-premise install without internet access, makes the CSP allow Google's origins, sends users' IP addresses to Google,
   and blocks rendering outside the budget. Serve the woff2 files from `web/public` instead.
+- **When `openapi-typescript` supports TypeScript 6, drop the `overrides` entry (G3).** Its 7.13.0 declares TypeScript `^5.x`, and `web/package.json`
+  makes it use ours (6.0.3). CI's drift check (I5) and the type-check would catch bad output in the meantime.

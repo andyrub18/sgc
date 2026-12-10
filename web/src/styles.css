@@ -1,6 +1,12 @@
 @import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap");
 @import "tailwindcss";
 
+/* Tailwind reads every source file for class names. Tests and the generated API types have none, but a word in them,
+   such as `filter` in `list.filter(…)`, would add its utility to the bundle. */
+@source not "./**/*.test.{ts,tsx}";
+@source not "./test";
+@source not "./api/schema.d.ts";
+
 /* ── Dark mode: use .dark class instead of data attribute ───────────────── */
 @custom-variant dark (&:where(.dark, .dark *));
 
