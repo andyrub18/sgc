@@ -1,6 +1,6 @@
 # ADR-0007: Authorization: in-app scoped RBAC anchored on positions
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0024](0024-endpoints-without-a-permission.md)
 - **Date:** 2026-12-06
 - **Related:** [ADR-0006](0006-authentication-keycloak-oidc-bff.md), [ADR-0009](0009-approval-workflow-engine.md), [vision §7](../vision.md#7-domain-glossary)
 
