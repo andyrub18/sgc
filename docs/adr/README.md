@@ -24,7 +24,7 @@ ADR that supersedes the old one, and set the old one's status to `Superseded by 
 | [0009](0009-approval-workflow-engine.md) | Own stage-based approval workflow engine | Accepted |
 | [0010](0010-domain-events-outbox-wolverine.md) | Domain events and transactional outbox with Wolverine | Accepted |
 | [0011](0011-search-postgres-first.md) | Search: Postgres full-text first, pgvector later | Accepted |
-| [0012](0012-frontend-react-spa.md) | Frontend: React SPA (Vite + TanStack Router) with generated API client | Accepted |
+| [0012](0012-frontend-react-spa.md) | Frontend: React SPA (Vite + TanStack Router) with generated API client | Accepted, amended by [0025](0025-spa-pages-served-by-a-middleware.md) |
 | [0013](0013-ports-and-adapters-for-deployment-parity.md) | Ports and adapters for on-prem / SaaS parity | Accepted |
 | [0014](0014-tamper-evident-audit-log.md) | Tamper-evident, hash-chained audit log | Accepted, amended by [0023](0023-audit-chain-canonical-form.md) |
 | [0015](0015-dependency-licensing-policy.md) | Dependency licensing policy | Accepted |
@@ -37,3 +37,4 @@ ADR that supersedes the old one, and set the old one's status to `Superseded by 
 | [0022](0022-audit-facts-are-integration-events.md) | Audit facts are integration events, with the request's origin on the envelope | Accepted, amended by [0023](0023-audit-chain-canonical-form.md) |
 | [0023](0023-audit-chain-canonical-form.md) | The audit chain's canonical form | Accepted |
 | [0024](0024-endpoints-without-a-permission.md) | Endpoints without a permission | Accepted |
+| [0025](0025-spa-pages-served-by-a-middleware.md) | The Host serves the SPA's pages through a middleware, not a fallback endpoint | Accepted |

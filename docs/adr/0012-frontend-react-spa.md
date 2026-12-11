@@ -1,6 +1,6 @@
 # ADR-0012: Frontend: React SPA (Vite + TanStack Router) with generated API client
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0025](0025-spa-pages-served-by-a-middleware.md)
 - **Date:** 2026-12-06
 - **Related:** [ADR-0003](0003-monorepo-and-rewrite-strategy.md), [ADR-0006](0006-authentication-keycloak-oidc-bff.md), [UI guidelines](../UI.md)
 
