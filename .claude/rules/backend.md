@@ -99,8 +99,9 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
   - `RequirePermission` (Shared.Infrastructure, `Security`; D4) is authorization metadata, checked before the endpoint's filters: no session gives 401,
     and a missing permission 403 `authorization.permission_missing`, before the CSRF and validation filters. Put it on a group to cover its endpoints.
     No exception for a module's endpoint: one on the caller's own record has a permission every signed-in user holds (`identity.me.manage`).
-    The only endpoints without a permission: `GET /bff/login` and `POST /bff/logout` (`AllowAnonymous()`), the health endpoints, and the OpenAPI document
-    and Scalar outside Production (I2's allow-list).
+    The only endpoints without a permission: `GET /bff/login` and `POST /bff/logout` (`AllowAnonymous()`), the health endpoints, the OpenAPI document
+    outside Production, and Scalar in Development. `EndpointAuthorizationTests` (Sgc.IntegrationTests) reads the real Host's endpoints and fails on any other,
+    `AllowAnonymous()` included: a new one needs an entry in its list, with the reason.
   - A permission is a constant in the module's Contracts: lowercase segments separated by dots, two or more, usually `<module>.<resource>.<action>`
     (`audit.read` has two). Name read permissions `….read`.
   - The module's `Add<Name>Module` registers each of its permissions in the catalog (D5): `services.AddPermissions(TenancyPermissions.BrandingRead, …)`.
@@ -166,6 +167,8 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
   and signs requests in as `TestUser.Admin()` or `TestUser.Reader()`. It doesn't add `AddIdentityModule`, whose resolver would be a second one.
   `BffHost` runs the Audit module too, so both append real audit entries (`AuditEntriesAsync`). With `RecordEvents`, recording handlers run beside the audit module's
   and fill `RecordedEvents`.
+  `HostFactory` (`RealHost/`) starts the real Host instead (`Program.cs`, through `WebApplicationFactory`) and keeps its cookie and OpenID Connect:
+  a request with the test headers is signed in, any other one meets the real cookie scheme.
 
 ## Persistence
 
@@ -243,6 +246,10 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
     - a view over tenant data is created `WITH (security_invoker = true)`, so that it reads as the caller (`DatabaseRolesTests` shows the difference);
     - no materialized view over a tenant-owned table;
     - no `SECURITY DEFINER` function.
+
+    `SchemaSecurityTests` (Sgc.IntegrationTests) migrates every module and fails on each of the three, and on a `tenant_id` table whose row-level security
+    isn't forced, whose `tenant_isolation` isn't the policy `EnableTenantRls` writes, or that has another permissive policy:
+    Postgres ORs permissive policies, so a second one would widen access. A restrictive policy only narrows it, and is allowed.
 - Extensions are created by the database's superuser (`deploy/postgres/init/02-extensions.sql`): `ltree`, `pg_trgm`, `unaccent` and `vector` (ADR-0004).
   A migration never creates an extension; `sgc_migrator` can't create `vector`.
 - Inspect the SQL (`dotnet ef migrations script`) before committing. Never edit an applied migration.
@@ -383,6 +390,11 @@ OpenTelemetry (C7) is set up by `AddServiceDefaults`, for the Host and the migra
 - xUnit v3 with its own `Assert` (no assertion library, rule 7), NSubstitute, Testcontainers (PostgreSQL with the pgvector image).
   Each integration test gets its own empty database from `PostgresFixture.CreateDatabaseAsync` (no Respawn).
 - Unit test domain rules. Integration test each endpoint for: happy path, **403** without permission, **404** across tenants, **400** on invalid input.
+- An endpoint's own tests use `ApiHost`. What only the Host's wiring decides goes in `RealHost/`, on `HostFactory` (Mvc.Testing, I2):
+  the pipeline's order and environments (`HostPipelineTests`), every endpoint's permission and validators (`EndpointAuthorizationTests`),
+  Data Protection and the served OpenAPI document (`HostServicesTests`), and a flow across modules (`AuditFlowTests`).
+  `HostFactory` migrates every module the Host references, as the migration service does.
+  Each `HostFactory` starts a whole Host, so add a case to these rather than a test per endpoint.
 - Name tests by behavior: `Submit_WhenVersionIsNotDraft_ReturnsNotEditable`.
 
 ## Banned (ADR-0015)

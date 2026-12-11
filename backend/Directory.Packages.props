@@ -79,5 +79,8 @@
     <PackageVersion Include="Mono.Cecil" Version="0.11.6" />
     <!-- MIT, and so are its dependencies (Docker.DotNet.Enhanced, SSH.NET, SharpZipLib). Real Postgres in integration tests; needs Docker. -->
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
+    <!-- MIT, by Microsoft; keep it equal to the ASP.NET Core runtime. WebApplicationFactory starts the real Host (Program.cs) in integration tests (I2):
+         about 150 KB with Microsoft.AspNetCore.TestHost, which it brings. Only Sgc.IntegrationTests references it, so it never ships (owner decision, 2026-12-11). -->
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
   </ItemGroup>
 </Project>
