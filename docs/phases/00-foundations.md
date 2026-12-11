@@ -1708,7 +1708,9 @@ Dockerfile
   - modules reference only other modules' Contracts (*done in B2*);
   - `Domain` namespaces don't depend on EF Core or ASP.NET Core;
   - module implementation types are internal (*done in B2*);
-  - `*.Contracts` and `Sgc.Shared.*` projects don't depend on module implementations;
+  - `*.Contracts` and `Sgc.Shared.*` projects don't depend on module implementations
+    (*done: `Contracts_UseOnlyTheKernelAndOtherContracts_AndAuditContractsOnlyTheKernel` for Contracts. For `Sgc.Shared.*`, the project graph:
+    every module references `Sgc.Shared.Infrastructure`, so a reference back would be a cycle, which the build refuses*);
   - `IgnoreQueryFilters` only in allow-listed types;
   - no banned packages from [ADR-0015](../adr/0015-dependency-licensing-policy.md) (MediatR, AutoMapper, MassTransit, FluentAssertions, Moq).
 
@@ -1731,6 +1733,23 @@ Dockerfile
   (`Tenant`, and Wolverine's two envelope types that `ModuleDbContext` maps), so that the next one is a deliberate change.*
 
   *From C8: add `DataProtectionKey` to that list (ADR-0020).*
+
+  *Status (checked 2026-12-11):*
+
+  - *In place: the first, third and fourth rules above. Also, from the notes:*
+    - *`Module_DoesNotUseWolverineDirectly` (C5);*
+    - *only Identity configures Data Protection (`DataProtectionTests`);*
+    - *the migration service never registers messaging (`MigrationServiceTests`);*
+    - *an `Error` is created only in a static field's initializer (G8's `ErrorMessagesTests`). That is close to C4's rule, but not it:
+      C4 wants a module's `Error`s in its `<Name>Errors` class only.*
+  - *Left:*
+    - *`Domain` without EF Core or ASP.NET Core;*
+    - *`IgnoreQueryFilters` (every overload) and `Database.GetDbConnection()` only in allow-listed types;*
+    - *ADR-0015's banned packages;*
+    - *C4's `<Name>Errors` rule;*
+    - *no `CreateSavepoint` or `RollbackToSavepoint` in modules (C5);*
+    - *`DatabaseMigration.RunAsync` and `MessagingRegistration.CreateMessageStorageAsync` only from the migration service (H2);*
+    - *the `IsGlobal()` allow-list: `Tenant`, Wolverine's two envelope types, `DataProtectionKey` (E1, C8).*
 - [ ] **I2 Integration tests** (WebApplicationFactory + Testcontainers Postgres + test auth handler):
   - tenant isolation through EF **and** raw SQL;
   - every `tenant_id` table has RLS forced plus a `tenant_isolation` policy (`pg_policies`);
@@ -1785,10 +1804,40 @@ Dockerfile
     The fixture sets the slug and creates the tenant (`DatabaseMigration.RunAsync` with `seedDevelopmentData: true` does both through `DemoTenantSeeder`).
   - Test the real Host's pipeline: `/health/live` answers without a tenant, an unknown tenant gets `tenancy.tenant.not_found`,
     and `/signin-oidc` already has the tenant (D2). `TenancyModuleTests` and `ServiceDefaultsTests` only test copies of the pipeline.*
-- [ ] **I3 Unit tests:** canonical JSON golden files, hash chain, branding validation (contrast).
-- [ ] **I4 Web tests:** API client (CSRF header, 401 redirect, ProblemDetails mapping) and the branding form (validation, read-only state).
+
+  *Status (checked 2026-12-11): the earlier tasks tested much of this on `ApiHost`, a copy of the Host's pipeline. No test starts the real Host:
+  nothing uses `WebApplicationFactory` yet.*
+
+  - *In place:*
+    - *tenant isolation through EF and raw SQL (`TenantIsolationTests`, C3);*
+    - *CSRF and 401 per endpoint (`BrandingTests`, `PreferencesTests`, `ListAuditEntriesTests`);*
+    - *a branding change appended to the audit log (`AuditFactTests`), and a tampered, edited or deleted entry reported (`VerifyAuditChainTests`);*
+    - *`EnableTenantRls` creates an enabled and forced policy;*
+    - *a security-invoker view keeps the app role in its tenant (`DatabaseRolesTests`).*
+  - *Left:*
+    - *the real Host through `WebApplicationFactory`, with the fixture notes above (C5, H3, E1, D3);*
+    - *the scan of every `tenant_id` table: RLS forced, a `tenant_isolation` policy, no other permissive policy;*
+    - *the schema checks from H1: views without `security_invoker`, materialized views, security-definer functions;*
+    - *a `PermissionRequirement` on every endpoint, with the allow-list (D2, D4);*
+    - *the Host's error handling in Production (C4);*
+    - *the served `/openapi/v1.json` against the committed one (C6);*
+    - *the Data Protection checks on the real Host (C8);*
+    - *the real pipeline's tenant resolution (E1);*
+    - *branding update, audit entry and chain verification in one flow.*
+- [x] **I3 Unit tests:** canonical JSON golden files, hash chain, branding validation (contrast).
+
+  *Done by earlier tasks (checked 2026-12-11): `CanonicalJsonTests`, `AuditChainTests`, and `AuditChainGoldenTests` with `Golden/entries.jsonl`
+  and `Golden/chain.txt` (F3, `Sgc.Modules.Audit.Tests`); `AccentColorRuleTests` (E2, `Sgc.Modules.Tenancy.Tests`).*
+- [x] **I4 Web tests:** API client (CSRF header, 401 redirect, ProblemDetails mapping) and the branding form (validation, read-only state).
 
   *From G3: the API client part is done (`web/src/api/*.test.ts`). The branding form's tests come with G6.*
+
+  *Done by earlier tasks (checked 2026-12-11):*
+
+  - *`web/src/api/client.test.ts` (G3): `X-CSRF` on every call, a 401 signs in again once, a problem becomes an `ApiError` with its code,
+    and a response that isn't a problem becomes `http.error`;*
+  - *`features/branding/settings.test.tsx` and `schemas.test.ts` (G6): the API's rules before sending, field codes next to their fields,
+    and the read-only form without the permission.*
 - [ ] **I5 GitHub Actions** (path-filtered):
   - `backend.yml`: `dotnet tool restore` (the AppHost builds with the pinned Aspire CLI), restore in locked mode, build, test.
     Set `TESTINGPLATFORM_TELEMETRY_OPTOUT=1` and `DOTNET_CLI_TELEMETRY_OPTOUT=1`;
