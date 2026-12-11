@@ -12,19 +12,23 @@
 
   <ItemGroup Label="Persistence">
     <!-- MIT. Stays on 10.0.x: EF Core 11 targets .NET 11. Brought in by the Npgsql provider; pinned here for every project. -->
-    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
     <!-- PostgreSQL license (allowed by ADR-0015). Requires EF Core 10.0.15 or later within 10.x. -->
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <!-- Apache-2.0, by the Npgsql maintainer. snake_case names for tables, columns, keys and indexes (C2). Stays on 10.0.x with EF Core. -->
     <PackageVersion Include="EFCore.NamingConventions" Version="10.0.1" />
     <!-- MIT. WolverineFx.EntityFrameworkCore declares it (10.0.4) without loading it at runtime; pinned here so that it matches EF Core.
          Modules reference it directly, with PrivateAssets="all", for `dotnet ef migrations` (E1). -->
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" />
     <!-- MIT, by Microsoft; keep it equal to the runtime. Stores the Data Protection keys, which protect the session cookie, in Postgres (C8, ADR-0006). -->
-    <PackageVersion Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" Version="10.0.16" />
     <!-- MIT, by Microsoft; keep it equal to the runtime. The Host's OpenID Connect client for Keycloak (D2, ADR-0006). It brings Microsoft.IdentityModel.*,
          System.IdentityModel.Tokens.Jwt and Microsoft.Bcl.Cryptography (MIT, by Microsoft): discovery, signing keys and ID token validation. -->
-    <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.16" />
+    <!-- MIT, by Microsoft. Not referenced: pinned so that the OpenID Connect client's Microsoft.IdentityModel.* get it, since they ask only for 10.0.2,
+         which CVE-2026-128145 (GHSA-jhxf-6qff-p2jg, a denial of service) affects up to 10.0.15. Keep it equal to the runtime;
+         drop the pin once Microsoft.IdentityModel.* ask for a fixed version themselves. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup Label="Messaging (ADR-0010, ADR-0019)">
@@ -41,7 +45,7 @@
   <ItemGroup Label="API (C6)">
     <!-- MIT, by Microsoft; keep it equal to the ASP.NET Core runtime. The OpenAPI document (ADR-0012), served at /openapi/v1.json and written at build time.
          Brings Microsoft.OpenApi (MIT). Microsoft.Extensions.ApiDescription.Server isn't used: it starts the Host to write the document. -->
-    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <!-- MIT, by Scalar; no dependency besides ASP.NET Core. The API reference UI for that document, outside Production, with its assets embedded (no CDN). -->
     <PackageVersion Include="Scalar.AspNetCore" Version="3.4.3" />
   </ItemGroup>
