@@ -1704,7 +1704,7 @@ Dockerfile
 
 ### I. Quality gates and CI
 
-- [ ] **I1 Architecture tests** (ArchUnitNET):
+- [x] **I1 Architecture tests** (ArchUnitNET):
   - modules reference only other modules' Contracts (*done in B2*);
   - `Domain` namespaces don't depend on EF Core or ASP.NET Core;
   - module implementation types are internal (*done in B2*);
@@ -1734,22 +1734,37 @@ Dockerfile
 
   *From C8: add `DataProtectionKey` to that list (ADR-0020).*
 
-  *Status (checked 2026-12-11):*
+  *Done 2026-12-11.*
 
-  - *In place: the first, third and fourth rules above. Also, from the notes:*
-    - *`Module_DoesNotUseWolverineDirectly` (C5);*
-    - *only Identity configures Data Protection (`DataProtectionTests`);*
-    - *the migration service never registers messaging (`MigrationServiceTests`);*
-    - *an `Error` is created only in a static field's initializer (G8's `ErrorMessagesTests`). That is close to C4's rule, but not it:
-      C4 wants a module's `Error`s in its `<Name>Errors` class only.*
-  - *Left:*
-    - *`Domain` without EF Core or ASP.NET Core;*
-    - *`IgnoreQueryFilters` (every overload) and `Database.GetDbConnection()` only in allow-listed types;*
-    - *ADR-0015's banned packages;*
-    - *C4's `<Name>Errors` rule;*
-    - *no `CreateSavepoint` or `RollbackToSavepoint` in modules (C5);*
-    - *`DatabaseMigration.RunAsync` and `MessagingRegistration.CreateMessageStorageAsync` only from the migration service (H2);*
-    - *the `IsGlobal()` allow-list: `Tenant`, Wolverine's two envelope types, `DataProtectionKey` (E1, C8).*
+  - *Earlier tasks wrote the first, third and fourth rules, and from the notes `Module_DoesNotUseWolverineDirectly` (C5), `DataProtectionTests` (C8),
+    `MigrationServiceTests` (H2) and `ErrorMessagesTests` (G8).*
+  - *This task adds, in `Sgc.ArchitectureTests`:*
+    - *`DomainTests`:*
+      - *a module's `Domain` uses neither EF Core, ASP.NET Core, nor `Sgc.Shared.Infrastructure`, which wraps them (the owner's decision on 2026-12-11);*
+      - *a module creates its `Error`s only in its `Domain/<Name>Errors` class (C4).*
+    - *`PersistenceTests`:*
+      - *`IgnoreQueryFilters` (both overloads) and `Database.GetDbConnection()` only in allow-listed types. The list is empty;*
+      - *no savepoints in modules: EF Core's, and also ADO.NET's (`DbTransaction.Save`, `Release`, `Rollback(name)`) or a `SAVEPOINT` in SQL (C5; the last two by the owner's decision);*
+      - *no connection, data source or command of a module's own, Npgsql's or ADO.NET's, `IDbConnection` (Dapper's) included:
+        it would never get `app.tenant_id` (the owner's decision);*
+      - *only the known global tables: `Tenant`, `DataProtectionKey`, and Wolverine's two envelope types in every module (E1, C8).
+        The test reads them from each module's model, built by its design-time factory without a database. An owned or derived type of a global entity
+        in a table of its own counts too, since `TenancyModelRules` accepts it without `IsGlobal()`. An entry that's no longer global fails too.*
+    - *`MigrationServiceTests.OnlyTheMigrationService_RunsDatabaseMigration` (H2).*
+    - *`PackageTests`: none of ADR-0015's packages in a project's `packages.lock.json` (direct and transitive) or in `Directory.Packages.props`.
+      The test bans them at every version, as `backend.md` does, and their families too (`MediatR.Contracts`, `Duende.*`; the owner's decision).
+      Every project must have a lock file, or it would escape the scan.*
+  - *Most of these rules find nothing in today's code, so a wrong type name would pass unseen. `Canaries/ForbiddenCode.cs` breaks each rule on purpose,
+    and each rule's test must report it. Some canaries use the forbidden type only in an async method's body, or only in a lambda,
+    where the compiler moves the code into types of its own. `Canaries/GlobalCanaryDbContext.cs` has an owned and a derived table of a global entity.
+    Checked once more by adding a violation of each rule to the Audit module (and a banned package to the Host's lock file): each test failed and named the code.*
+  - *Mono.Cecil reads the calls and string literals, as for the clock rule. `MethodCalls` now gives the type that a lambda's or an async method's code belongs to.
+    ArchUnitNET checks the type dependencies: the canaries show that it sees those in async methods and lambdas.*
+  - *Reviewed by `architecture-reviewer`, and its findings fixed. Not done, beyond the task:*
+    - *EF Core's `Migrate`, `EnsureCreated` and `EnsureDeleted` outside the migration service: `sgc_app` owns nothing (H3), so they would fail at runtime;*
+    - *the Domain rule could also ban `Npgsql` and `NpgsqlTypes`, once a type such as `NpgsqlTsVector` tempts a module (search, ADR-0011);*
+    - *the savepoint and connection rules cover modules only, as the task says. Shared.Infrastructure opens connections of its own on purpose
+      (`DatabaseRoles`, the health check).*
 - [ ] **I2 Integration tests** (WebApplicationFactory + Testcontainers Postgres + test auth handler):
   - tenant isolation through EF **and** raw SQL;
   - every `tenant_id` table has RLS forced plus a `tenant_isolation` policy (`pg_policies`);
