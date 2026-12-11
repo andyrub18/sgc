@@ -1,5 +1,6 @@
 import { AlertCircle, CheckCircle, Info, X } from "lucide-react";
-import type { ToastItem } from "../types";
+import { m } from "#/paraglide/messages";
+import type { ToastItem } from "#/types";
 
 const ICONS = {
 	success: <CheckCircle size={15} />,
@@ -31,7 +32,7 @@ export default function Toast({ toasts, remove }: ToastProps) {
 				<div
 					key={t.id}
 					className={[
-						"flex items-center gap-2 bg-surf border border-border-col rounded-xl",
+						"flex items-center gap-2 bg-surf border border-border rounded-xl",
 						"px-4 py-3 text-sm font-semibold shadow-lg",
 						COLORS[t.type] || COLORS.success,
 					].join(" ")}
@@ -41,7 +42,7 @@ export default function Toast({ toasts, remove }: ToastProps) {
 					<button
 						type="button"
 						onClick={() => remove?.(t.id)}
-						aria-label="Fermer"
+						aria-label={m.c_close()}
 						className="ml-1 shrink-0 opacity-60 hover:opacity-100 text-current"
 					>
 						<X size={14} />

@@ -1,13 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
-import {
-	CheckCircle,
-	ClipboardList,
-	FileText,
-	FolderOpen,
-	LayoutDashboard,
-	Search,
-} from "lucide-react";
-import { useEffect, useState } from "react";
+import { Activity, CheckCircle, LayoutDashboard, Settings } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
 import { m } from "#/paraglide/messages";
 import Button from "./Button";
 
@@ -16,38 +9,42 @@ type ProductTourProps = {
 	onClose: () => void;
 };
 
-const TOUR = [
+type TourStep = {
+	/** Its key: two steps show the dashboard. */
+	id: string;
+	path: "/dashboard" | "/audit" | "/settings";
+	icon: ReactNode;
+	title: () => string;
+	desc: () => string;
+	last?: boolean;
+};
+
+// One step per page in the nav. The steps for the repository, SOPs, approvals and search come back with their phases,
+// and so do their messages (`tour_repository_*`, `tour_sops_*`, `tour_workflow_*`, `tour_search_*`).
+const TOUR: TourStep[] = [
 	{
+		id: "welcome",
 		path: "/dashboard",
 		icon: <LayoutDashboard size={22} />,
 		title: () => m.tour_dashboard_title(),
 		desc: () => m.tour_dashboard_desc(),
 	},
 	{
-		path: "/repository",
-		icon: <FolderOpen size={22} />,
-		title: () => m.tour_repository_title(),
-		desc: () => m.tour_repository_desc(),
+		id: "audit",
+		path: "/audit",
+		icon: <Activity size={22} />,
+		title: () => m.tour_audit_title(),
+		desc: () => m.tour_audit_desc(),
 	},
 	{
-		path: "/sops",
-		icon: <FileText size={22} />,
-		title: () => m.tour_sops_title(),
-		desc: () => m.tour_sops_desc(),
+		id: "settings",
+		path: "/settings",
+		icon: <Settings size={22} />,
+		title: () => m.tour_settings_title(),
+		desc: () => m.tour_settings_desc(),
 	},
 	{
-		path: "/workflow",
-		icon: <ClipboardList size={22} />,
-		title: () => m.tour_workflow_title(),
-		desc: () => m.tour_workflow_desc(),
-	},
-	{
-		path: "/search",
-		icon: <Search size={22} />,
-		title: () => m.tour_search_title(),
-		desc: () => m.tour_search_desc(),
-	},
-	{
+		id: "ready",
 		path: "/dashboard",
 		icon: <CheckCircle size={22} />,
 		title: () => m.tour_ready_title(),
@@ -69,8 +66,8 @@ export default function ProductTour({ open, onClose }: ProductTourProps) {
 	}, [open]);
 
 	useEffect(() => {
-		if (open && s.path) {
-			navigate({ to: s.path as never });
+		if (open) {
+			navigate({ to: s.path });
 		}
 	}, [open, s.path, navigate]);
 
@@ -86,7 +83,7 @@ export default function ProductTour({ open, onClose }: ProductTourProps) {
 
 	function handleFinishOrSkip() {
 		onClose();
-		navigate({ to: "/dashboard" as never });
+		navigate({ to: "/dashboard" });
 	}
 
 	return (
@@ -97,7 +94,7 @@ export default function ProductTour({ open, onClose }: ProductTourProps) {
 					<div className="flex gap-1">
 						{TOUR.map((tourStep, i) => (
 							<div
-								key={tourStep.path + tourStep.title.name}
+								key={tourStep.id}
 								style={{
 									width: i === step ? 22 : 6,
 									background:

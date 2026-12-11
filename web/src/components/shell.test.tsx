@@ -1,0 +1,352 @@
+import {
+	cleanup,
+	fireEvent,
+	screen,
+	waitFor,
+	within,
+} from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type {
+	CurrentUser,
+	UpdatePreferencesRequest,
+} from "#/features/session/queries";
+import { assignLocation } from "#/lib/navigate";
+import { currentUrl, renderApp } from "#/test/app";
+import { json, problem, stubFetch } from "#/test/fetch";
+import en from "../../messages/en.json";
+import fr from "../../messages/fr.json";
+
+vi.mock("#/lib/navigate", () => ({ assignLocation: vi.fn() }));
+
+const user: CurrentUser = {
+	id: "0193b0c4-5f1e-7a00-8000-000000000001",
+	displayName: "Marie Joseph",
+	email: "marie@example.org",
+	locale: null,
+	theme: null,
+	tourCompleted: true,
+	tenant: { displayName: "Unibank", accentColor: "#1d4ed8" },
+	permissions: ["identity.me.manage"],
+};
+
+/**
+ * The BFF and the preferences endpoint for `signedIn`: a saved preference shows in the next `GET /bff/user`.
+ * `save` answers the PATCH, 204 by default.
+ */
+function serve(
+	signedIn: Partial<CurrentUser> = {},
+	save: () => Response | Promise<Response> = () =>
+		new Response(null, { status: 204 }),
+) {
+	let current: CurrentUser = { ...user, ...signedIn };
+	const saved: UpdatePreferencesRequest[] = [];
+	stubFetch(async ({ method, path, request }) => {
+		if (method === "PATCH" && path === "/api/v1/me/preferences") {
+			const preferences: UpdatePreferencesRequest = await request.json();
+			saved.push(preferences);
+			const response = await save();
+			if (response.ok) current = { ...current, ...preferences } as CurrentUser;
+			return response;
+		}
+		if (path === "/bff/user") return json(200, current);
+		return problem(404, "http.not_found");
+	});
+	return saved;
+}
+
+// The first render compiles the route chunks, which can take longer than findByRole's default second.
+const shell = () => screen.findByRole("navigation", {}, { timeout: 5000 });
+
+const isDark = () => document.documentElement.classList.contains("dark");
+
+afterEach(() => {
+	cleanup();
+	vi.unstubAllGlobals();
+	vi.clearAllMocks();
+	localStorage.clear();
+	document.documentElement.classList.remove("dark");
+	window.history.replaceState(null, "", "/");
+});
+
+describe("the shell", () => {
+	it("shows the organization and the signed-in user", async () => {
+		serve();
+		renderApp("/dashboard");
+		await shell();
+
+		expect(screen.getByText("Unibank")).toBeDefined();
+		expect(screen.getByText("Marie Joseph")).toBeDefined();
+		expect(screen.getByText("marie@example.org")).toBeDefined();
+		expect(screen.getByText("MJ")).toBeDefined();
+	});
+
+	it("doesn't show the email twice when it's also the name", async () => {
+		serve({ displayName: "marie@example.org" });
+		renderApp("/dashboard");
+		await shell();
+
+		expect(screen.getAllByText("marie@example.org")).toHaveLength(1);
+		expect(screen.getByText("M")).toBeDefined();
+	});
+
+	it("offers the pages of Phase 0, and marks the current one", async () => {
+		serve();
+		const { router } = renderApp("/dashboard");
+		const nav = await shell();
+
+		const links = within(nav).getAllByRole("link");
+		expect(links.map((link) => link.textContent)).toEqual([
+			fr.nav_dashboard,
+			fr.nav_audit,
+			fr.nav_settings,
+		]);
+		expect(links.map((link) => link.getAttribute("aria-current"))).toEqual([
+			"page",
+			null,
+			null,
+		]);
+
+		fireEvent.click(links[1]);
+
+		await waitFor(() => expect(currentUrl()).toBe("/audit"));
+		expect(router.state.location.pathname).toBe("/audit");
+		await waitFor(() =>
+			expect(links[1].getAttribute("aria-current")).toBe("page"),
+		);
+		expect(links[0].getAttribute("aria-current")).toBeNull();
+		expect(screen.getAllByRole("heading", { level: 1 })[0].textContent).toBe(
+			fr.nav_audit,
+		);
+	});
+
+	it("is in the page's language, footer and buttons included", async () => {
+		serve();
+		renderApp("/en/dashboard");
+		await shell();
+
+		expect(document.body.textContent).toContain(en.footer_developedBy);
+		expect(document.body.textContent).toContain(en.footer_rights);
+		screen.getByRole("button", { name: en.nav_openMenu });
+		screen.getByRole("button", { name: en.nav_closeMenu });
+		screen.getByRole("button", { name: en.theme_switchToDark });
+	});
+});
+
+describe("the product tour", () => {
+	const tourTitle = () => screen.queryByText(fr.tour_dashboard_title);
+
+	it("opens on the first visit, and is saved once skipped", async () => {
+		const saved = serve({ tourCompleted: false });
+		renderApp("/dashboard");
+		await shell();
+		expect(tourTitle()).not.toBeNull();
+
+		fireEvent.click(screen.getByRole("button", { name: fr.tour_skip }));
+
+		expect(tourTitle()).toBeNull();
+		await waitFor(() => expect(saved).toEqual([{ tourCompleted: true }]));
+	});
+
+	it("visits each page of the nav, each step its own, and is saved once finished", async () => {
+		const errors = vi.spyOn(console, "error");
+		const saved = serve({ tourCompleted: false });
+		renderApp("/dashboard");
+		await shell();
+		const next = () =>
+			fireEvent.click(screen.getByRole("button", { name: fr.tour_next }));
+
+		next();
+		await screen.findByText(fr.tour_audit_title);
+		await waitFor(() => expect(currentUrl()).toBe("/audit"));
+		next();
+		await screen.findByText(fr.tour_settings_title);
+		await waitFor(() => expect(currentUrl()).toBe("/settings"));
+		next();
+		await screen.findByText(fr.tour_ready_title);
+		await waitFor(() => expect(currentUrl()).toBe("/dashboard"));
+		fireEvent.click(screen.getByRole("button", { name: fr.tour_finish }));
+
+		await waitFor(() => expect(saved).toEqual([{ tourCompleted: true }]));
+		const keyWarnings = errors.mock.calls.filter((call) =>
+			String(call[0]).includes("same key"),
+		);
+		expect(keyWarnings).toEqual([]);
+		errors.mockRestore();
+	});
+
+	it("doesn't open once completed, and taking it again saves nothing", async () => {
+		const saved = serve({ tourCompleted: true });
+		renderApp("/dashboard");
+		await shell();
+		expect(tourTitle()).toBeNull();
+
+		fireEvent.click(screen.getByRole("button", { name: fr.tour_start }));
+		expect(tourTitle()).not.toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: fr.tour_skip }));
+
+		expect(tourTitle()).toBeNull();
+		// Nothing more to save: a PATCH would have been sent by now.
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(saved).toEqual([]);
+	});
+});
+
+describe("the theme", () => {
+	const toggle = (name = fr.theme_switchToDark) =>
+		screen.getByRole<HTMLButtonElement>("button", { name });
+
+	it("is saved when the user picks it, then shows", async () => {
+		let answer: (response: Response) => void = () => {};
+		const saved = serve(
+			{},
+			() => new Promise<Response>((resolve) => (answer = resolve)),
+		);
+		renderApp("/dashboard");
+		await shell();
+
+		fireEvent.click(toggle());
+
+		await waitFor(() => expect(saved).toEqual([{ theme: "dark" }]));
+		expect(toggle().disabled).toBe(true);
+		expect(isDark()).toBe(false);
+
+		answer(new Response(null, { status: 204 }));
+
+		await waitFor(() => expect(isDark()).toBe(true));
+		expect(localStorage.getItem("sgc.theme")).toBe("dark");
+		expect(toggle(fr.theme_switchToLight).disabled).toBe(false);
+	});
+
+	it("stays as it was when saving fails, and says why", async () => {
+		serve({}, () => {
+			throw new TypeError("Failed to fetch");
+		});
+		// In English, where a message left in French would show.
+		renderApp("/en/dashboard");
+		await shell();
+
+		fireEvent.click(toggle(en.theme_switchToDark));
+
+		const status = await screen.findByText(
+			`${en.prefs_notSaved} ${en.err_network_unreachable}`,
+		);
+		expect(isDark()).toBe(false);
+		expect(toggle(en.theme_switchToDark).disabled).toBe(false);
+
+		fireEvent.click(screen.getByRole("button", { name: en.c_close }));
+		await waitFor(() => expect(status.isConnected).toBe(false));
+	});
+
+	it.each([
+		["dark", "light"],
+		["light", "dark"],
+	] as const)("is the one the user saved (%s), whatever this browser had (%s)", async (theme, browser) => {
+		localStorage.setItem("sgc.theme", browser);
+		document.documentElement.classList.toggle("dark", browser === "dark");
+		serve({ theme });
+		renderApp("/dashboard");
+		await shell();
+
+		await waitFor(() => expect(isDark()).toBe(theme === "dark"));
+		expect(localStorage.getItem("sgc.theme")).toBe(theme);
+	});
+
+	it("applies at once on the landing page, where nobody is signed in to save it", async () => {
+		const sent = stubFetch(() => problem(401, "http.unauthorized"));
+		renderApp("/");
+		fireEvent.click(
+			await screen.findByRole(
+				"button",
+				{ name: fr.theme_switchToDark },
+				{ timeout: 5000 },
+			),
+		);
+
+		expect(isDark()).toBe(true);
+		expect(localStorage.getItem("sgc.theme")).toBe("dark");
+		expect(sent.map((s) => s.method)).not.toContain("PATCH");
+	});
+
+	it("is this browser's until the user picks one", async () => {
+		localStorage.setItem("sgc.theme", "dark");
+		document.documentElement.classList.add("dark");
+		serve({ theme: null });
+		renderApp("/dashboard");
+		await shell();
+
+		expect(isDark()).toBe(true);
+		expect(localStorage.getItem("sgc.theme")).toBe("dark");
+	});
+});
+
+describe("the language", () => {
+	const switcher = () =>
+		screen.getByRole<HTMLButtonElement>("button", {
+			name: fr.login_changeLanguage.replace("{lang}", "EN"),
+		});
+
+	it("is saved when the user picks it, then the page loads again in it", async () => {
+		const saved = serve();
+		renderApp("/dashboard?tab=2");
+		await shell();
+
+		fireEvent.click(switcher());
+
+		await waitFor(() =>
+			expect(assignLocation).toHaveBeenCalledWith(
+				`${window.location.origin}/en/dashboard?tab=2`,
+			),
+		);
+		expect(saved).toEqual([{ locale: "en" }]);
+	});
+
+	it("can't be picked again while it's being saved", async () => {
+		serve({}, () => new Promise<Response>(() => {}));
+		renderApp("/dashboard");
+		await shell();
+
+		fireEvent.click(switcher());
+
+		await waitFor(() => expect(switcher().disabled).toBe(true));
+	});
+
+	it("stays as it was when saving fails, and says why", async () => {
+		serve({}, () =>
+			problem(400, "validation.failed", {
+				errors: { locale: ["identity.preferences.locale_not_supported"] },
+			}),
+		);
+		renderApp("/dashboard");
+		await shell();
+
+		fireEvent.click(switcher());
+
+		await screen.findByText(`${fr.prefs_notSaved} ${fr.err_validation_failed}`);
+		expect(assignLocation).not.toHaveBeenCalled();
+		expect(switcher().disabled).toBe(false);
+	});
+
+	it("is the one the user saved: the page loads again in it, without showing the shell", async () => {
+		serve({ locale: "ht" });
+		renderApp("/dashboard?tab=2");
+
+		await waitFor(() =>
+			expect(assignLocation).toHaveBeenCalledWith(
+				`${window.location.origin}/ht/dashboard?tab=2`,
+			),
+		);
+		expect(screen.queryByRole("navigation")).toBeNull();
+	});
+
+	it.each([
+		["the page is already in it", "en", "/en/dashboard"],
+		["the user hasn't picked one", null, "/dashboard"],
+		["it isn't one of the app's", "es", "/dashboard"],
+	])("stays when %s", async (_, locale, path) => {
+		serve({ locale });
+		renderApp(path);
+		await shell();
+
+		expect(assignLocation).not.toHaveBeenCalled();
+	});
+});
