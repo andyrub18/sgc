@@ -8,6 +8,7 @@ import { localizeUrl } from "#/paraglide/runtime";
 import { LanguageSwitcher } from "./language-switcher";
 import { ModeToggle } from "./mode-toggle";
 import Toast from "./Toast";
+import { toolbarButton } from "./toolbar";
 
 type TopBarProps = {
 	onMenuOpen: () => void;
@@ -41,7 +42,7 @@ export default function TopBar({ onMenuOpen, onTourOpen }: TopBarProps) {
 				type="button"
 				onClick={onMenuOpen}
 				aria-label={m.nav_openMenu()}
-				className="md:hidden w-11 h-11 -ml-2 shrink-0 rounded-lg flex items-center justify-center text-muted hover:bg-surf2 focus-visible:outline-2 focus-visible:outline-accent"
+				className="md:hidden w-11 h-11 -ml-2 shrink-0 rounded-lg flex items-center justify-center text-muted hover:bg-surf2 focus-visible:outline-2 focus-visible:outline-accent-text"
 			>
 				<Menu size={18} />
 			</button>
@@ -58,7 +59,7 @@ export default function TopBar({ onMenuOpen, onTourOpen }: TopBarProps) {
 					onClick={onTourOpen}
 					title={m.tour_start()}
 					aria-label={m.tour_start()}
-					className="h-8 px-2.5 rounded-md border flex items-center gap-1 text-xs font-extrabold transition-colors cursor-pointer border-[#DDE3F0] dark:border-[#172033] text-[#5A6B8A] dark:text-[#6B85AA] hover:border-blue-600 dark:hover:border-blue-400"
+					className={toolbarButton}
 				>
 					<BookOpen size={12} />
 				</button>

@@ -11,7 +11,7 @@ export default function Avatar({ av, sz = 32 }: AvatarProps) {
 				height: sz,
 				fontSize: sz * 0.34,
 			}}
-			className="rounded-full text-white flex items-center justify-center font-extrabold shrink-0 select-none bg-[#64748B]"
+			className="rounded-full bg-accent-light text-accent-text flex items-center justify-center font-extrabold shrink-0 select-none"
 		>
 			{av}
 		</div>

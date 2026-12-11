@@ -89,7 +89,7 @@ afterEach(() => {
 });
 
 describe("Settings → Branding", () => {
-	it("shows the stored branding, saves a change, and the SideBar shows it", async () => {
+	it("shows the stored branding, saves a change, and the shell shows it", async () => {
 		const { saved } = serve(admin);
 		renderApp("/settings");
 
@@ -110,6 +110,12 @@ describe("Settings → Branding", () => {
 		expect((await nameField()).value).toBe("Unibank SA");
 		expect(colorField().value).toBe("#0f766e");
 		await screen.findByText("Unibank SA", { selector: "div" });
+		// The shell takes the new accent at once (G7).
+		expect(
+			document
+				.querySelector<HTMLElement>(".tenant-accent")
+				?.style.getPropertyValue("--tenant-accent"),
+		).toBe("#0f766e");
 	});
 
 	it("picks the color with the color input too", async () => {

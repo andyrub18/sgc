@@ -43,7 +43,7 @@ function NotFound() {
 				<p className="mb-5 text-sm text-muted">{m.notFound_desc()}</p>
 				<Link
 					to="/"
-					className="inline-flex min-h-11 items-center rounded-lg border border-border bg-surf2 px-4 text-sm font-bold text-text-col hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+					className="inline-flex min-h-11 items-center rounded-lg border border-border bg-surf2 px-4 text-sm font-bold text-text-col hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
 				>
 					{m.notFound_home()}
 				</Link>

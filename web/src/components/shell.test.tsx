@@ -10,6 +10,7 @@ import type {
 	CurrentUser,
 	UpdatePreferencesRequest,
 } from "#/features/session/queries";
+import { nearBlack } from "#/lib/contrast";
 import { assignLocation } from "#/lib/navigate";
 import { currentUrl, renderApp } from "#/test/app";
 import { json, problem, stubFetch } from "#/test/fetch";
@@ -187,6 +188,42 @@ describe("the pages", () => {
 		expect(home.getAttribute("href")).toBe("/en/");
 		expect(screen.queryByRole("navigation")).toBeNull();
 		expect(sent).toEqual([]);
+	});
+});
+
+describe("the organization's accent", () => {
+	const themed = () => document.querySelector<HTMLElement>(".tenant-accent");
+
+	it("colors the whole shell, with near-black text on a light accent", async () => {
+		serve({ tenant: { displayName: "Unibank", accentColor: "#F59E0B" } });
+		renderApp("/dashboard");
+		const nav = await shell();
+
+		const root = themed();
+		expect(root?.contains(nav)).toBe(true);
+		expect(root?.contains(screen.getByRole("banner"))).toBe(true);
+		expect(root?.style.getPropertyValue("--tenant-accent")).toBe("#f59e0b");
+		expect(root?.style.getPropertyValue("--tenant-on-accent")).toBe(nearBlack);
+		// As text on the light theme's white, the accent is too light: it's darkened.
+		expect(root?.style.getPropertyValue("--tenant-text-light")).not.toBe(
+			"#f59e0b",
+		);
+	});
+
+	it("keeps the theme's own colors for an accent it can't read", async () => {
+		serve({ tenant: { displayName: "Unibank", accentColor: "blue" } });
+		renderApp("/dashboard");
+		await shell();
+
+		expect(themed()).toBeNull();
+	});
+
+	it("isn't on the landing page, where nobody is signed in", async () => {
+		stubFetch(() => problem(401, "http.unauthorized"));
+		renderApp("/");
+
+		await screen.findByRole("link", { name: fr.login_submit });
+		expect(themed()).toBeNull();
 	});
 });
 

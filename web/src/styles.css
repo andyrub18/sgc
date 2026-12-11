@@ -13,6 +13,10 @@
 /* Optional: wire up JetBrains Mono to the font-mono utility */
 @theme {
   --font-mono: "JetBrains Mono", monospace;
+  /* SGC's own colors, the same in both themes: the landing page, which shows before anyone signs in to an organization. */
+  --color-brand-navy: #0f2472;
+  --color-brand-blue: #1d4ed8;
+  --color-brand-violet: #6d28d9;
 }
 
 /* ── Color tokens wired to CSS variables (light/dark aware) ─────────────── */
@@ -25,6 +29,7 @@
   --color-muted: var(--muted);
   --color-subtle: var(--subtle);
   --color-accent: var(--accent);
+  --color-on-accent: var(--onAccent);
   --color-accent-light: var(--accentL);
   --color-accent-text: var(--accentT);
   --color-sb-border: var(--sbBorder);
@@ -56,6 +61,12 @@
     font-family: "Plus Jakarta Sans", sans-serif;
   }
 
+  /* The page's background and text, per theme: what no surface covers, such as the space around a page's cards. */
+  body {
+    background-color: var(--bg);
+    color: var(--text);
+  }
+
   input,
   textarea,
   select,
@@ -73,6 +84,7 @@
     --muted: #5a6b8a;
     --subtle: #64748b;
     --accent: #1d4ed8;
+    --onAccent: #fff;
     --accentL: #eff6ff;
     --accentT: #1d4ed8;
     --sidebar: #fff;
@@ -103,6 +115,7 @@
     --muted: #6b85aa;
     --subtle: #667fa6;
     --accent: #3b82f6;
+    --onAccent: #0f172a;
     --accentL: #0f1e3a;
     --accentT: #60a5fa;
     --sidebar: #080e1c;
@@ -123,6 +136,24 @@
     --violetT: #c4b5fd;
   }
 
+  /* ── The tenant's accent (G7) ────────────────────────────────────────────
+     The shell's root sets the --tenant-* variables from /bff/user's accent (lib/accent-palette.ts): the accent and the text on it,
+     and per theme a tint and the accent's color for text, which reaches 4.5:1 on the theme's surfaces and on the tint. */
+  .tenant-accent {
+    --accent: var(--tenant-accent);
+    --onAccent: var(--tenant-on-accent);
+    --accentL: var(--tenant-tint-light);
+    --accentT: var(--tenant-text-light);
+    --sbActive: var(--tenant-tint-light);
+    --sbActiveT: var(--tenant-text-light);
+  }
+  .dark .tenant-accent {
+    --accentL: var(--tenant-tint-dark);
+    --accentT: var(--tenant-text-dark);
+    --sbActive: var(--tenant-tint-dark);
+    --sbActiveT: var(--tenant-text-dark);
+  }
+
   /* ── Scrollbar ───────────────────────────────────────────────────────── */
   ::-webkit-scrollbar {
     width: 4px;
@@ -137,8 +168,9 @@
   }
 
   /* ── Focus visibility ────────────────────────────────────────────────── */
+  /* The accent's text color: a light accent itself wouldn't reach 3:1 on the surfaces (WCAG 2.2, 1.4.11). */
   :focus-visible {
-    outline: 2px solid var(--accent) !important;
+    outline: 2px solid var(--accentT) !important;
     outline-offset: 2px;
     border-radius: 4px;
   }

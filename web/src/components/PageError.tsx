@@ -27,7 +27,7 @@ export default function PageError({ error }: ErrorComponentProps) {
 						<button
 							type="button"
 							onClick={() => router.invalidate()}
-							className="mt-4 min-h-11 rounded-lg border border-border bg-surf2 px-4 text-sm font-bold text-text-col hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer"
+							className="mt-4 min-h-11 rounded-lg border border-border bg-surf2 px-4 text-sm font-bold text-text-col hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text cursor-pointer"
 						>
 							{m.c_retry()}
 						</button>

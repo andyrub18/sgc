@@ -19,7 +19,7 @@ import { type AuditEntry, auditEntriesQuery, auditPageParams } from "./queries";
 const column = createColumnHelper<AuditEntry>();
 
 const pagerButton =
-	"min-h-11 rounded-lg border border-border bg-surf px-4 text-sm font-bold text-text-col cursor-pointer hover:border-accent disabled:cursor-default disabled:opacity-50 disabled:hover:border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+	"min-h-11 rounded-lg border border-border bg-surf px-4 text-sm font-bold text-text-col cursor-pointer hover:border-accent disabled:cursor-default disabled:opacity-50 disabled:hover:border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";
 
 /**
  * The audit log, newest first, a page at a time (F4). The server pages by cursor without a total, so the page keeps the cursors it went

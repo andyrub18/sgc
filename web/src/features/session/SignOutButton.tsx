@@ -19,7 +19,7 @@ export function SignOutButton() {
 				disabled={signOut.isPending || signOut.isSuccess}
 				aria-label={m.nav_logout()}
 				title={m.nav_logout()}
-				className="w-11 h-11 shrink-0 rounded-lg flex items-center justify-center text-muted hover:bg-surf2 hover:text-red-text transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait focus-visible:outline-2 focus-visible:outline-accent"
+				className="w-11 h-11 shrink-0 rounded-lg flex items-center justify-center text-muted hover:bg-surf2 hover:text-red-text transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait focus-visible:outline-2 focus-visible:outline-accent-text"
 			>
 				<LogOut size={15} />
 			</button>

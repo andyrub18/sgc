@@ -6,6 +6,7 @@ import {
 	locales,
 	setLocale,
 } from "#/paraglide/runtime";
+import { toolbarButton } from "./toolbar";
 
 type LanguageSwitcherProps = {
 	className?: string;
@@ -29,7 +30,7 @@ export function LanguageSwitcher({
 				aria-label={m.login_changeLanguage({ lang: langNext.toUpperCase() })}
 				onClick={() => onSelect(langNext)}
 				disabled={disabled}
-				className="h-8 px-2.5 rounded-md border flex items-center gap-1 text-xs font-extrabold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait border-[#DDE3F0] dark:border-[#172033] text-[#5A6B8A] dark:text-[#6B85AA] hover:border-blue-600 dark:hover:border-blue-400"
+				className={toolbarButton}
 			>
 				<Globe size={12} />
 				{current.toUpperCase()}

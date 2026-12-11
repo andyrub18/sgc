@@ -107,7 +107,7 @@ export default function ProductTour({ open, onClose, can }: ProductTourProps) {
 									width: i === step ? 22 : 6,
 									background:
 										i === step
-											? "var(--accent)"
+											? "var(--accentT)"
 											: i < step
 												? "var(--green)"
 												: "var(--border)",
@@ -131,7 +131,7 @@ export default function ProductTour({ open, onClose, can }: ProductTourProps) {
 				</div>
 
 				{/* Step label */}
-				<div className="text-xs font-extrabold text-accent tracking-[.09em] mb-1.5">
+				<div className="text-xs font-extrabold text-accent-text tracking-[.09em] mb-1.5">
 					{m.tour_step()} {step + 1} {m.tour_of()} {steps.length}
 				</div>
 
