@@ -28,8 +28,20 @@ const config = defineConfig({
 		manifest: true,
 	},
 	plugins: [
-		// Before the React plugin. Each route's component becomes its own chunk, loaded when the route is visited.
-		tanstackRouter({ target: "react", autoCodeSplitting: true }),
+		// Before the React plugin. Each route's component becomes its own chunk, loaded when the route is visited. Its loader too
+		// (TanStack splits only the components by default): otherwise what a loader imports, such as a page's queries, would load with the landing page.
+		tanstackRouter({
+			target: "react",
+			autoCodeSplitting: true,
+			codeSplittingOptions: {
+				defaultBehavior: [
+					["loader"],
+					["component"],
+					["errorComponent"],
+					["notFoundComponent"],
+				],
+			},
+		}),
 		viteReact(),
 		babel({ presets: [reactCompilerPreset()] }),
 		tailwindcss(),

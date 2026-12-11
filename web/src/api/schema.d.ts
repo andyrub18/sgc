@@ -178,7 +178,9 @@ export interface components {
             /** @description The stable error code, such as tenancy.tenant.not_found or validation.failed. */
             code: string;
         };
-        JsonObject: Record<string, never>;
+        JsonObject: {
+            [key: string]: unknown;
+        };
         ProblemDetails: {
             type?: null | string;
             title?: null | string;

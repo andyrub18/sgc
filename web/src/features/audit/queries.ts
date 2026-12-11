@@ -3,6 +3,7 @@ import { api, unwrap } from "#/api/client";
 import type { components, operations } from "#/api/schema";
 
 export type AuditEntryPage = components["schemas"]["AuditEntryPage"];
+export type AuditEntry = components["schemas"]["AuditEntryResponse"];
 export type AuditChain = components["schemas"]["AuditChainResponse"];
 
 /**
@@ -12,6 +13,19 @@ export type AuditChain = components["schemas"]["AuditChainResponse"];
 export type AuditEntriesParams = NonNullable<
 	operations["ListAuditEntries"]["parameters"]["query"]
 >;
+
+/** How long a page of the audit log stays fresh, in milliseconds. */
+export const auditPageStaleTime = 5_000;
+
+/** The audit log page's size: the API's default. */
+export const auditPageSize = 50;
+
+/** The parameters of the audit log page's request for the page after `cursor`, or for the first page. */
+export function auditPageParams(cursor?: string): AuditEntriesParams {
+	return cursor === undefined
+		? { pageSize: auditPageSize }
+		: { pageSize: auditPageSize, cursor };
+}
 
 export const auditKeys = {
 	all: ["audit"] as const,
@@ -28,6 +42,9 @@ export function auditEntriesQuery(params: AuditEntriesParams) {
 			unwrap(
 				api.GET("/api/v1/audit/entries", { params: { query: params }, signal }),
 			),
+		// The route's loader fetches the first page before the page shows (or as the pointer rests on the link). Fresh for a few seconds,
+		// it isn't fetched again as the page mounts; short, the log's newest entries show the next time the page opens.
+		staleTime: auditPageStaleTime,
 	});
 }
 

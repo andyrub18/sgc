@@ -20,7 +20,8 @@ web/
   src/api/errors.ts          `ApiError`, read from a ProblemDetails response
   src/api/error-messages.ts  error code → message, `errorMessage(error)`
   src/test/                  test helpers: `stubFetch`, `json`, `problem`, `withQueryClient`, `renderApp` (the whole app at a path)
-  src/lib/                   framework-free utilities; `navigate.ts` has `assignLocation()`, the one full-page navigation
+  src/lib/                   framework-free utilities; `navigate.ts` has `assignLocation()`, the one full-page navigation;
+                             `format.ts` has `formatDateTime()` and `formatNumber()`
 ```
 
 ## Components and TypeScript
@@ -38,6 +39,14 @@ web/
   Pass TanStack Query's `signal`, so a cancelled query aborts its request.
 - `createQueryClient()` retries a query only after a network error or a 5xx, twice. It never retries a mutation: a change sent twice could apply twice.
 - Define query-key factories in `features/<f>/queries.ts`. Mutations invalidate precise keys.
+- A page's data starts loading with its route: the route's `loader` calls `ensureQueryData` (a page that reads it with `useSuspenseQuery`)
+  or `prefetchQuery` (one that reads it with `useQuery`, such as a paged list). Give such a `useQuery` a `staleTime` of a few seconds,
+  or the page fetches again what the loader just fetched. A route whose loader can fail sets `errorComponent: PageError`.
+  `vite.config.ts` splits loaders into their own chunks, like components: what a loader imports stays out of the first load.
+- The shell's pages read the signed-in user with `useSignedInUser()` (`features/session/use-signed-in-user.ts`), which `_main`'s guard loaded.
+  It has its own module so that the landing page, which imports `queries.ts`, doesn't load TanStack Query's observer.
+- Hide what the user can't do with `can(user, permissions.x)` (`features/session/permissions.ts`), from `/bff/user`'s `permissions`:
+  a nav item, a tour step, a button, or a form shown read-only. The API checks again; add a permission there when the SPA first asks about it.
 - Paging, sorting and filtering happen **on the server**. Tables use TanStack Table with `manual*` options.
 - Forms use TanStack Form with a zod schema mirroring the server validator. Show ProblemDetails field errors next to their fields.
   Server errors are codes, not text: a problem's `code`, and in a `validation.failed` problem one code per field in `errors` (`ApiError.fieldErrors`).
@@ -53,7 +62,8 @@ web/
 - Keys follow the existing style `<area>_<name>` (`nav_dashboard`, `c_save`, `toast_saved`, `cols_title`).
 - Add each key to **all three** files in the same change. Placeholders (`{name}`) must match across languages.
 - Haitian Creole drafted by an agent is listed in the PR description under **"Creole review needed"**.
-- Dates and numbers use `Intl` with the active locale (`getLocale()`). Never a bare `toLocaleDateString()`.
+- Dates and numbers use `Intl` with the active locale (`getLocale()`), through `formatDateTime()` and `formatNumber()` (`src/lib/format.ts`),
+  which give Haitian Creole Haiti's French formats. Never a bare `toLocaleDateString()`.
 
 ## Styling and accessibility
 

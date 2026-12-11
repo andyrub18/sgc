@@ -4,7 +4,7 @@ type EmptyStateProps = {
 	icon?: ComponentType<{
 		size?: number;
 		className?: string;
-		"aria-hidden"?: boolean | string;
+		"aria-hidden"?: boolean | "true" | "false";
 	}>;
 	title: string;
 	description?: string;

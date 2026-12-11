@@ -13,6 +13,7 @@ import Footer from "#/components/Footer";
 import ProductTour from "#/components/ProductTour";
 import Sidebar from "#/components/SideBar";
 import TopBar from "#/components/TopBar";
+import { can } from "#/features/session/permissions";
 import {
 	addressInSavedLanguage,
 	useSavedTheme,
@@ -85,7 +86,11 @@ function AuthenticatedLayout() {
 				</main>
 				<Footer />
 			</div>
-			<ProductTour open={tourOpen} onClose={handleTourClose} />
+			<ProductTour
+				open={tourOpen}
+				onClose={handleTourClose}
+				can={(permission) => can(user, permission)}
+			/>
 		</div>
 	);
 }

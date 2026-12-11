@@ -764,7 +764,8 @@
         }
       },
       "JsonObject": {
-        "type": "object"
+        "type": "object",
+        "additionalProperties": { }
       },
       "ProblemDetails": {
         "required": [

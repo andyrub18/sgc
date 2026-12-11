@@ -1,15 +1,23 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useSignedInUser } from "#/features/session/use-signed-in-user";
 import { m } from "#/paraglide/messages";
 
 export const Route = createFileRoute("/_main/dashboard")({
 	component: Dashboard,
 });
 
-// G6 adds the welcome and the tenant's name.
+// The TopBar holds the page's h1, so the page starts at h2.
 function Dashboard() {
+	const user = useSignedInUser();
+
 	return (
-		<div className="p-8">
-			<h1 className="text-2xl font-bold text-text-col">{m.nav_dashboard()}</h1>
+		<div className="p-4 sm:p-6 md:p-8">
+			<p className="text-xs font-bold uppercase tracking-widest text-subtle">
+				{user.tenant.displayName}
+			</p>
+			<h2 className="mt-1 text-2xl font-black tracking-tight text-text-col break-words">
+				{m.dashboard_welcome({ name: user.displayName })}
+			</h2>
 		</div>
 	);
 }

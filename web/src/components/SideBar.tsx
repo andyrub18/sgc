@@ -2,6 +2,11 @@ import { Link } from "@tanstack/react-router";
 import { Activity, LayoutDashboard, Settings, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect } from "react";
+import {
+	can,
+	type Permission,
+	permissions,
+} from "#/features/session/permissions";
 import type { CurrentUser } from "#/features/session/queries";
 import { SignOutButton } from "#/features/session/SignOutButton";
 import { initials } from "#/lib/initials";
@@ -13,6 +18,8 @@ type NavItem = {
 	path: "/dashboard" | "/audit" | "/settings";
 	label: string;
 	icon: ReactNode;
+	/** Shown only to a user who holds it. */
+	permission?: Permission;
 };
 
 type SideBarProps = {
@@ -26,7 +33,7 @@ const linkClass =
 
 export default function SideBar({ user, open, onClose }: SideBarProps) {
 	// The pages of Phase 0. The repository, SOPs, approvals, search and onboarding come back with their phases.
-	const main: NavItem[] = [
+	const allMain: NavItem[] = [
 		{
 			path: "/dashboard",
 			label: m.nav_dashboard(),
@@ -36,8 +43,12 @@ export default function SideBar({ user, open, onClose }: SideBarProps) {
 			path: "/audit",
 			label: m.nav_audit(),
 			icon: <Activity size={16} />,
+			permission: permissions.auditRead,
 		},
 	];
+	const main = allMain.filter(
+		(item) => item.permission === undefined || can(user, item.permission),
+	);
 	const secondary: NavItem[] = [
 		{
 			path: "/settings",

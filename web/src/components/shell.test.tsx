@@ -26,7 +26,7 @@ const user: CurrentUser = {
 	theme: null,
 	tourCompleted: true,
 	tenant: { displayName: "Unibank", accentColor: "#1d4ed8" },
-	permissions: ["identity.me.manage"],
+	permissions: ["identity.me.manage", "tenancy.branding.read", "audit.read"],
 };
 
 /**
@@ -49,6 +49,10 @@ function serve(
 			return response;
 		}
 		if (path === "/bff/user") return json(200, current);
+		if (path.startsWith("/api/v1/audit/entries")) {
+			return json(200, { items: [], nextCursor: null });
+		}
+		if (path === "/api/v1/tenant/branding") return json(200, current.tenant);
 		return problem(404, "http.not_found");
 	});
 	return saved;
@@ -71,7 +75,8 @@ afterEach(() => {
 describe("the shell", () => {
 	it("shows the organization and the signed-in user", async () => {
 		serve();
-		renderApp("/dashboard");
+		// On Settings, the organization's name shows in the SideBar only.
+		renderApp("/settings");
 		await shell();
 
 		expect(screen.getByText("Unibank")).toBeDefined();
@@ -119,6 +124,26 @@ describe("the shell", () => {
 		);
 	});
 
+	it("hides the audit log from a user who can't read it, in the nav and the tour", async () => {
+		serve({
+			permissions: ["identity.me.manage", "tenancy.branding.read"],
+			tourCompleted: false,
+		});
+		renderApp("/dashboard");
+		const nav = await shell();
+
+		expect(
+			within(nav)
+				.getAllByRole("link")
+				.map((link) => link.textContent),
+		).toEqual([fr.nav_dashboard, fr.nav_settings]);
+		expect(document.body.textContent).toContain(
+			`${fr.tour_step} 1 ${fr.tour_of} 3`,
+		);
+		fireEvent.click(screen.getByRole("button", { name: fr.tour_next }));
+		await screen.findByText(fr.tour_settings_title);
+	});
+
 	it("is in the page's language, footer and buttons included", async () => {
 		serve();
 		renderApp("/en/dashboard");
@@ -129,6 +154,39 @@ describe("the shell", () => {
 		screen.getByRole("button", { name: en.nav_openMenu });
 		screen.getByRole("button", { name: en.nav_closeMenu });
 		screen.getByRole("button", { name: en.theme_switchToDark });
+	});
+});
+
+describe("the pages", () => {
+	it("welcomes the user to their organization on the dashboard, below the TopBar's h1", async () => {
+		serve();
+		renderApp("/dashboard");
+		await shell();
+
+		const welcome = screen.getByRole("heading", {
+			level: 2,
+			name: fr.dashboard_welcome.replace("{name}", "Marie Joseph"),
+		});
+		expect(welcome.previousElementSibling?.textContent).toBe("Unibank");
+		expect(
+			screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent),
+		).toEqual([fr.nav_dashboard]);
+	});
+
+	it("says a page doesn't exist, in the page's language, with a way home", async () => {
+		const sent = stubFetch(() => problem(404, "http.not_found"));
+		renderApp("/en/nowhere");
+
+		await screen.findByRole(
+			"heading",
+			{ level: 1, name: en.notFound_title },
+			{ timeout: 5000 },
+		);
+		screen.getByText(en.notFound_desc);
+		const home = screen.getByRole("link", { name: en.notFound_home });
+		expect(home.getAttribute("href")).toBe("/en/");
+		expect(screen.queryByRole("navigation")).toBeNull();
+		expect(sent).toEqual([]);
 	});
 });
 

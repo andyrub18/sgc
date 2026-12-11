@@ -1358,7 +1358,7 @@ Dockerfile
     - *switching to English loads `/en/dashboard`, footer included, and then `/settings` loads as `/en/settings`;*
     - *signed out, the landing page's switchers apply at once and save nothing. No console error: the duplicate key from G2 is gone.*
     - *The API can't set a preference back to null, so `author@demo.test` is left with `fr`, `light` and the tour completed.*
-- [ ] **G6** Pages:
+- [x] **G6** Pages:
   - Dashboard (welcome plus tenant name);
   - Settings → Branding (TanStack Form; read-only without permission);
   - Audit log (TanStack Table, server pagination, **Verify chain** button).
@@ -1385,6 +1385,70 @@ Dockerfile
 
   *From G5: `_main/audit.tsx` and `_main/settings.tsx` exist, with only their heading, so that the nav and the tour stay in the shell.
   Build the pages in them. The TopBar already shows each page's title in an `h1`, as the dashboard's own heading does: keep one `h1` per page.*
+
+  *Done 2026-12-11.*
+  - *Every page of the shell starts at `h2`: the TopBar holds the page's `h1`. The dashboard shows the organization's name above "Bienvenue, {name}".*
+  - *Settings → Branding:*
+    - *TanStack Form, with zod schemas that mirror E2's validator, in its order and with its codes (`features/branding/schemas.ts`).
+      The contrast rule is in `lib/contrast.ts`: `AccentColorRule`'s luminance, and 4.5:1 with white or near-black text;*
+    - *a field shows its first code's message as the user types. The API's field codes show next to their fields, until the field changes;*
+    - *Save is disabled while saving. The form then starts again from what the API stored (the name trimmed, the color in lowercase),
+      and the SideBar shows the new name once `/bff/user` reloads. A 409 shows its message and the branding the other save stored;*
+    - *a color picker sits beside the `#rrggbb` field;*
+    - *without `tenancy.branding.manage`, the fields are read-only, with no Save button and a note that says why;*
+    - *the route's loader fetches the branding. A failure shows `PageError` inside the shell, with a button that tries again.*
+  - *Audit log:*
+    - *TanStack Table with `manualPagination`, 50 entries a page, newest first;*
+    - *columns: date, action, by, subject, details, IP. The date is numeric (`formatDateTime`, `lib/format.ts`). The action shows its message,
+      or its code for an action the SPA doesn't know yet. "By" shows the actor's name, else their id, else "System";*
+    - *details by action: a first sign-in says so. A branding change lists only what changed, before → after, with a swatch for a color.
+      An action the SPA doesn't know lists its data's members;*
+    - *Previous and Next follow the cursors, which the page keeps in its state. Next is disabled while the next page loads, and on the last page;*
+    - *`audit.entries.unreadable` shows its message, with a button that tries again;*
+    - ***Verify chain** checks only when asked. It says the chain is intact (the entries verified, and the last entry's number and hash),
+      or where it breaks and why.*
+  - *Permissions (`features/session/permissions.ts`, `can()`):*
+    - *without `audit.read`, the nav and the tour leave the audit log out, and `/audit` shows a notice without asking the API;*
+    - *Verify chain shows only with `audit.verify`. In Phase 0, only `sgc-admin` holds either.*
+  - *`__root`'s `notFoundComponent`: in the page's language, outside the shell, with a link home.*
+  - *API: the OpenAPI document types `JsonObject` (an audit entry's `data`) as an object with any members (`additionalProperties`).
+    The client now types `data` as `{ [key: string]: unknown }`, not `Record<string, never>`. `ApiConventionsTests` covers it; the client is regenerated.*
+  - *Messages: 40 new, in `fr`, `en` and `ht` (HT drafted, for review). `Button` and `Card` used the border token that doesn't exist
+    (`border-border-col`); they now use `border-border`.*
+  - *Loading:*
+    - *the routes' loaders start each page's data with the route. `vite.config.ts` now splits loaders into their own chunks, as it does components:
+      otherwise the audit and branding queries, with TanStack Query's observer, would load with the landing page;*
+    - *`useSignedInUser()` has its own module for the same reason;*
+    - *a page of the audit log stays fresh for 5 seconds, so the page doesn't fetch again what its loader just fetched.
+      Entries are appended through the outbox, a moment after the action, so a new one shows the next time the page opens or reloads.*
+  - *Bundle: landing 115.3 KB (was 112.0), dashboard 125.6 KB (was 121.3), CSS 6.2 KB. Most of the rest is the new messages,
+    which every page loads (see the messages chunk in Follow-ups). The settings chunk is 33 KB (TanStack Form and zod) and the audit chunk 16 KB (TanStack Table);
+    both load with their page only.*
+  - *Tests:*
+    - *`features/branding/settings.test.tsx` (9) and `features/audit/audit-log.test.tsx` (15) render the whole app at the page with `renderApp`;*
+    - *`shell.test.tsx` has three more: the dashboard, the not-found page, and the nav and tour without `audit.read`;*
+    - *unit tests for `lib/contrast.ts`, `lib/format.ts` and the zod schemas.*
+  - *Mutation testing: 96 of 100 changes made a test fail. The four left change nothing a test can see:*
+    - *`>= 4.5` as `> 4.5`: no `#rrggbb` color lands exactly on 4.5;*
+    - *not awaiting the audit loader's prefetch: the page shows its placeholder instead of waiting, and ends the same;*
+    - *the tour's clamp on its last step, where Next finishes instead;*
+    - *`useSignedInUser()`'s null check, which the guard makes unreachable.*
+  - *Checked: `check`, `typecheck`, `test` (207 tests), `build` and `size` pass. Backend: `build` and `format` pass, and `Sgc.Shared.Tests` (289 tests).
+    The backend's NuGet audit failed the restore, on main too (`Microsoft.Bcl.Cryptography` 10.0.2, CVE-2026-128145, fixed in 10.0.16):
+    it was switched off for these local runs only, and the fix goes in its own pull request.*
+  - *End to end with `dotnet run --project backend/src/Sgc.AppHost`, in headless Chromium over the DevTools protocol, 24 checks:*
+    - *as `admin@demo.test`:*
+      - *the dashboard welcomes "Admin Démo" in Organisation démo, with one `h1`;*
+      - *the audit log asks for its first page once, lists the sign-in with a numeric French date, and Verify chain says intact;*
+      - *`#777777` is refused before anything is sent. A save answers 200, the SideBar shows the new name, and the form shows the color in lowercase;*
+      - *the audit log then shows both changes before → after, colors included, and the chain still verifies;*
+      - *`/nulle-part` shows the not-found page;*
+    - *as `reader@demo.test`: the nav has no audit log; the form is read-only, with no Save button; the API refuses a save
+      (403 `authorization.permission_missing`); and `/audit` shows the notice without asking the API;*
+    - *no console error. Screenshots at 1280 and 375 px: on a phone, the audit table scrolls sideways inside its card;*
+    - *both accounts are left as they were: the seeded branding (`Organisation démo`, `#1d4ed8`) and the tour not completed.
+      The runs added their sign-ins and branding changes to the development audit log, which is append-only.
+      The reader's first sign-in created its SGC user.*
 - [ ] **G7** Theming: tenant accent color as a CSS variable. Remove the hardcoded hex colors from the landing page (use tokens from `styles.css`).
 
   *From E2: the API accepts an accent when white **or** near-black (`#0f172a`) text on it reaches 4.5:1, so write on the accent in whichever of the two
@@ -1807,9 +1871,16 @@ Items discovered during Phase 0 that belong to later phases.
 - **With the security headers or G7, the fonts served by the Host.** `styles.css` imports Plus Jakarta Sans and JetBrains Mono from `fonts.googleapis.com`.
   That fails on an on-premise install without internet access, makes the CSP allow Google's origins, sends users' IP addresses to Google,
   and blocks rendering outside the budget. Serve the woff2 files from `web/public` instead.
+- **When the audit log page gets filters, the filters and the page in the URL.** F4's endpoint filters by action and by date range; G6's page
+  offers neither, since G6 didn't list them. With them, keep the filters and the current cursor in the route's search params, so that a filtered
+  view survives a reload and can be shared. Today the page keeps its cursors in its state, and a reload goes back to the first page.
 - **When `openapi-typescript` supports TypeScript 6, drop the `overrides` entry (G3).** Its 7.13.0 declares TypeScript `^5.x`, and `web/package.json`
   makes it use ours (6.0.3). CI's drift check (I5) and the type-check would catch bad output in the meantime.
 - **When the shell nears its budget, the shared messages chunk (G4).** Paraglide compiles each message to its own module, but Rolldown gathers
   the messages that several routes use into one chunk (5.1 KB gzip at G4), and the landing page loads it with the tour's, the nav's and the error
   messages. Each phase's error codes add to it. Measure which messages the landing page needs, then split the chunk, through Rolldown's chunking
   options or by importing message modules directly.
+  Measured at G6: the cause is the `m` namespace. Every message that any module reads through `m` is a member of one namespace object, so they all
+  load together with the first page, the lazy pages' too: 98 messages, 20.6 KB minified, now in the entry chunk since `__root`'s not-found page reads `m`.
+  Importing the audit pages' messages by name (`import { audit_caption } from "#/paraglide/messages"`) changed nothing while other modules still read `m`.
+  Moving every module off `m` is the likely fix: measure it on the whole app before deciding.
