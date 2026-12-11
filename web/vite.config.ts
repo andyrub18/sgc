@@ -6,8 +6,23 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import viteReact, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
+// In development the SPA and the API share one origin, http://localhost:3000, as in production, where the Host serves the SPA (I6).
+// Vite forwards the Host's paths to it: the session cookie stays first-party, and Keycloak's redirect URIs point at port 3000.
+// The AppHost sets SGC_HOST_URL to the Host's http endpoint. Without it, Vite uses the Host's http launch profile, for
+// `dotnet run --project backend/src/Sgc.Host` beside `npm run dev`.
+const hostUrl = process.env.SGC_HOST_URL || "http://localhost:5180";
+
+// The API, the BFF endpoints, and OpenID Connect's callbacks: Keycloak posts the sign-in back to /signin-oidc (form_post).
+const hostPaths = ["/api/", "/bff/", "/signin-oidc", "/signout-callback-oidc"];
+
 const config = defineConfig({
 	resolve: { tsconfigPaths: true },
+	server: {
+		// The Host builds its redirect URIs from Bff:PublicOrigin, so the requests keep the browser's Host header.
+		proxy: Object.fromEntries(
+			hostPaths.map((path) => [path, { target: hostUrl }]),
+		),
+	},
 	build: {
 		// dist/.vite/manifest.json maps each route to its chunks: scripts/check-size.mjs reads it.
 		manifest: true,

@@ -65,6 +65,8 @@ web/
 ## Tooling
 
 - Biome formats and lints (tabs, double quotes): `npm run check`. Type-check with `npm run typecheck`.
+- In development the SPA is at `http://localhost:3000`, run by the AppHost. Vite forwards `/api/`, `/bff/`, `/signin-oidc` and `/signout-callback-oidc`
+  to the Host (`SGC_HOST_URL`, see `vite.config.ts`). The SPA calls only its own origin, never the Host's port.
 - Vitest + Testing Library: test behavior, not implementation. Mock the network at the fetch boundary (`stubFetch` in `src/test/fetch.ts`).
   TanStack Query re-renders a component only for the result properties it read while rendering: in `renderHook`, read them in the callback, as a component would.
 - Few dependencies (`CLAUDE.md`, rule 7). Write small helpers in `src/lib/` rather than adding a package: class-name joining, debounce,

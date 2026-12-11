@@ -11,7 +11,7 @@
 			"**/src/**/*",
 			"**/.vscode/**/*",
 			"**/index.html",
-			"**/vite.config.ts",
+			"**/vite.config*.ts",
 			"**/scripts/**/*",
 			"**/public/theme-init.js",
 			"!**/src/routeTree.gen.ts",

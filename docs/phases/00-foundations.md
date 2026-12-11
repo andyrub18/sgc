@@ -1270,6 +1270,9 @@ Dockerfile
   (`api/client.ts`) for the **Sign in** button. In `_main`'s `beforeLoad`, `context.queryClient.ensureQueryData(currentUserQuery)` gives `null`
   for an anonymous visitor: redirect to `/`. Any other failure, such as `tenancy.tenant.not_found`, is an `ApiError`: show `errorMessage(error)`.
   Show `/?error=<code>` with `messageForCode(code)`, which shows `err_unknown` for a code it doesn't know, never the parameter itself.*
+
+  *From G9: with `dotnet run --project backend/src/Sgc.AppHost`, sign-in works at `http://localhost:3000`. G9's checks drove it with `curl`
+  and a cookie jar, and in Chromium over the DevTools protocol: both can check G4's guard, landing page and Sign out end to end.*
 - [ ] **G5** Layout:
   - Sidebar and TopBar use the real user and tenant; product tour completion goes through `PATCH /me/preferences`;
   - the nav shows only *Dashboard*, *Audit*, *Settings* (other items come back with their phases).
@@ -1334,7 +1337,7 @@ Dockerfile
   included, and a web test keeps it and the three files in step. The `http.<reason>` codes are open-ended, one per status the framework sets:
   G3 has messages for `http.bad_request`, `http.not_found` and `http.internal_server_error`. Decide which others the test requires.
   Any code without a message shows `err_unknown`.*
-- [ ] **G9** Dev proxy: Vite proxies `/api`, `/bff`, `/signin-oidc`, `/signout-callback-oidc` to the Host URL injected by the AppHost (with a documented fallback).
+- [x] **G9** Dev proxy: Vite proxies `/api`, `/bff`, `/signin-oidc`, `/signout-callback-oidc` to the Host URL injected by the AppHost (with a documented fallback).
 
   *From H1: the AppHost has no web resource yet, since the web app can't run before G1. Add it with G1 or here, with `WithReference` to the Host
   so that Vite gets the Host URL. If that takes an Aspire package for JavaScript apps, justify it in the PR (rule 7).*
@@ -1343,6 +1346,27 @@ Dockerfile
 
   *From D2: give the Host `Bff__PublicOrigin=http://localhost:3000` together with the web resource. Keycloak posts the code back (`form_post`),
   so Vite proxies `POST /signin-oidc` as well as `GET /signout-callback-oidc` and `/bff/*`.*
+
+  *Done 2026-12-10, before G4 (the project owner): G4's guard needs `/bff/user` on the SPA's origin.*
+  - *`vite.config.ts`: `server.proxy` forwards `/api/`, `/bff/`, `/signin-oidc` and `/signout-callback-oidc` to `SGC_HOST_URL`, or to
+    `http://localhost:5180` (the Host's `http` launch profile) when Vite runs alone. It keeps the browser's `Host` header: the Host builds
+    its redirect URIs from `Bff:PublicOrigin`. The target is the Host's HTTP endpoint, since the Host doesn't redirect to HTTPS, so Node
+    needn't trust the development certificate.*
+  - *AppHost: a `web` resource with Aspire's built-in `AddExecutable` (`npm run dev` in `web/`, `npm.cmd` on Windows), so no Aspire package
+    for JavaScript apps (rule 7; `Aspire.Hosting.JavaScript`'s `AddViteApp` injects its own port and proxy, which port 3000 would have to undo).
+    Its endpoint is `http://localhost:3000`, not proxied by Aspire; it has a health check on `/`, gets `SGC_HOST_URL` from the Host's `http`
+    endpoint, and waits for the Host. The Host gets `Bff__PublicOrigin=http://localhost:3000`.*
+  - *Tests: `web/vite.config.test.ts` (the four paths, the AppHost's URL, the fallback, the `Host` header). Mutation testing: 6 of 6 changes
+    made a test fail.*
+  - *Checked end to end with `dotnet run --project backend/src/Sgc.AppHost`, through `http://localhost:3000`:*
+    - *`/bff/user` and the API answer the Host's 401 problem, and pages still come from Vite. The dashboard shows `web` running and healthy;*
+    - *with `curl` and a cookie jar, as `admin@demo.test`: Keycloak's form_post comes back to `http://localhost:3000/signin-oidc`, the Host sets
+      `__Host-sgc` and returns to `/en/dashboard`, then `/bff/user` and `GET /api/v1/tenant/branding` answer 200. `POST /bff/logout` returns Keycloak's
+      end-session URL with `post_logout_redirect_uri=http://localhost:3000/signout-callback-oidc`, which comes back to `/`; then `/bff/user`
+      answers 401, and signing in again shows Keycloak's login form;*
+    - *the same in Chromium, driven over the DevTools protocol by a short Node script (no package): Chromium stores the `Secure` session cookie
+      from `http://localhost`, the page's `fetch('/bff/user')` answers 200, sign-out lands on `/`, and no console error;*
+    - *stopping the AppHost stops Vite and frees port 3000.*
 
 ### H. Local environment (Aspire)
 
@@ -1558,7 +1582,13 @@ Dockerfile
 
   *From G1 and G2: `public/theme-init.js` isn't fingerprinted, so serve it without long-lived caching, like `index.html`.
   `dist/.vite/manifest.json` is only for `npm run size`: leave it out of `wwwroot`.*
+
+  *From G9: in production the Host serves the SPA itself, so there's no proxy, and `Bff:PublicOrigin` stays unset unless a reverse proxy
+  puts the app on another origin than the Host's.*
 - [ ] **I7** *(stretch)* License gate (NuGet and npm reports checked against ADR-0015). Playwright smoke test of the exit demo.
+
+  *From G9: a short Node script drove the installed Chromium over the DevTools protocol (Node's built-in `WebSocket`) through sign-in and sign-out.
+  Weigh that against adding Playwright (rule 7) for the smoke test.*
 
 ### J. Agent tooling
 

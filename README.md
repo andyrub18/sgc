@@ -88,6 +88,11 @@ The first run takes several minutes: it downloads Aspire's orchestrator and dash
 This starts PostgreSQL, Keycloak, Mailpit (a local mail catcher), the API and the web app.
 Open the Aspire dashboard link printed in the console, then the web app from there.
 
+The web app runs at `http://localhost:3000`, Vite's development server, which needs that port free: Keycloak accepts sign-ins only from there.
+Vite forwards `/api/`, `/bff/`, `/signin-oidc` and `/signout-callback-oidc` to the API, so the browser sees one origin, as it does in production.
+To run Vite alone (`npm run dev` in `web/`), set `SGC_HOST_URL` to the API's URL; without it, Vite forwards to `http://localhost:5180`,
+the API's own `http` profile.
+
 ### Development accounts
 
 Keycloak's development realm, `sgc-dev`, has three accounts. They all use the password `sgc-dev-2026`.
