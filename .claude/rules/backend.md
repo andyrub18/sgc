@@ -5,7 +5,7 @@ paths:
 
 # Backend conventions (.NET 10)
 
-Binding context: ADR-0002 (modules), 0004 (Postgres), 0005 (tenancy), 0007 (authz), 0010 (outbox), 0014 (audit), 0015 (licenses), 0019 (message handlers), 0022 (audit facts), 0023 (audit canonical form), 0024 (endpoints without a permission).
+Binding context: ADR-0002 (modules), 0004 (Postgres), 0005 (tenancy), 0007 (authz), 0010 (outbox), 0014 (audit), 0015 (licenses), 0019 (message handlers), 0022 (audit facts), 0023 (audit canonical form), 0024 (endpoints without a permission), 0025 (serving the SPA).
 
 ## Module layout
 
@@ -100,7 +100,8 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
     and a missing permission 403 `authorization.permission_missing`, before the CSRF and validation filters. Put it on a group to cover its endpoints.
     No exception for a module's endpoint: one on the caller's own record has a permission every signed-in user holds (`identity.me.manage`).
     The only endpoints without a permission: `GET /bff/login` and `POST /bff/logout` (`AllowAnonymous()`), the health endpoints, the OpenAPI document
-    outside Production, and Scalar in Development. `EndpointAuthorizationTests` (Sgc.IntegrationTests) reads the real Host's endpoints and fails on any other,
+    outside Production, Scalar in Development, and the SPA's built files (I6).
+    `EndpointAuthorizationTests` (Sgc.IntegrationTests) reads the real Host's endpoints and fails on any other,
     `AllowAnonymous()` included: a new one needs an entry in its list, with the reason.
     ADR-0024 sets when an endpoint may have one: it must answer without a session, read and change no tenant data but the caller's own session,
     require `X-CSRF: 1` if it changes state, and stay out of Production if it describes the API. Any other endpoint without a permission needs a new ADR.
@@ -127,6 +128,16 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
     doesn't call `UseRouting()`; if it ever does, the call goes before `UseTenantResolution()`.
   - Authentication and authorization come after it, so sign-in already knows the tenant. Call `UseAuthentication()` and `UseAuthorization()` explicitly:
     without the calls, `WebApplication` adds both middlewares first in the pipeline. `HostTests` checks all three rules.
+- Last in the pipeline, `UseWebApp()` (Shared.Infrastructure, `Http`; ADR-0012, ADR-0025, I6) serves the SPA when the web root holds `index.html`,
+  which only the image's does: in development Vite serves it.
+  - The built files go through `MapStaticAssets`: Vite's `assets/`, named after their content, are cached for a year (`immutable`);
+    `index.html` and `theme-init.js` are revalidated (`no-cache` with an ETag). It forces `ReloadStaticAssetsAtRuntime` off, so a build serves like a publish.
+  - A GET or HEAD that no endpoint matched, outside `/api`, `/bff` and `/health`, for a path without a file extension, gets `index.html` for the SPA's router.
+    An unknown `/api` route stays a 404 problem, and so does a health check at a wrong path.
+  - It's a middleware, not a fallback endpoint (`MapFallbackToFile`): routing checks methods before route constraints, so a catch-all endpoint
+    turns the 404 of an unknown path into a 405, or the 405 of a known route into a 404. Don't add one.
+  - `EndpointAuthorizationTests` allows the built files' endpoints by a predicate (ADR-0024): public files, the same for everyone,
+    never under `/api`, `/bff` or `/_content` (a package's files, which need an entry of their own).
 - Request validation: one `internal sealed` `IRequestValidator<TRequest>` per request type, next to its endpoint, registered with
   `services.AddRequestValidators(typeof(<Name>Module).Assembly)` and run by `.WithRequestValidation()` on the module's route group.
   - It's stateless and never queries the database. Rules computed from the request alone go there: `errors.Required(…)`, `Length`, `Range`, `Matches`,
@@ -394,7 +405,8 @@ OpenTelemetry (C7) is set up by `AddServiceDefaults`, for the Host and the migra
 - Unit test domain rules. Integration test each endpoint for: happy path, **403** without permission, **404** across tenants, **400** on invalid input.
 - An endpoint's own tests use `ApiHost`. What only the Host's wiring decides goes in `RealHost/`, on `HostFactory` (Mvc.Testing, I2):
   the pipeline's order and environments (`HostPipelineTests`), every endpoint's permission and validators (`EndpointAuthorizationTests`),
-  Data Protection and the served OpenAPI document (`HostServicesTests`), and a flow across modules (`AuditFlowTests`).
+  Data Protection and the served OpenAPI document (`HostServicesTests`), a flow across modules (`AuditFlowTests`), and the SPA's pages (`WebAppTests`).
+  `HostFactory` serves no SPA, whatever the Host's own `wwwroot` holds, unless a test gives it a `TestWebRoot`.
   `HostFactory` migrates every module the Host references, as the migration service does.
   Each `HostFactory` starts a whole Host, so add a case to these rather than a test per endpoint.
 - Name tests by behavior: `Submit_WhenVersionIsNotDraft_ReturnsNotEditable`.

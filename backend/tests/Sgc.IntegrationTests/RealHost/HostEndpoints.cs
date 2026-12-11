@@ -1,6 +1,8 @@
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.StaticAssets;
 using Microsoft.Extensions.DependencyInjection;
 using Sgc.Shared.Infrastructure.Security;
 
@@ -12,7 +14,8 @@ namespace Sgc.IntegrationTests.RealHost;
 /// <param name="Route">Its route pattern, from the root.</param>
 /// <param name="AllowsAnonymous">Whether it has <c>AllowAnonymous()</c>, which lets anyone in whatever else it requires.</param>
 /// <param name="RequiresPermission">Whether it has <c>RequirePermission(…)</c> (ADR-0007, D4).</param>
-internal sealed partial record HostEndpoint(string Key, HttpMethod Method, string Route, bool AllowsAnonymous, bool RequiresPermission)
+/// <param name="ServesABuiltFile">Whether <c>MapStaticAssets</c> mapped it for a file that the build listed (I6).</param>
+internal sealed partial record HostEndpoint(string Key, HttpMethod Method, string Route, bool AllowsAnonymous, bool RequiresPermission, bool ServesABuiltFile)
 {
     /// <summary>The route with a UUID in each parameter, to send a request to it.</summary>
     public string SamplePath => RouteParameter().Replace(Route, "0193b9d4-7f3a-7c1e-9d2b-5a8e6f1c3b4a");
@@ -24,9 +27,11 @@ internal sealed partial record HostEndpoint(string Key, HttpMethod Method, strin
 /// <summary>The endpoints that the real Host maps (<c>Program.cs</c>), read from its routing.</summary>
 internal static class HostEndpoints
 {
-    public static List<HostEndpoint> Of(HostFactory host) =>
+    public static List<HostEndpoint> Of(HostFactory host) => From(host.Services.GetRequiredService<EndpointDataSource>().Endpoints);
+
+    public static List<HostEndpoint> From(IEnumerable<Endpoint> endpoints) =>
     [
-        .. from endpoint in host.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+        .. from endpoint in endpoints.OfType<RouteEndpoint>()
            let methods = endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? []
            let route = "/" + (endpoint.RoutePattern.RawText ?? "").TrimStart('/')
            select new HostEndpoint(
@@ -34,6 +39,7 @@ internal static class HostEndpoints
                methods.Count == 0 ? HttpMethod.Get : new HttpMethod(methods[0]),
                route,
                endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null,
-               endpoint.Metadata.GetOrderedMetadata<AuthorizationPolicy>().Any(policy => policy.Requirements.OfType<PermissionRequirement>().Any())),
+               endpoint.Metadata.GetOrderedMetadata<AuthorizationPolicy>().Any(policy => policy.Requirements.OfType<PermissionRequirement>().Any()),
+               endpoint.Metadata.GetMetadata<StaticAssetDescriptor>() is not null),
     ];
 }

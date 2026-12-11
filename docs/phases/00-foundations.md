@@ -1965,6 +1965,27 @@ Dockerfile
   *From I2: serving the SPA (`MapStaticAssets`, a fallback to `index.html`) adds endpoints without a permission, so `EndpointAuthorizationTests` fails
   until its allow-list has an entry for them, with the reason. Make it a prefix or a predicate, as Scalar's is, since the assets' names change with each build.
   [ADR-0024](../adr/0024-endpoints-without-a-permission.md) allows it, as long as the entry matches the built files only, never `/api` or `/bff`.*
+
+  *Progress, 2026-12-11: PR 1 of 2, the Host serves the SPA (`UseWebApp`, Shared.Infrastructure `Http`). PR 2 adds the image and ticks this task.
+  - It serves nothing unless its web root holds `index.html`. So in development, where Vite serves the SPA, and in the build's OpenAPI step, nothing changes.
+  - `MapStaticAssets` serves the built files with Brotli or gzip and an ETag. `assets/` are cached for a year (`immutable`), through a convention:
+    `MapStaticAssets` caches for good only its own fingerprinted copies, which the SPA never requests. `index.html` and `theme-init.js` are revalidated
+    (`no-cache`). `favicon.ico` keeps the framework's `max-age=3600, must-revalidate`.
+  - A middleware after routing serves `index.html` to a GET or HEAD that no endpoint matched, outside `/api`, `/bff` and `/health`, for a path without a file extension.
+    So a health check at a wrong path stays a 404 rather than passing on the page's 200. A deep link whose last segment has a dot (`/fr/users/jean.dupont`)
+    would count as a file: no route has one yet.
+    Not `MapFallbackToFile`, as ADR-0012 said ([ADR-0025](../adr/0025-spa-pages-served-by-a-middleware.md)): routing checks methods before route constraints,
+    so a fallback limited to GET answered 405 to a POST on any unknown path, and one that takes every method turned a known route's 405 into a 404.
+    Both measured on a publish; `WebAppTests` checks the 404s and the 405s.
+  - Run from a build rather than a publish, `MapStaticAssets` would also add a fallback limited to GET, for files added to `wwwroot` since.
+    The Host turns that off (`ReloadStaticAssetsAtRuntime`), so a build serves like a publish.
+  - The allow-list has no entry for the pages, which a middleware serves, and a predicate for the built files' endpoints (`StaticAssetDescriptor`,
+    outside `/api`, `/bff` and `/_content`, where a package's own files would be). A build without `wwwroot` lists no files, so the test sees them
+    only where someone built the Host with an SPA in it.
+  - For PR 2, since no test reads a real publish's list of files yet:
+    - the `container` job reads the publish's `Sgc.Host.staticwebassets.endpoints.json` and fails on a route under `api/`, `bff/` or `_content/`;
+    - the smoke test checks that `/` serves the SPA, that an `assets/` file is `immutable` and that `theme-init.js` is `no-cache`;
+    - if the Dockerfile fills `wwwroot` before the build that writes the OpenAPI document, check that `v1.json` doesn't change.*
 - [ ] **I7** *(stretch)* License gate (NuGet and npm reports checked against ADR-0015). Playwright smoke test of the exit demo.
 
   *From G9: a short Node script drove the installed Chromium over the DevTools protocol (Node's built-in `WebSocket`) through sign-in and sign-out.
