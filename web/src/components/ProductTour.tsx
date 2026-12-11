@@ -2,7 +2,9 @@ import { useNavigate } from "@tanstack/react-router";
 import { Activity, CheckCircle, LayoutDashboard, Settings } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import type { Permission } from "#/features/session/permissions";
+import { formatNumber } from "#/lib/format";
 import { m } from "#/paraglide/messages";
+import { getLocale } from "#/paraglide/runtime";
 import Button from "./Button";
 
 type ProductTourProps = {
@@ -132,7 +134,10 @@ export default function ProductTour({ open, onClose, can }: ProductTourProps) {
 
 				{/* Step label */}
 				<div className="text-xs font-extrabold text-accent-text tracking-[.09em] mb-1.5">
-					{m.tour_step()} {step + 1} {m.tour_of()} {steps.length}
+					{m.tour_progress({
+						step: formatNumber(step + 1, getLocale()),
+						total: formatNumber(steps.length, getLocale()),
+					})}
 				</div>
 
 				<div className="text-[19px] font-black text-text-col mb-2.5 tracking-tight">

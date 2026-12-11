@@ -139,7 +139,7 @@ describe("the shell", () => {
 				.map((link) => link.textContent),
 		).toEqual([fr.nav_dashboard, fr.nav_settings]);
 		expect(document.body.textContent).toContain(
-			`${fr.tour_step} 1 ${fr.tour_of} 3`,
+			fr.tour_progress.replace("{step}", "1").replace("{total}", "3"),
 		);
 		fireEvent.click(screen.getByRole("button", { name: fr.tour_next }));
 		await screen.findByText(fr.tour_settings_title);
@@ -150,8 +150,11 @@ describe("the shell", () => {
 		renderApp("/en/dashboard");
 		await shell();
 
-		expect(document.body.textContent).toContain(en.footer_developedBy);
-		expect(document.body.textContent).toContain(en.footer_rights);
+		expect(document.body.textContent).toContain(
+			en.footer_credit
+				.replace("{company}", "Konbitek")
+				.replace("{year}", String(new Date().getFullYear())),
+		);
 		screen.getByRole("button", { name: en.nav_openMenu });
 		screen.getByRole("button", { name: en.nav_closeMenu });
 		screen.getByRole("button", { name: en.theme_switchToDark });

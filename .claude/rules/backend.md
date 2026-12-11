@@ -50,7 +50,9 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
   - codes start with the module's name.
 
   Code returns these (`return DocumentsErrors.VersionNotEditable;`) and never builds an `Error` or a code anywhere else.
-  The list is where the codes are found: by the web app's translations, and by the test that each code has an FR/HT/EN message.
+  The list is where the codes are found: by the web app's translations, and by `ErrorMessagesTests` (`Sgc.ArchitectureTests`).
+  That test fails when a code has no message in `web/messages/{fr,ht,en}.json`, when an `err_` message has no code,
+  when an `Error` is created anywhere but a static field's initializer, and when `ValidationErrors.Add` gets a code that isn't a constant it knows.
 
   ```csharp
   internal static class DocumentsErrors
@@ -113,6 +115,8 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
   - Codes are `<module>.<resource>.<reason>` and keep their meaning once shipped: the web app shows its own FR/HT/EN message for each code.
   - The description is English, for developers, and reaches the client as `detail`. Never put an exception message, SQL, or data the caller may not see in it.
 - The Host calls `AddErrorHandling()` and, first in the pipeline, `UseErrorHandling()`. A status the framework sets gets the code `http.<reason>` (`http.not_found`).
+  The SPA has messages for those of 400, 404 and 500. When a feature lets users meet another (413 with uploads, 429 with rate limiting),
+  add the status to `ErrorMessagesTests`' `_frameworkStatuses` and the code's messages.
   Outside Development, an unhandled exception is a 500 without its message or stack trace.
 - Next in the pipeline, `UseTenantResolution()` gives each request its tenant (ADR-0005). A request without an active tenant gets a 404 with the code `tenancy.tenant.not_found`.
   - The health endpoints short-circuit where routing runs (`MapDefaultEndpoints`), so liveness never needs the database. Routing runs first as long as the Host

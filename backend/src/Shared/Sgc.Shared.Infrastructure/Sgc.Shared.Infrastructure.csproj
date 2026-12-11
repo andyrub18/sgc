@@ -20,5 +20,7 @@
     <!-- Tests set the tenant (TenantContext.Set is internal) and test the internal strategies directly. -->
     <InternalsVisibleTo Include="Sgc.Shared.Tests" />
     <InternalsVisibleTo Include="Sgc.IntegrationTests" />
+    <!-- ErrorMessagesTests (G8) asks ErrorHandlingExtensions.DefaultCode for the codes the framework's statuses get. -->
+    <InternalsVisibleTo Include="Sgc.ArchitectureTests" />
   </ItemGroup>
 </Project>
