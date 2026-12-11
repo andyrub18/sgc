@@ -6,8 +6,12 @@
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Testcontainers.PostgreSql" />
+    <!-- WebApplicationFactory, which runs the real Host's Program.cs (task I2). -->
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The real Host, which HostFactory starts (task I2). -->
+    <ProjectReference Include="..\..\src\Sgc.Host\Sgc.Host.csproj" />
     <ProjectReference Include="..\..\src\Shared\Sgc.Shared.Infrastructure\Sgc.Shared.Infrastructure.csproj" />
     <!-- The modules' persistence: their migrations, seeders and adapters, against Postgres. -->
     <ProjectReference Include="..\..\src\Modules\Tenancy\Sgc.Modules.Tenancy\Sgc.Modules.Tenancy.csproj" />

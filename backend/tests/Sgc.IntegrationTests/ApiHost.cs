@@ -1,8 +1,4 @@
 using System.Net.Http.Headers;
-using System.Security.Claims;
-using System.Text;
-using System.Text.Encodings.Web;
-using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -14,7 +10,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using Sgc.IntegrationTests.Persistence;
 using Sgc.Modules.Audit;
 using Sgc.Modules.Audit.Domain;
@@ -166,29 +161,11 @@ internal sealed class ApiHost : IAsyncDisposable
     /// Sends a request as the SPA does: JSON, with <c>X-CSRF: 1</c> unless <paramref name="csrf"/> is false,
     /// and signed in as <paramref name="user"/>, or anonymous. <paramref name="headers"/> adds the browser's own headers.
     /// </summary>
-    public Task<HttpResponseMessage> SendAsync(
+    public async Task<HttpResponseMessage> SendAsync(
         HttpMethod method, string path, TestUser? user, object? body = null, bool csrf = true, Action<HttpRequestHeaders>? headers = null)
     {
-        var request = new HttpRequestMessage(method, new Uri(path, UriKind.Relative));
-        request.Headers.Accept.ParseAdd("application/json");
-        headers?.Invoke(request.Headers);
-        if (csrf)
-        {
-            request.Headers.Add("X-CSRF", "1");
-        }
-
-        if (user is not null)
-        {
-            request.Headers.Add(TestAuthentication.UserHeader, user.Id.ToString());
-            request.Headers.Add(TestAuthentication.RolesHeader, string.Join(',', user.Roles));
-        }
-
-        if (body is not null)
-        {
-            request.Content = new StringContent(JsonSerializer.Serialize(body, JsonSerializerOptions.Web), Encoding.UTF8, "application/json");
-        }
-
-        return _client.SendAsync(request, Ct);
+        using var request = SpaRequest.Create(method, path, user, body, csrf, headers);
+        return await _client.SendAsync(request, Ct);
     }
 
     /// <summary>A scope of the Host's services in <paramref name="tenantId"/>, as a request or a message of that tenant has, or without a tenant.</summary>
@@ -236,38 +213,4 @@ internal sealed class ApiHost : IAsyncDisposable
                 new("Tenancy:DefaultTenantSlug", tenantSlug),
             ])
             .Build();
-
-    /// <summary>
-    /// Signs a request in from its headers, with the claims that the session carries after a real sign-in: <c>sub</c>, SGC's <c>sgc:user_id</c>
-    /// and <c>sgc:tenant_id</c> (the request's tenant, already resolved), and the realm roles as <c>roles</c>, the role claim type (D2).
-    /// A request without the user header is anonymous.
-    /// </summary>
-    private sealed class TestAuthentication(
-        IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, ITenantContext tenantContext)
-        : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
-    {
-        public const string SchemeName = "Test";
-
-        public const string UserHeader = "X-Test-User";
-
-        public const string RolesHeader = "X-Test-Roles";
-
-        protected override Task<AuthenticateResult> HandleAuthenticateAsync()
-        {
-            if (!Request.Headers.TryGetValue(UserHeader, out var userId))
-            {
-                return Task.FromResult(AuthenticateResult.NoResult());
-            }
-
-            List<Claim> claims =
-            [
-                new("sub", userId.ToString()),
-                new(SgcClaimTypes.UserId, userId.ToString()),
-                new(SgcClaimTypes.TenantId, tenantContext.TenantId.ToString()),
-                .. Request.Headers[RolesHeader].ToString().Split(',', StringSplitOptions.RemoveEmptyEntries).Select(role => new Claim("roles", role)),
-            ];
-            var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, SchemeName, nameType: "name", roleType: "roles"));
-            return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, SchemeName)));
-        }
-    }
 }

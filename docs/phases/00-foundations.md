@@ -1765,7 +1765,7 @@ Dockerfile
     - *the Domain rule could also ban `Npgsql` and `NpgsqlTypes`, once a type such as `NpgsqlTsVector` tempts a module (search, ADR-0011);*
     - *the savepoint and connection rules cover modules only, as the task says. Shared.Infrastructure opens connections of its own on purpose
       (`DatabaseRoles`, the health check).*
-- [ ] **I2 Integration tests** (WebApplicationFactory + Testcontainers Postgres + test auth handler):
+- [x] **I2 Integration tests** (WebApplicationFactory + Testcontainers Postgres + test auth handler):
   - tenant isolation through EF **and** raw SQL;
   - every `tenant_id` table has RLS forced plus a `tenant_isolation` policy (`pg_policies`);
     and no other permissive policy (*from C3*: Postgres ORs permissive policies, so another one would widen access);
@@ -1820,25 +1820,68 @@ Dockerfile
   - Test the real Host's pipeline: `/health/live` answers without a tenant, an unknown tenant gets `tenancy.tenant.not_found`,
     and `/signin-oidc` already has the tenant (D2). `TenancyModuleTests` and `ServiceDefaultsTests` only test copies of the pipeline.*
 
-  *Status (checked 2026-12-11): the earlier tasks tested much of this on `ApiHost`, a copy of the Host's pipeline. No test starts the real Host:
-  nothing uses `WebApplicationFactory` yet.*
+  *Done 2026-12-11.*
 
-  - *In place:*
-    - *tenant isolation through EF and raw SQL (`TenantIsolationTests`, C3);*
-    - *CSRF and 401 per endpoint (`BrandingTests`, `PreferencesTests`, `ListAuditEntriesTests`);*
-    - *a branding change appended to the audit log (`AuditFactTests`), and a tampered, edited or deleted entry reported (`VerifyAuditChainTests`);*
-    - *`EnableTenantRls` creates an enabled and forced policy;*
-    - *a security-invoker view keeps the app role in its tenant (`DatabaseRolesTests`).*
-  - *Left:*
-    - *the real Host through `WebApplicationFactory`, with the fixture notes above (C5, H3, E1, D3);*
-    - *the scan of every `tenant_id` table: RLS forced, a `tenant_isolation` policy, no other permissive policy;*
-    - *the schema checks from H1: views without `security_invoker`, materialized views, security-definer functions;*
-    - *a `PermissionRequirement` on every endpoint, with the allow-list (D2, D4);*
-    - *the Host's error handling in Production (C4);*
-    - *the served `/openapi/v1.json` against the committed one (C6);*
-    - *the Data Protection checks on the real Host (C8);*
-    - *the real pipeline's tenant resolution (E1);*
-    - *branding update, audit entry and chain verification in one flow.*
+  - *Earlier tasks tested part of this on `ApiHost`, a copy of the Host's pipeline: tenant isolation through EF and raw SQL (`TenantIsolationTests`, C3);
+    CSRF and 401 per endpoint (`BrandingTests`, `PreferencesTests`, `ListAuditEntriesTests`); a branding change appended to the audit log (`AuditFactTests`),
+    and a tampered, edited or deleted entry reported (`VerifyAuditChainTests`); a security-invoker view that keeps the app role in its tenant (`DatabaseRolesTests`).
+    `ApiHost` stays for each endpoint's own tests.*
+  - *This task starts the real Host, `Program.cs` as it ships, with `Microsoft.AspNetCore.Mvc.Testing` 10.0.16 (the owner's decision on 2026-12-11).
+    It's MIT, by Microsoft, about 150 KB with the `Microsoft.AspNetCore.TestHost` it brings, and only `Sgc.IntegrationTests` references it, so it never ships.
+    It saves us building and starting `Program.cs` by hand.*
+  - *`RealHost/HostFactory` prepares a new database as the migration service does, as `sgc_migrator`: Wolverine's storage, the migrations
+    of every module the Host uses (found from the Host's references, so a new module needs no change), and the demo tenant (C5, E1). The Host connects as `sgc_app` (H3). The session cookie and OpenID Connect stay as the Identity module configures them.
+    A request with the test headers is signed in by `TestAuthentication`, now beside `ApiHost` rather than inside it; any other request meets the real cookie scheme.*
+  - *In `RealHost/`:*
+    - *`HostPipelineTests`:*
+      - *a request is for the configured tenant;*
+      - *without its tenant, the health endpoints answer, and every other endpoint, `POST /signin-oidc` and an unknown route get 404
+        `tenancy.tenant.not_found`, so sign-in always has the tenant (E1, D2);*
+      - *without a session, every endpoint that requires a permission answers 401, never a redirect;*
+      - *every `/api` endpoint, and every other endpoint that changes state (`POST /bff/logout`), refuses a request without `X-CSRF`
+        (403 `csrf.header_missing`);*
+      - *in Production, an unknown route is a 404 `http.not_found` and an exception a 500 `http.internal_server_error` without its message (C4).
+        Neither the OpenAPI document nor Scalar is served (C6).*
+    - *`EndpointAuthorizationTests`:*
+      - *every endpoint has a `PermissionRequirement` and no `AllowAnonymous()`, except the allow-list, each entry with its reason (D2, D4):
+        the health endpoints, `GET /bff/login`, `POST /bff/logout`, the OpenAPI document, and Scalar. Scalar's entry is a prefix, `GET /scalar/`,
+        because it serves its own assets (four endpoints today). An entry that matches nothing fails too;*
+      - *`FindUnvalidatedEndpoints` finds none of the Host's endpoints, and an invalid branding change gets 400 `validation.failed`,
+        which shows the validators are registered (C4).*
+    - *`HostServicesTests`:*
+      - *Data Protection keeps its keys through the EF Core repository in `identity.data_protection_keys`, under the name `sgc`,
+        and the started Host has made its key (C8);*
+      - *the `/openapi/v1.json` served in Development equals the `backend/artifacts/openapi/v1.json` that the build writes in Production (C6).
+        The build rewrites that file first, so whether it's committed is I5's drift job.*
+    - *`AuditFlowTests`: a first sign-in, through the Identity module's `SignInUser`, and a branding change on the real Host are in the audit log,
+      newest first, with their actor, and the chain verifies.
+      A row changed behind the application's back, past the append-only trigger as a superuser could, breaks the chain at that entry (`hash_mismatch`).*
+  - *`Persistence/SchemaSecurityTests` migrates every module and reads Postgres' catalog:*
+    - *every table with a `tenant_id` has row-level security enabled and forced, and `tenant_isolation` as `EnableTenantRls` writes it, for every command
+      and role, with no other permissive policy (C3). The test compares each policy with the one Postgres stores for a reference table that `EnableTenantRls`
+      secured, so a predicate such as `… OR true` fails;*
+    - *nothing runs with `sgc_migrator`'s rights: no view without `security_invoker`, no materialized view that `sgc_app` can read,
+      no `SECURITY DEFINER` function of `sgc_migrator`'s (H1);*
+    - *a canary schema breaks each check, each check must report it with its reason, and a table secured by `EnableTenantRls`
+      (with or without a restrictive policy) must pass.*
+  - *Checked by breaking each rule in the Host's code, one at a time. Each broke the test that guards it:*
+    - *a permission removed from an endpoint, and `AllowAnonymous()` added to one;*
+    - *the request validators or the CSRF filter left off the API groups. The Host's build refuses both first (`TryWriteApiDocumentAsync`),
+      so these tests are the second check; they were tried with that build step off;*
+    - *a module's validators left unregistered, and `RequireCsrfHeader()` taken off `POST /bff/logout`;*
+    - *the cookie redirecting to sign-in;*
+    - *the exception handler off in Production, and the OpenAPI document served there;*
+    - *`/bff` let through without a tenant;*
+    - *Data Protection's name changed, and its key store removed;*
+    - *row-level security not forced;*
+    - *the written OpenAPI document changed.*
+  - *Reviewed by `architecture-reviewer`, and its findings fixed. Not done:*
+    - *the Host's logs aren't shown when a real-Host test fails (`HostFactory` removes the log providers, as `ApiHost` does). Add a provider that writes
+      warnings to the test's output when one is hard to diagnose;*
+    - *[ADR-0007](../adr/0007-authorization-scoped-rbac-positions.md)'s list of endpoints without a permission names `/health*`, `/bff/login` and the
+      OpenID Connect callbacks. The test also allows `POST /bff/logout` (D2) and, outside Production, the OpenAPI document and Scalar (C6), each with its reason.
+      The ADR is accepted, so only a new one can change its text: the owner's decision.*
+
 - [x] **I3 Unit tests:** canonical JSON golden files, hash chain, branding validation (contrast).
 
   *Done by earlier tasks (checked 2026-12-11): `CanonicalJsonTests`, `AuditChainTests`, and `AuditChainGoldenTests` with `Golden/entries.jsonl`
@@ -1886,6 +1929,9 @@ Dockerfile
 
   *From G9: in production the Host serves the SPA itself, so there's no proxy, and `Bff:PublicOrigin` stays unset unless a reverse proxy
   puts the app on another origin than the Host's.*
+
+  *From I2: serving the SPA (`MapStaticAssets`, a fallback to `index.html`) adds endpoints without a permission, so `EndpointAuthorizationTests` fails
+  until its allow-list has an entry for them, with the reason. Make it a prefix or a predicate, as Scalar's is, since the assets' names change with each build.*
 - [ ] **I7** *(stretch)* License gate (NuGet and npm reports checked against ADR-0015). Playwright smoke test of the exit demo.
 
   *From G9: a short Node script drove the installed Chromium over the DevTools protocol (Node's built-in `WebSocket`) through sign-in and sign-out.
