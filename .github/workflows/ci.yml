@@ -1,0 +1,167 @@
+# Continuous integration (Phase 0, task I5).
+#
+# One workflow, so that every pull request gets the one check that protects main, `ci`. Each job runs only when the change touches what it checks:
+# a job skipped by its condition counts as passing, where a workflow skipped by a path filter would leave a required check waiting forever.
+# A push to main runs every job.
+#
+# Actions: GitHub's own (MIT), pinned by commit, with the release in a comment. Update the commit and the comment together.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"
+  # The minimum the README asks for.
+  NODE_VERSION: "24"
+
+jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.areas.outputs.backend }}
+      web: ${{ steps.areas.outputs.web }}
+    steps:
+      # A pull request is checked out as its merge into the base branch, so the merge commit's first parent is the base.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: areas
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "backend=true" >> "$GITHUB_OUTPUT"
+            echo "web=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(git diff --name-only HEAD^1 HEAD)
+          echo "Changed files:"
+          printf '%s\n' "$files"
+          touches() { if printf '%s\n' "$files" | grep -qE "$1"; then echo true; else echo false; fi; }
+          # The integration tests read the Keycloak realm and the Postgres roles in deploy/.
+          echo "backend=$(touches '^(backend/|deploy/|global\.json$|\.config/dotnet-tools\.json$|\.github/workflows/)')" >> "$GITHUB_OUTPUT"
+          echo "web=$(touches '^(web/|\.github/workflows/)')" >> "$GITHUB_OUTPUT"
+
+  backend:
+    name: Backend
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The newest 10.0 SDK, as global.json's latestFeature gives locally (ADR-0017).
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: backend/**/packages.lock.json
+      # The AppHost builds with the pinned Aspire CLI.
+      - run: dotnet tool restore
+      # Locked mode: Directory.Build.props turns it on when CI is true, as GitHub sets it.
+      - run: dotnet restore backend/Sgc.slnx
+      # Warnings are errors (Directory.Build.props). Building the Host also writes backend/artifacts/openapi/v1.json (see API drift).
+      - run: dotnet build backend/Sgc.slnx --no-restore
+      - run: dotnet format backend/Sgc.slnx --verify-no-changes --no-restore
+      # The integration tests start their containers with Testcontainers, through the runner's Docker.
+      - run: dotnet test backend/Sgc.slnx --no-build
+
+  web:
+    name: Web
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      # Before typecheck: the tests compile the messages into src/paraglide/, which is gitignored and which typecheck needs.
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run build
+      # The frontend budget (G2), read from the build.
+      - run: npm run size
+
+  api-drift:
+    name: API drift
+    needs: changes
+    if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: backend/**/packages.lock.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # A fresh checkout, so the build writes the document: with cached bin/obj it could skip it (C6).
+      - run: dotnet build backend/src/Sgc.Host
+      - run: npm ci
+        working-directory: web
+      - run: npm run api:gen
+        working-directory: web
+      - name: Check that the API document and the client are committed
+        run: |
+          if ! git diff --exit-code -- backend/artifacts/openapi web/src/api; then
+            echo "::error::The API changed: build the backend, run npm run api:gen in web/, then commit backend/artifacts/openapi/v1.json and web/src/api/schema.d.ts."
+            exit 1
+          fi
+
+  # The check that protects main. It fails when a job failed or was cancelled; a skipped job passes.
+  ci:
+    name: ci
+    needs: [changes, backend, web, api-drift]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: >-
+            changes=${{ needs.changes.result }}
+            backend=${{ needs.backend.result }}
+            web=${{ needs.web.result }}
+            api-drift=${{ needs.api-drift.result }}
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: |
+          echo "$RESULTS"
+          if [ "$FAILED" = "true" ]; then
+            echo "::error::A CI job failed or was cancelled."
+            exit 1
+          fi
