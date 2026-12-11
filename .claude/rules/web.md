@@ -5,7 +5,7 @@ paths:
 
 # Web conventions (React SPA)
 
-Binding context: ADR-0012 (SPA, generated client), ADR-0006 (cookie session, CSRF header), `docs/UI.md`.
+Binding context: ADR-0012 (SPA, generated client; serving amended by ADR-0025), ADR-0006 (cookie session, CSRF header), `docs/UI.md`.
 
 ## Layout
 
@@ -86,6 +86,8 @@ web/
 - Biome formats and lints (tabs, double quotes): `npm run check`. Type-check with `npm run typecheck`.
 - In development the SPA is at `http://localhost:3000`, run by the AppHost. Vite forwards `/api/`, `/bff/`, `/signin-oidc` and `/signout-callback-oidc`
   to the Host (`SGC_HOST_URL`, see `vite.config.ts`). The SPA calls only its own origin, never the Host's port.
+- Nothing goes in `public/assets/`: the Host caches every file under `assets/` for a year (I6), because Vite names the files it writes there
+  after their content. A file of `public/` keeps its name, so it goes at the root, like `theme-init.js`, which the Host revalidates on each load.
 - Vitest + Testing Library: test behavior, not implementation. Mock the network at the fetch boundary (`stubFetch` in `src/test/fetch.ts`).
   TanStack Query re-renders a component only for the result properties it read while rendering: in `renderHook`, read them in the callback, as a component would.
   jsdom can't navigate away from the page: mock `#/lib/navigate` and check the URL given to `assignLocation()`.

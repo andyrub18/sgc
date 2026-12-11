@@ -31,11 +31,12 @@ public sealed class HostPipelineTests(RolesDatabase roles) : IClassFixture<Roles
     }
 
     // E1, D2: the health endpoints don't need the tenant directory, and the OpenID Connect callback already has the tenant,
-    // since tenant resolution comes first.
+    // since tenant resolution comes first. So does the SPA (I6), which shows the tenant's branding.
     [Fact]
     public async Task WithoutItsTenant_TheHostIsAlive_AndAnswersEveryOtherRequest_WithTenantNotFound()
     {
-        await using var host = await HostFactory.StartAsync(roles, new HostFactoryOptions { TenantSlug = "missing" });
+        using var webRoot = new TestWebRoot();
+        await using var host = await HostFactory.StartAsync(roles, new HostFactoryOptions { TenantSlug = "missing", WebRoot = webRoot.Path });
 
         foreach (var path in (string[])["/health/live", "/health/ready"])
         {
@@ -49,7 +50,8 @@ public sealed class HostPipelineTests(RolesDatabase roles) : IClassFixture<Roles
         [
             .. endpoints.Select(endpoint => (endpoint.Method, endpoint.SamplePath)),
             (HttpMethod.Post, "/signin-oidc"), // answered by the authentication middleware, not an endpoint
-            (HttpMethod.Get, "/nowhere"),
+            (HttpMethod.Get, "/fr/dashboard"),
+            (HttpMethod.Get, "/nowhere.txt"),
         ];
         foreach (var (method, path) in requests)
         {

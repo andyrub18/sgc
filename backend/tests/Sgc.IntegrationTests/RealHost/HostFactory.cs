@@ -30,6 +30,11 @@ internal sealed record HostFactoryOptions
 
     /// <summary>Services to add or replace, after the Host's own and the test authentication.</summary>
     public Action<IServiceCollection>? ConfigureServices { get; init; }
+
+    /// <summary>
+    /// The folder the Host serves the SPA from (<see cref="TestWebRoot"/>). By default none, as in development, whatever the Host's own <c>wwwroot</c> holds.
+    /// </summary>
+    public string? WebRoot { get; init; }
 }
 
 /// <summary>
@@ -181,6 +186,9 @@ internal sealed class HostFactory : WebApplicationFactory<Program>
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.UseEnvironment(_options.Environment);
+
+        // A web root that doesn't exist holds no index.html, so the Host serves no SPA (UseWebApp).
+        builder.UseWebRoot(_options.WebRoot ?? Path.Combine(AppContext.BaseDirectory, "no-web-root"));
 
         // Read when the Host starts (options validated on start, the connection string when a DbContext is created), so they win over appsettings.json.
         builder.ConfigureAppConfiguration(configuration => configuration.AddInMemoryCollection(

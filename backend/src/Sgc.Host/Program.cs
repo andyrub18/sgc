@@ -43,6 +43,9 @@ app.MapTenancyEndpoints();
 app.MapIdentityEndpoints();
 app.MapAuditEndpoints();
 
+// The SPA, which the image's build puts in wwwroot (ADR-0012). Last: a page that no endpoint matched gets index.html.
+app.UseWebApp();
+
 // The build writes the OpenAPI document this way (Sgc.Host.csproj), without starting the app.
 if (await app.TryWriteApiDocumentAsync(args))
 {
