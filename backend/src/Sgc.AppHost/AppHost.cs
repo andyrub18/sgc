@@ -1,6 +1,6 @@
 var builder = DistributedApplication.CreateBuilder(args);
 
-// The local environment (Phase 0 task H1). Paths are relative to this project. The web app joins in task G1, once it builds as a Vite SPA.
+// The local environment (Phase 0 tasks H1 and G9). Paths are relative to this project.
 
 // Generated on the first run and kept in this project's user secrets, so that they keep matching the roles stored in the data volume.
 // The dashboard shows them under Parameters.
@@ -55,16 +55,31 @@ var migrations = builder.AddDotnetProject("migrations", "../Sgc.MigrationService
     .WithEnvironment("Tenancy__DefaultTenantSlug", defaultTenantSlug)
     .WaitFor(postgres);
 
-builder.AddDotnetProject("host", "../Sgc.Host/Sgc.Host.csproj")
+// G9: the browser's only origin in development, as the Host's own is in production (I6). The realm's client sgc-web accepts redirects
+// only to this origin (task D1), so the port is fixed and the web app's `npm run dev` asks for it with --strictPort.
+const int webPort = 3000;
+var webOrigin = $"http://localhost:{webPort}";
+
+var host = builder.AddDotnetProject("host", "../Sgc.Host/Sgc.Host.csproj")
     .WithEnvironment("ConnectionStrings__sgc", ConnectionString("sgc_app", appPassword))
     .WithEnvironment("Tenancy__DefaultTenantSlug", defaultTenantSlug)
     // ADR-0006 (task D2): the Host signs users in with the realm's client sgc-web. It doesn't wait for Keycloak: it reads the provider's metadata
-    // at the first sign-in. Bff__PublicOrigin stays unset until the web app joins (G9), so the redirect URIs use the Host's own origin.
+    // at the first sign-in. The browser reaches the Host through the web app (G9), so the redirect URIs use the web app's origin.
     .WithEnvironment("IdentityProvider__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/sgc-dev"))
     .WithEnvironment("IdentityProvider__ClientId", "sgc-web")
     .WithEnvironment("IdentityProvider__ClientSecret", webClientSecret)
+    .WithEnvironment("Bff__PublicOrigin", webOrigin)
     .WithHttpHealthCheck("/health/ready")
     .WaitForCompletion(migrations);
+
+// G9: Vite's dev server (`npm ci --prefix web` first). It forwards /api, /bff and OpenID Connect's callbacks to SGC_HOST_URL, the Host's http
+// endpoint: the Host doesn't redirect to HTTPS, and Node then needn't trust the development certificate. Not proxied by Aspire, so that Vite
+// itself listens on the fixed port. It waits for the Host, since every page loads the session first (G4).
+builder.AddExecutable("web", OperatingSystem.IsWindows() ? "npm.cmd" : "npm", "../../../web", "run", "dev")
+    .WithHttpEndpoint(port: webPort, targetPort: webPort, isProxied: false)
+    .WithEnvironment("SGC_HOST_URL", host.GetEndpoint("http"))
+    .WithHttpHealthCheck("/")
+    .WaitFor(host);
 
 builder.Build().Run();
 
