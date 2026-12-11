@@ -25,7 +25,7 @@ function firstCode(errors: readonly unknown[]): string | undefined {
 }
 
 const inputClass =
-	"min-h-11 w-full rounded-lg border border-border bg-surf px-3 text-sm text-text-col read-only:bg-surf2 read-only:text-muted aria-invalid:border-red-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent";
+	"min-h-11 w-full rounded-lg border border-border bg-surf px-3 text-sm text-text-col read-only:bg-surf2 read-only:text-muted aria-invalid:border-red-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-text";
 
 export function BrandingForm({ branding, save }: BrandingFormProps) {
 	const readOnly = save === undefined;
@@ -113,7 +113,7 @@ export function BrandingForm({ branding, save }: BrandingFormProps) {
 									}
 									onChange={(event) => field.handleChange(event.target.value)}
 									disabled={readOnly}
-									className="h-11 w-14 shrink-0 cursor-pointer rounded-lg border border-border bg-surf p-1 disabled:cursor-default focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+									className="h-11 w-14 shrink-0 cursor-pointer rounded-lg border border-border bg-surf p-1 disabled:cursor-default focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-text"
 								/>
 								<input
 									id="branding-accentColor"
@@ -143,7 +143,7 @@ export function BrandingForm({ branding, save }: BrandingFormProps) {
 							<button
 								type="submit"
 								disabled={isSubmitting}
-								className="min-h-11 rounded-lg bg-accent px-5 text-sm font-bold text-white cursor-pointer disabled:cursor-wait disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+								className="min-h-11 rounded-lg bg-accent px-5 text-sm font-bold text-on-accent cursor-pointer disabled:cursor-wait disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
 							>
 								{isSubmitting ? m.c_saving() : m.c_save()}
 							</button>

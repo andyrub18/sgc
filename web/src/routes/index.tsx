@@ -52,14 +52,8 @@ function Landing() {
 	return (
 		<div className="flex min-h-screen">
 			{/* Left panel — hidden on mobile */}
-			<div className="hidden sm:flex flex-1 flex-col justify-center items-center p-12 bg-linear-to-br from-[#0F2472] via-[#1D4ED8] to-[#6D28D9] relative overflow-hidden">
-				<div
-					className="absolute inset-0 opacity-[.07]"
-					style={{
-						backgroundImage: "radial-gradient(circle,#fff 1px,transparent 1px)",
-						backgroundSize: "32px 32px",
-					}}
-				/>
+			<div className="hidden sm:flex flex-1 flex-col justify-center items-center p-12 bg-linear-to-br from-brand-navy via-brand-blue to-brand-violet relative overflow-hidden">
+				<div className="absolute inset-0 opacity-[.07] bg-[radial-gradient(circle,white_1px,transparent_1px)] bg-size-[32px_32px]" />
 				<div className="relative max-w-xs text-center">
 					<div className="w-18 h-18 rounded-[22px] mx-auto mb-6 bg-white/10 backdrop-blur-[10px] flex items-center justify-center border border-white/20">
 						<span className="text-white text-3xl font-black">S</span>
@@ -83,7 +77,7 @@ function Landing() {
 			</div>
 
 			{/* Right panel */}
-			<div className="flex-1 sm:flex-none sm:w-105 flex flex-col justify-center items-center p-8 sm:p-12 relative bg-white dark:bg-[#0C1525]">
+			<div className="flex-1 sm:flex-none sm:w-105 flex flex-col justify-center items-center p-8 sm:p-12 relative bg-surf">
 				{/* Top controls */}
 				<div className="absolute top-4 right-4 flex gap-1.5 items-center">
 					<LanguageSwitcher />
@@ -91,12 +85,10 @@ function Landing() {
 				</div>
 
 				<div className="w-full max-w-77.5">
-					<h2 className="text-[22px] font-black mb-1 tracking-tight text-[#0F172A] dark:text-[#E0EAFF]">
+					<h2 className="text-[22px] font-black mb-1 tracking-tight text-text-col">
 						{m.login_title()}
 					</h2>
-					<p className="text-sm mb-6 text-[#5A6B8A] dark:text-[#6B85AA]">
-						{m.login_subtitle()}
-					</p>
+					<p className="text-sm mb-6 text-muted">{m.login_subtitle()}</p>
 
 					{/* An unknown code shows the general message, never the parameter itself. */}
 					{error && (
@@ -111,7 +103,7 @@ function Landing() {
 					{/* A full-page navigation: the BFF signs in with Keycloak, then comes back to the page asked for (ADR-0006). */}
 					<a
 						href={signInUrl(localizeHref(redirect ?? "/dashboard"))}
-						className="flex min-h-11 w-full items-center justify-center rounded-[9px] text-sm font-bold text-white bg-linear-to-r from-[#1D4ED8] to-[#6D28D9] hover:opacity-90 transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+						className="flex min-h-11 w-full items-center justify-center rounded-[9px] text-sm font-bold text-white bg-linear-to-r from-brand-blue to-brand-violet hover:opacity-90 transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
 					>
 						{m.login_submit()}
 					</a>

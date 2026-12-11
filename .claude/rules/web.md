@@ -67,8 +67,11 @@ web/
 
 ## Styling and accessibility
 
-- Tailwind v4 with the design tokens in `src/styles.css`. **No raw hex colors** in components. Dark mode comes through tokens.
-  The tenant accent comes from a CSS variable.
+- Tailwind v4 with the design tokens in `src/styles.css`. **No raw hex colors** in components (`styles.test.ts` checks). Dark mode comes through tokens.
+- The organization's accent (`docs/UI.md`): `_main` sets it on `.tenant-accent` from `accentPalette()` (`src/lib/accent-palette.ts`).
+  Fill with `bg-accent` and write on it with `text-on-accent`. Text, icons and focus rings in the accent's color use `text-accent-text` and
+  `outline-accent-text`, never `text-accent` or `outline-accent`. The landing page, before any organization, uses the `brand-*` tokens.
+- The small buttons of a toolbar (tour, language, theme) use `toolbarButton` (`src/components/toolbar.ts`).
 - Mobile-first and responsive (320/768/1024/1920 px). Touch targets ≥ 44 px.
 - WCAG 2.2 AA: labelled inputs, visible focus, keyboard navigation, `aria-current` in navigation, sufficient contrast.
 

@@ -22,7 +22,7 @@ export function VerifyChain() {
 				type="button"
 				onClick={() => void verify.refetch()}
 				disabled={verify.isFetching}
-				className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-border bg-surf2 px-4 text-sm font-bold text-text-col cursor-pointer hover:border-accent disabled:cursor-wait disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+				className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-border bg-surf2 px-4 text-sm font-bold text-text-col cursor-pointer hover:border-accent disabled:cursor-wait disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
 			>
 				<ShieldCheck size={16} aria-hidden="true" />
 				{verify.isFetching ? m.audit_verifying() : m.audit_verify()}

@@ -101,8 +101,8 @@ export default function SideBar({ user, open, onClose }: SideBarProps) {
 				{/* The organization, from the session: a branding change shows here as soon as it's saved. */}
 				<div className="px-4 py-4.5 pb-3.5 border-b border-sb-border">
 					<div className="flex items-center gap-2.5">
-						<div className="w-8.5 h-8.5 rounded-[10px] shrink-0 bg-linear-to-br from-[#1D4ED8] to-[#7C3AED] flex items-center justify-center">
-							<span className="text-white text-sm font-black">S</span>
+						<div className="w-8.5 h-8.5 rounded-[10px] shrink-0 bg-accent text-on-accent flex items-center justify-center">
+							<span className="text-sm font-black">S</span>
 						</div>
 						<div className="flex-1 min-w-0">
 							<div
@@ -119,7 +119,7 @@ export default function SideBar({ user, open, onClose }: SideBarProps) {
 							type="button"
 							onClick={onClose}
 							aria-label={m.nav_closeMenu()}
-							className="md:hidden w-11 h-11 -mr-2 shrink-0 rounded-lg flex items-center justify-center text-muted hover:bg-surf2 focus-visible:outline-2 focus-visible:outline-accent"
+							className="md:hidden w-11 h-11 -mr-2 shrink-0 rounded-lg flex items-center justify-center text-muted hover:bg-surf2 focus-visible:outline-2 focus-visible:outline-accent-text"
 						>
 							<X size={16} />
 						</button>

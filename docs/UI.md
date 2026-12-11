@@ -33,6 +33,22 @@
 - Use semantic colors: primary, secondary, success, warning, error, info
 - Limit color usage to avoid visual clutter
 
+### The organization's accent
+
+Each organization picks an accent color in Settings → Branding. The API accepts it only when white or near-black (`#0f172a`) text on it reaches 4.5:1.
+The shell computes its other colors from it (`web/src/lib/accent-palette.ts`) and sets them on its root (`.tenant-accent` in `web/src/styles.css`):
+
+| Use | Color | Class |
+| --- | --- | --- |
+| Fill: primary buttons, the SideBar's mark | The accent, as it is, in both themes | `bg-accent` |
+| Text on the accent | White or near-black, whichever contrasts more | `text-on-accent` |
+| Text, icons and focus rings in the accent's color | The accent, darkened (light theme) or lightened (dark theme) until it reaches 4.5:1 on the theme's surfaces and its tint | `text-accent-text`, `outline-accent-text` |
+| Tint: the current page's link, the avatar | The surface with 8 % of the accent (light theme) or 20 % (dark theme) | `bg-accent-light` |
+
+- Never use the accent itself as text or as an outline: a light accent doesn't reach 4.5:1 for text or 3:1 for a focus ring (WCAG 2.2, 1.4.11).
+- Before sign-in there is no organization: the landing page uses SGC's own colors, the `brand-*` tokens.
+- An accent the shell can't read keeps the default colors of `styles.css`.
+
 ### Typography
 
 - Choose 1-2 primary font families for consistency
@@ -51,9 +67,9 @@
 
 Some users are on slow or mobile connections, so the first visit stays small (the project owner's decision, 2026-12-07; numbers set 2026-12-10).
 
-| Each page of the shell (landing, dashboard) | Limit (gzip) | Measured 2026-12-10 |
+| Each page of the shell (landing, dashboard) | Limit (gzip) | Measured 2026-12-11 |
 | --- | --- | --- |
-| JavaScript | 150 KB | 107 KB (landing), 112 KB (dashboard) |
+| JavaScript | 150 KB | 115 KB (landing), 126 KB (dashboard) |
 | CSS | 20 KB | 6 KB |
 
 - **What counts:** everything a first visit to the page loads: the entry file, the chunks of the page's routes, and everything they import, each file once.

@@ -7,7 +7,7 @@ import {
 	useRouter,
 } from "@tanstack/react-router";
 import { AlertCircle } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
 import { errorMessage } from "#/api/error-messages";
 import Footer from "#/components/Footer";
 import ProductTour from "#/components/ProductTour";
@@ -22,6 +22,7 @@ import {
 	currentUserQuery,
 	useUpdatePreferences,
 } from "#/features/session/queries";
+import { accentPalette, accentVariables } from "#/lib/accent-palette";
 import { assignLocation } from "#/lib/navigate";
 import { m } from "#/paraglide/messages";
 
@@ -63,6 +64,9 @@ function AuthenticatedLayout() {
 
 	if (user === null) return null;
 
+	// The organization's accent colors the whole shell, the tour included (G7). A branding change reloads the user, so it shows at once.
+	const palette = accentPalette(user.tenant.accentColor);
+
 	// Saved once, so it doesn't open by itself again. If saving fails, it opens again on the next visit.
 	const handleTourClose = () => {
 		setTourOpen(false);
@@ -70,7 +74,10 @@ function AuthenticatedLayout() {
 	};
 
 	return (
-		<div className="flex h-screen">
+		<div
+			className={palette ? "tenant-accent flex h-screen" : "flex h-screen"}
+			style={palette && (accentVariables(palette) as CSSProperties)}
+		>
 			<Sidebar
 				user={user}
 				open={sideBarOpen}
@@ -117,7 +124,7 @@ function SessionError({ error }: ErrorComponentProps) {
 				<button
 					type="button"
 					onClick={() => router.invalidate()}
-					className="min-h-11 rounded-lg border border-border bg-surf2 px-4 text-sm font-bold text-text-col hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer"
+					className="min-h-11 rounded-lg border border-border bg-surf2 px-4 text-sm font-bold text-text-col hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text cursor-pointer"
 				>
 					{m.c_retry()}
 				</button>

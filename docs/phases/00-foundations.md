@@ -1449,7 +1449,7 @@ Dockerfile
     - *both accounts are left as they were: the seeded branding (`Organisation démo`, `#1d4ed8`) and the tour not completed.
       The runs added their sign-ins and branding changes to the development audit log, which is append-only.
       The reader's first sign-in created its SGC user.*
-- [ ] **G7** Theming: tenant accent color as a CSS variable. Remove the hardcoded hex colors from the landing page (use tokens from `styles.css`).
+- [x] **G7** Theming: tenant accent color as a CSS variable. Remove the hardcoded hex colors from the landing page (use tokens from `styles.css`).
 
   *From E2: the API accepts an accent when white **or** near-black (`#0f172a`) text on it reaches 4.5:1, so write on the accent in whichever of the two
   contrasts more (`#f59e0b` needs near-black). Keep `--text` equal to `AccentColorRule.NearBlack`. Where the accent itself is text on a light surface
@@ -1459,6 +1459,59 @@ Dockerfile
 
   *From G5: hex colors remain outside the landing page too: the TopBar's buttons (tour, language, theme), the SideBar's logo and `Avatar`.
   Those three TopBar buttons are also 32 px high, below `docs/UI.md`'s 44 px touch targets.*
+
+  *Done (2026-12-11):*
+
+  - *The organization's accent (`lib/accent-palette.ts`, `accentPalette()`):*
+    - *`_main`'s root takes the class `tenant-accent` and six `--tenant-*` variables, computed from `/bff/user`'s `tenant.accentColor`;*
+    - *`styles.css` maps them onto the theme's `--accent`, `--onAccent`, `--accentL`, `--accentT`, `--sbActive` and `--sbActiveT`, per theme;*
+    - *a branding change reloads the user, so the shell changes at once. An accent that isn't `#rrggbb` keeps the default colors.*
+  - *How the accent is used:*
+    - *it fills primary buttons and the SideBar's mark as it is, in both themes;*
+    - *text on it is white or near-black, whichever contrasts more (`text-on-accent`, the new `--onAccent`);*
+    - *as text, an icon or a focus ring (`--accentT`), it is darkened toward black (light theme) or lightened toward white (dark theme)
+      by steps of 5 %, until it reaches 4.5:1 on the theme's four surfaces and on its tint.
+      `#1d4ed8` stays as it is in the light theme and becomes `#6c8ce6` in the dark one;
+      `#f59e0b` becomes `#935f07` in the light theme and stays as it is in the dark one;*
+    - *the tint (behind the current page's link, the avatar) is the surface with 8 % of the accent in the light theme, 20 % in the dark one.*
+  - *The default dark theme now writes near-black on its accent: white on `#3b82f6` reaches only 3.68:1, near-black 4.85:1.*
+  - *Focus rings use `--accentT`: the base `:focus-visible`, and `focus-visible:outline-accent-text` in 12 places.
+    A light accent itself doesn't reach 3:1 on the surfaces (WCAG 2.2, 1.4.11).*
+  - *No hex colors left in components:*
+    - *the landing page uses the `brand-navy`, `brand-blue` and `brand-violet` tokens, SGC's own colors, since there is no organization before sign-in.
+      Its dot pattern is a class;*
+    - *the SideBar's mark is the accent, and `Avatar` is the tint with the accent's text color;*
+    - *the small buttons of the TopBar and the landing page (tour, language, theme) share `toolbarButton` (`components/toolbar.ts`),
+      44 px, in the theme's colors.*
+  - *Found on the way: the page had no background, so the dark theme showed white around its cards. `body` now takes `--bg` and `--text`.*
+  - *Tests:*
+    - *`lib/accent-palette.test.ts` (18) covers 4,096 accents across the color space:*
+      - *the text color reaches 4.5:1 on every surface and tint in both themes, changes only when it must, and by no more than it needs to;*
+      - *the text on the accent is the better of white and near-black, and reaches 4.5:1 on every accent the API accepts;*
+    - *`styles.test.ts` (12) reads `styles.css`:*
+      - *the palette's surfaces match the stylesheet, and `--text` is `nearBlack`;*
+      - *the default accents meet the same rules;*
+      - *`.tenant-accent` maps each variable, per theme, and the page and the focus ring use the right variables;*
+      - *across every component and route: no raw hex color, `text-on-accent` on every `bg-accent`, and never the accent itself as text or outline;*
+    - *`shell.test.tsx` has three more: the shell sets the palette, but not for an invalid accent or on the landing page.
+      `settings.test.tsx` checks that a saved accent reaches the shell.*
+  - *Mutation testing: 51 of 53 changes made a test fail. The two left change nothing that can be seen:*
+    - *the fallback after the last 5 % step, which no accent reaches;*
+    - *`>=` as `>` between white and near-black, where no `#rrggbb` accent ties.*
+  - *Checked: `check`, `typecheck`, `test` (240 tests), `build` and `size` pass.
+    Bundle: landing 115.2 KB (was 115.3), dashboard 126.3 KB (was 125.6), CSS 6.2 KB.*
+  - *End to end with `dotnet run --project backend/src/Sgc.AppHost`, in headless Chromium over the DevTools protocol, 37 checks:*
+    - *on the landing page: the brand gradient and dot pattern come from tokens, the heading is readable in both themes,
+      the buttons are 44 px, and there is no tenant accent;*
+    - *as `admin@demo.test`, with `#1d4ed8`, then `#f59e0b` saved through Settings, in both themes:*
+      - *the page has the theme's background;*
+      - *the SideBar's mark and the Save button are the accent, with the right text color;*
+      - *the current page's link is in the palette's text color, at 4.5:1 or more on its tint, and so is the avatar;*
+      - *a keyboard focus ring reaches 3:1 or more on every surface;*
+      - *the TopBar's buttons are 44 px;*
+    - *no console error. Screenshots at 1280 and 375 px;*
+    - *the branding and the tour are left as they were.
+      The admin's theme preference is now `light`, where it was unset: the API can set a theme but not unset one.*
 - [ ] **G8** i18n: every new string in `fr`, `ht`, `en`. HT strings drafted by an agent are listed in the PR under **"Creole review needed"**.
 
   *From C4: a backend test lists every error code (the `static readonly Error` fields of each module's `<Name>Errors`), the modules' validation codes
@@ -1868,9 +1921,10 @@ Items discovered during Phase 0 that belong to later phases.
   `X-Content-Type-Options: nosniff`, `frame-ancestors` or `Referrer-Policy`. The build has no inline script (`theme-init.js` is a file for that reason, G1),
   so a strict policy works: `script-src 'self'`, `connect-src 'self'`, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`,
   and `form-action` allowing Keycloak's origin for sign-out (see sign-out as a form POST above). Decide whether it needs an ADR.
-- **With the security headers or G7, the fonts served by the Host.** `styles.css` imports Plus Jakarta Sans and JetBrains Mono from `fonts.googleapis.com`.
+- **With the security headers, the fonts served by the Host.** `styles.css` imports Plus Jakarta Sans and JetBrains Mono from `fonts.googleapis.com`.
   That fails on an on-premise install without internet access, makes the CSP allow Google's origins, sends users' IP addresses to Google,
   and blocks rendering outside the budget. Serve the woff2 files from `web/public` instead.
+  G7 left them: they are about where files come from, not about colors, and the CSP is what makes them necessary.
 - **When the audit log page gets filters, the filters and the page in the URL.** F4's endpoint filters by action and by date range; G6's page
   offers neither, since G6 didn't list them. With them, keep the filters and the current cursor in the route's search params, so that a filtered
   view survives a reload and can be shared. Today the page keeps its cursors in its state, and a reload goes back to the first page.
