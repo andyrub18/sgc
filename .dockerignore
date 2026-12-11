@@ -1,0 +1,30 @@
+# What the image's build may read (I6). An allow-list: a file added at the root later stays out unless it's added here.
+*
+!global.json
+!.editorconfig
+!LICENSE
+!backend/Directory.Build.props
+!backend/Directory.Packages.props
+!backend/src/
+!web/
+
+# Build output, installed packages and generated files: the build makes its own.
+**/bin
+**/obj
+**/node_modules
+**/TestResults
+backend/src/Sgc.Host/wwwroot
+web/dist
+web/coverage
+web/src/paraglide
+**/*.tsbuildinfo
+
+# Secrets and machine-local config (CLAUDE.md, rule 9). Last, so that no line above lets one back in.
+**/.env
+**/.env.*
+**/*.local
+**/appsettings.*.local.json
+**/*.pfx
+**/*.p12
+**/*.key
+**/*.pem

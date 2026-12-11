@@ -21,6 +21,9 @@ public static class ServiceDefaultsExtensions
     private const string LiveTag = "live";
     private const string HealthPath = "/health";
 
+    /// <summary>The liveness endpoint, which the container's health check asks (<see cref="HealthCheckCommand"/>).</summary>
+    internal const string LivenessPath = HealthPath + "/live";
+
     // OpenTelemetry's semantic convention for the User-Agent header, which the ASP.NET Core instrumentation tags each request span with.
     private const string UserAgentAttribute = "user_agent.original";
 
@@ -66,7 +69,7 @@ public static class ServiceDefaultsExtensions
     /// </summary>
     public static WebApplication MapDefaultEndpoints(this WebApplication app)
     {
-        app.MapHealthChecks($"{HealthPath}/live", new HealthCheckOptions
+        app.MapHealthChecks(LivenessPath, new HealthCheckOptions
         {
             Predicate = check => check.Tags.Contains(LiveTag),
         })

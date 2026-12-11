@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
@@ -229,6 +230,67 @@ public sealed class ServiceDefaultsTests
         Assert.Equal("Healthy", await client.GetStringAsync(new Uri("/health/live", UriKind.Relative), Ct));
     }
 
+    // Task I6: the image's HEALTHCHECK runs `dotnet Sgc.Host.dll --health-check`, which asks the running Host's liveness endpoint.
+    [Fact]
+    public async Task HealthCheckCommand_Exits0_WhileTheHostIsLive_Then1_OnceItStopped()
+    {
+        await using var app = await StartAsync(services => services.AddSingleton<ITenantDirectory>(new CountingDirectory()));
+        var port = PortOf(app);
+
+        Assert.Equal(0, await HealthCheckCommand.RunAsync(port, Ct));
+        Assert.Equal(0, await HealthCheckCommand.RunAsync($"{port};1", Ct)); // the first port
+
+        await app.StopAsync(Ct);
+        Assert.Equal(1, await HealthCheckCommand.RunAsync(port, Ct));
+    }
+
+    [Fact]
+    public async Task HealthCheckCommand_Exits1_WhenLivenessDoesntAnswer200()
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Logging.ClearProviders();
+        await using var app = builder.Build();
+        app.MapGet("/health/live", () => Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
+        await app.StartAsync(Ct);
+
+        Assert.Equal(1, await HealthCheckCommand.RunAsync(PortOf(app), Ct));
+    }
+
+    [Theory]
+    [InlineData(null, 8080)] // the .NET images set the variable to 8080
+    [InlineData("", 8080)]
+    [InlineData("5000", 5000)]
+    [InlineData("5000;5001", 5000)]
+    [InlineData(" 5000 ; 5001", 5000)]
+    [InlineData(";5000", 5000)]
+    [InlineData("http", 8080)]
+    [InlineData("-1", 8080)]
+    [InlineData("0", 8080)]
+    [InlineData("65536", 8080)]
+    public void HealthCheckCommand_AsksTheLoopbackOnTheFirstHttpPort(string? httpPorts, int port)
+    {
+        Assert.Equal(new Uri($"http://127.0.0.1:{port}/health/live"), HealthCheckCommand.LivenessUri(httpPorts));
+    }
+
+    [Fact]
+    public void HealthCheckCommand_NeverGoesThroughAProxy()
+    {
+        using var handler = HealthCheckCommand.CreateHandler();
+
+        Assert.False(handler.UseProxy);
+    }
+
+    [Theory]
+    [InlineData(new[] { "--health-check" }, true)]
+    [InlineData(new string[0], false)]
+    [InlineData(new[] { "--health-check", "--urls=http://+:5000" }, false)]
+    [InlineData(new[] { "--write-openapi-document", "--health-check" }, false)]
+    public void HealthCheckCommand_RunsOnlyWhenItsTheOnlyArgument(string[] args, bool requested)
+    {
+        Assert.Equal(requested, HealthCheckCommand.IsRequested(args));
+    }
+
     private static IHost BuildHost(Action<IServiceCollection> configureServices)
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Production });
@@ -257,10 +319,12 @@ public sealed class ServiceDefaultsTests
         return app;
     }
 
-    private static HttpClient Client(WebApplication app) => new()
-    {
-        BaseAddress = new Uri(app.Services.GetRequiredService<IServer>().Features.GetRequiredFeature<IServerAddressesFeature>().Addresses.Single()),
-    };
+    private static HttpClient Client(WebApplication app) => new() { BaseAddress = AddressOf(app) };
+
+    private static string PortOf(WebApplication app) => AddressOf(app).Port.ToString(CultureInfo.InvariantCulture);
+
+    private static Uri AddressOf(WebApplication app) =>
+        new(app.Services.GetRequiredService<IServer>().Features.GetRequiredFeature<IServerAddressesFeature>().Addresses.Single());
 
     // Hands each exported item to the test as it's exported: log records are reused afterwards.
     private sealed class Capture<T>(Action<T> record) : BaseExporter<T>
