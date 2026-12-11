@@ -1897,12 +1897,12 @@ Dockerfile
     and a response that isn't a problem becomes `http.error`;*
   - *`features/branding/settings.test.tsx` and `schemas.test.ts` (G6): the API's rules before sending, field codes next to their fields,
     and the read-only form without the permission.*
-- [ ] **I5 GitHub Actions** (path-filtered):
+- [x] **I5 GitHub Actions** (path-filtered):
   - `backend.yml`: `dotnet tool restore` (the AppHost builds with the pinned Aspire CLI), restore in locked mode, build, test.
     Set `TESTINGPLATFORM_TELEMETRY_OPTOUT=1` and `DOTNET_CLI_TELEMETRY_OPTOUT=1`;
   - `web.yml`: `npm ci`, check, typecheck, test, build, then `npm run size` (the frontend budget, G2);
   - API drift job: build the backend, run `api:gen`, then `git diff --exit-code`;
-  - `container.yml`: build the image.
+  - ~~`container.yml`: build the image.~~ *Moved to I6, which writes the Dockerfile it builds (the owner's decision, 2026-12-11).*
 
   *From C6: the backend build rewrites the committed `backend/artifacts/openapi/v1.json`, so the drift job's `git diff` also catches an API change whose document wasn't committed.
   Run the job on a fresh checkout, or build with `--no-incremental`: with cached `bin`/`obj`, the build can skip writing the document.*
@@ -1912,6 +1912,9 @@ Dockerfile
   *Also from G3: `typecheck` needs `web/src/paraglide/`, which is gitignored and written only by Vite's Paraglide plugin (in `dev`, `build` and `test`).
   On a fresh checkout, run `test` or `build` before `typecheck`, or compile the messages first.*
 - [ ] **I6** `Dockerfile`, multi-stage: build the web app → `dotnet publish` the Host with the SPA in `wwwroot` → `aspnet:10.0` runtime image, non-root user, health check.
+
+  *From I5: the image's CI moved here. Add a `container` job to `.github/workflows/ci.yml` that builds the image, under the same `changes` conditions
+  (the backend, the web app, the Dockerfile), and add it to the `ci` job's `needs`, so that `main`'s required check covers it.*
 
   *From C5 ([ADR-0019](../adr/0019-message-handlers-public-adapters-runtime-codegen.md)):
   - Wolverine compiles a handler's generated code with Roslyn the first time a message of that type arrives. Measure that delay and the memory it costs in the image.
@@ -1944,6 +1947,8 @@ Dockerfile
 - [ ] **J1** Update the `Commands` section of `CLAUDE.md` and the README's *Getting started* to the real commands. Remove the "before Phase 0" notes in both.
 
   *From C6: the backend build writes `backend/artifacts/openapi/v1.json`, and `api:gen` reads it. After an endpoint change, commit both the document and `schema.d.ts`.*
+
+  *From I5: say that CI (`.github/workflows/ci.yml`) runs the same checks on every pull request, and that `ci` is the check `main` requires.*
 - [ ] **J2** Add `PostToolUse` format hooks to `.claude/settings.json`: Biome for edited `web/**` files, `dotnet format whitespace --include <file>` for edited `.cs` files. Pipe-test them before committing.
 
 ## 5. Definition of done
