@@ -11,7 +11,7 @@ Binding context: ADR-0002 (modules), 0004 (Postgres), 0005 (tenancy), 0007 (auth
 
 ```text
 Modules/<Name>/Sgc.Modules.<Name>/
-  Domain/            aggregates, value objects, domain events. No EF Core / ASP.NET Core references
+  Domain/            aggregates, value objects, domain events. No EF Core, ASP.NET Core or Shared.Infrastructure references (DomainTests)
   Features/<UseCase>/ one folder per use case: endpoint mapping, request/response records, validator, handler
                      (start as a single <UseCase>.cs; split into files once it passes ~150 lines).
                      A use case that reacts to an event also holds its <Event>Handler adapter (see Messaging),
@@ -49,7 +49,8 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
   - a `public const string` per validation code of the module's own;
   - codes start with the module's name.
 
-  Code returns these (`return DocumentsErrors.VersionNotEditable;`) and never builds an `Error` or a code anywhere else.
+  Code returns these (`return DocumentsErrors.VersionNotEditable;`) and never builds an `Error` or a code anywhere else
+  (`DomainTests`: a module calls `Error`'s factories only from its `<Name>Errors`).
   The list is where the codes are found: by the web app's translations, and by `ErrorMessagesTests` (`Sgc.ArchitectureTests`).
   That test fails when a code has no message in `web/messages/{fr,ht,en}.json`, when an `err_` message has no code,
   when an `Error` is created anywhere but a static field's initializer, and when `ValidationErrors.Add` gets a code that isn't a constant it knows.
@@ -180,6 +181,7 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
   or, for a singleton built by a factory delegate, when it's first resolved.
   Without a tenant, EF Core queries and saves of tenant-owned entities throw, and raw SQL sees no rows.
 - Every entity declares its tenancy, or building the model fails: it implements `ITenantOwned`, or it's a global table configured with `.IsGlobal()` (`tenancy.tenants`).
+  `PersistenceTests` lists the global tables that ADR-0005 allows: a new one is the owner's decision.
   - Children of a tenant-owned aggregate are `ITenantOwned` too.
   - No implicit many-to-many: map the join table as an explicit `ITenantOwned` entity.
   - `OwnsOne` stays in the owner's row. `OwnsMany` is stored with `.ToJson()`, or becomes an `ITenantOwned` entity.
@@ -190,10 +192,11 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
   (409, as `tenancy.branding.concurrent_change`), and nothing is saved.
 - Raw SQL only through the DbContext's `Database.SqlQuery`, `ExecuteSql` or `FromSql`, always parameterized, so the RLS connection interceptor applies.
   Never open `Database.GetDbConnection()` yourself, and no Dapper: a connection EF Core doesn't open never gets `app.tenant_id`.
+  No `NpgsqlConnection`, `NpgsqlDataSource`, `IDbConnection` or command of a module's own either (`PersistenceTests`).
 - `ExecuteUpdate` and `ExecuteDelete` go through the query filter. Never `SetProperty` on `TenantId`: only row-level security would stop it.
 - Connections use session pooling. `UseModulePostgres` refuses `Multiplexing` and `No Reset On Close`. Never put transaction-mode PgBouncer in front:
   `app.tenant_id` is a session setting, and another transaction could get it.
-- `IgnoreQueryFilters()` is forbidden outside allow-listed system code.
+- `IgnoreQueryFilters()` is forbidden outside allow-listed system code. `PersistenceTests` keeps the list, empty so far, for it and `GetDbConnection()`.
 - Data Protection (C8, ADR-0006, ADR-0020) is configured once, by `AddIdentityModule`: application name `sgc`, which never changes, and keys in
   `identity.data_protection_keys`. Never configure it anywhere else (application name, key store, key lifetime, `KeyManagementOptions`; `DataProtectionTests`).
   Framework calls such as `AddAuthentication` add it themselves, which is fine.
@@ -209,7 +212,7 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
 - `HasXminConcurrencyToken()` shows up in a migration as `AddColumn<uint>("xmin", type: "xid", rowVersion: true)`. The generated SQL has no statement for it. Leave it as it is.
 - Every new table with `tenant_id` calls `migrationBuilder.EnableTenantRls("<schema>", "<table>")` in the same migration.
   Dropping the table drops its policy; a migration that enables it on an existing table calls `DisableTenantRls` in `Down`.
-- The migration service applies them (`DatabaseMigration.RunAsync`), and the Host waits for it to complete. It runs, in order:
+- The migration service applies them (`DatabaseMigration.RunAsync`, which nothing else calls: architecture test), and the Host waits for it to complete. It runs, in order:
   1. the default privileges for `sgc_app` (below);
   2. Wolverine's storage;
   3. each module's migrations, registered by `AddModuleDbContext`. Modules migrate in registration order, with no dependency between them:
@@ -262,7 +265,8 @@ Wolverine (ADR-0010) with a durable inbox and outbox in the `wolverine` schema. 
   - In your own transaction (`Database.BeginTransactionAsync`), the events wait for `CommitAsync`. A rollback drops them, and so does disposing the transaction without a commit.
     A synchronous `Commit` with events waiting throws before committing.
   - No `TransactionScope`: a save with events inside one throws, since the outbox can't see its commit.
-  - No savepoints of your own (`CreateSavepointAsync`) in a transaction that saves events. Rolling back to one doesn't drop the events saved after it.
+  - No savepoints of your own in a module: not EF Core's (`CreateSavepointAsync`), ADO.NET's or a `SAVEPOINT` in SQL (`PersistenceTests`).
+    Rolling back to one doesn't drop the events saved after it.
 - **Modules don't use Wolverine directly** (architecture test): no `IMessageBus`, no envelope types, no `MessageTenantMiddleware` or `MessageOriginMiddleware`.
   `IMessageBus` would publish outside the business transaction, and Wolverine's tables hold every tenant's envelopes without row-level security.
 - **Handlers** are public static adapters, the one exception to "implementation types are internal". The architecture test allows exactly this shape:
@@ -384,6 +388,7 @@ OpenTelemetry (C7) is set up by `AddServiceDefaults`, for the Host and the migra
 ## Banned (ADR-0015)
 
 MediatR, AutoMapper, MassTransit, FluentAssertions, Moq, Duende packages, and any package not checked against the license policy.
+`PackageTests` fails on the listed ones, at any version and with their families (`MediatR.*`), in any project's `packages.lock.json` or in `Directory.Packages.props`.
 
 Few dependencies (`CLAUDE.md`, rule 7): no package for what the BCL or a short helper does. That means hand-written mapping (no Mapster),
 our own `Result`/`Error` type (no FluentResults or ErrorOr), our own request validators (no FluentValidation), and the BCL's `ThrowIf…` guards (`ArgumentNullException.ThrowIfNull`, `ArgumentOutOfRangeException.ThrowIfNegative`…), not guard libraries.

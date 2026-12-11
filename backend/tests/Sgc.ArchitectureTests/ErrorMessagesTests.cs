@@ -31,7 +31,13 @@ public sealed class ErrorMessagesTests
 
     private const string UnknownKey = "err_unknown";
 
-    private static readonly string[] _errorFactories = ["Invalid", "NotFound", "Conflict", "Forbidden"];
+    // Error's constructor is private, so its factories (Invalid, NotFound, Conflict, Forbidden) are the only way to create one.
+    private static readonly HashSet<string> _errorFactories =
+    [
+        .. typeof(Error).GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Where(method => method.ReturnType == typeof(Error))
+            .Select(method => $"{typeof(Error).FullName}::{method.Name}"),
+    ];
 
     private const string ValidationAdd = "Sgc.Shared.Infrastructure.Validation.ValidationErrors::Add";
 
@@ -95,10 +101,10 @@ public sealed class ErrorMessagesTests
     public void Errors_AreCreatedOnlyInStaticFields()
     {
         // Anywhere else, an Error's code could escape the scan: a field holds each code, so the scan reads them all.
-        var factories = _errorFactories.Select(name => $"{typeof(Error).FullName}::{name}").ToHashSet();
+        Assert.Equal(4, _errorFactories.Count); // Invalid, NotFound, Conflict, Forbidden
 
         var violations = Calls()
-            .Where(call => factories.Contains(call.Member) && call.MethodName != ".cctor")
+            .Where(call => _errorFactories.Contains(call.Member) && call.MethodName != ".cctor")
             .Select(call => $"{call.Method} calls {call.Member}")
             .ToList();
 

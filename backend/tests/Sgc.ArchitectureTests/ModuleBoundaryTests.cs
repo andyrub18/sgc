@@ -29,7 +29,7 @@ public sealed class ModuleBoundaryTests
     [Fact]
     public void EveryModuleFolder_IsRegisteredInTheHost()
     {
-        var onDisk = new DirectoryInfo(Path.Combine(FindBackendRoot(), "src", "Modules"))
+        var onDisk = new DirectoryInfo(Path.Combine(Backend.Root, "src", "Modules"))
             .GetDirectories()
             .Select(directory => directory.Name)
             .Order(StringComparer.Ordinal);
@@ -178,17 +178,4 @@ public sealed class ModuleBoundaryTests
             .Where(name => name.Name is { } n && n.StartsWith(ModulePrefix, StringComparison.Ordinal)
                 && !n.EndsWith(".Contracts", StringComparison.Ordinal))
             .Select(Assembly.Load);
-
-    private static string FindBackendRoot()
-    {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "Sgc.slnx")))
-            {
-                return directory.FullName;
-            }
-        }
-
-        throw new InvalidOperationException($"Sgc.slnx not found above {AppContext.BaseDirectory}.");
-    }
 }
