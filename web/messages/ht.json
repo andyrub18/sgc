@@ -1,10 +1,7 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "login_title": "Konekte",
-  "login_email": "Adrès Imèl",
-  "login_password": "Modpas",
   "login_submit": "Konekte",
-  "login_forgot": "Bliye Modpas?",
   "login_subtitle": "Antre nan espas konesans ou a",
   "login_description": "Santralize, estriktire epi pwoteje pwosedi òganizasyon ou a pou yon pi bon efikasite ak kolaborasyon.",
   "login_car1": "Pwosedi ak politik aksesib pou tout ekip ou a",
@@ -106,5 +103,7 @@
   "err_identity_user_not_found": "Kont ou pa egziste nan òganizasyon sa a.",
   "err_identity_preferences_locale_not_supported": "Lang sa a pa disponib.",
   "err_identity_preferences_theme_not_supported": "Tèm sa a pa disponib.",
-  "err_audit_entries_unreadable": "Gen yon antre nan jounal odit la ki pa ka li : yo chanje l andeyò aplikasyon an. Verifye chèn nan."
+  "err_audit_entries_unreadable": "Gen yon antre nan jounal odit la ki pa ka li : yo chanje l andeyò aplikasyon an. Verifye chèn nan.",
+  "session_error_title": "Nou pa t ka chaje sesyon ou an",
+  "c_retry": "Eseye ankò"
 }

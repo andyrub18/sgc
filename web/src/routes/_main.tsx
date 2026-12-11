@@ -1,19 +1,39 @@
-import { createFileRoute, Outlet } from "@tanstack/react-router";
-import { useState } from "react";
+import {
+	createFileRoute,
+	type ErrorComponentProps,
+	Outlet,
+	redirect,
+	useRouter,
+} from "@tanstack/react-router";
+import { AlertCircle } from "lucide-react";
+import { useEffect, useState } from "react";
+import { errorMessage } from "#/api/error-messages";
 import Footer from "#/components/Footer";
 import ProductTour from "#/components/ProductTour";
 import Sidebar from "#/components/SideBar";
 import TopBar from "#/components/TopBar";
+import { currentUserQuery, useCurrentUser } from "#/features/session/queries";
 import { markTourCompleted, stubUser } from "#/features/session/stub";
+import { m } from "#/paraglide/messages";
 
+// The shell is for signed-in users (ADR-0006). An anonymous visitor goes to the landing page, whose Sign in button
+// comes back to the page they asked for.
 export const Route = createFileRoute("/_main")({
-	// G4: beforeLoad loads /bff/user and sends anonymous users to the landing page.
+	beforeLoad: async ({ context, location }) => {
+		const user = await context.queryClient.ensureQueryData(currentUserQuery);
+		if (!user) {
+			throw redirect({ to: "/", search: { redirect: location.href } });
+		}
+	},
 	loader: () => ({ tourCompleted: stubUser.tourCompleted }),
 	component: AuthenticatedLayout,
+	errorComponent: SessionError,
 });
 
 function AuthenticatedLayout() {
 	const { tourCompleted } = Route.useLoaderData();
+	const { data: user } = useCurrentUser();
+	const router = useRouter();
 	const [sideBarOpen, setSideBarOpen] = useState(false);
 	const [tourOpen, setTourOpen] = useState(!tourCompleted);
 
@@ -21,6 +41,14 @@ function AuthenticatedLayout() {
 		setTourOpen(false);
 		await markTourCompleted();
 	}
+
+	// The session ended while the app was open (it expired, or the user signed out in another tab): the user query notices
+	// when it refetches, as it does when the window regains focus. Running the guard again sends the user to the landing page.
+	useEffect(() => {
+		if (user === null) router.invalidate();
+	}, [user, router]);
+
+	if (user === null) return null;
 
 	return (
 		<div className="flex h-screen">
@@ -37,5 +65,36 @@ function AuthenticatedLayout() {
 			</div>
 			<ProductTour open={tourOpen} onClose={handleTourClose} />
 		</div>
+	);
+}
+
+// The session couldn't be loaded: the server is unreachable or failed, or the organization doesn't exist.
+function SessionError({ error }: ErrorComponentProps) {
+	const router = useRouter();
+
+	return (
+		<main className="min-h-screen flex items-center justify-center p-6 bg-surf2">
+			<div
+				role="alert"
+				className="w-full max-w-sm rounded-xl border border-border bg-surf p-6 text-center"
+			>
+				<AlertCircle
+					size={28}
+					aria-hidden="true"
+					className="mx-auto mb-3 text-red-text"
+				/>
+				<h1 className="mb-1 text-base font-bold text-text-col">
+					{m.session_error_title()}
+				</h1>
+				<p className="mb-5 text-sm text-muted">{errorMessage(error)}</p>
+				<button
+					type="button"
+					onClick={() => router.invalidate()}
+					className="min-h-11 rounded-lg border border-border bg-surf2 px-4 text-sm font-bold text-text-col hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer"
+				>
+					{m.c_retry()}
+				</button>
+			</div>
+		</main>
 	);
 }

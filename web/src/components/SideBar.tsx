@@ -1,4 +1,4 @@
-import { Link, useRouter, useRouterState } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import {
 	Activity,
 	BookOpen,
@@ -6,12 +6,12 @@ import {
 	FileText,
 	FolderOpen,
 	LayoutDashboard,
-	LogOut,
 	Search,
 	Settings,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect } from "react";
+import { SignOutButton } from "#/features/session/SignOutButton";
 import { stubUser } from "#/features/session/stub";
 import { m } from "#/paraglide/messages";
 import type { OnClose, RoleKey } from "#/types";
@@ -205,7 +205,7 @@ export default function SideBar({ open, onClose, wfCount = 0 }: SideBarProps) {
 
 				{/* Current user */}
 				<div className="p-3 border-t border-sb-border">
-					<div className="flex items-center gap-2">
+					<div className="flex flex-wrap items-center gap-2">
 						<Avatar av={initials} sz={30} />
 						<div className="flex-1 min-w-0">
 							<div className="text-xs font-bold text-text-col overflow-hidden text-ellipsis whitespace-nowrap leading-none">
@@ -215,31 +215,10 @@ export default function SideBar({ open, onClose, wfCount = 0 }: SideBarProps) {
 								<RoleBadge role={role} />
 							</div>
 						</div>
-						<LogoutButton />
+						<SignOutButton />
 					</div>
 				</div>
 			</div>
 		</>
-	);
-}
-
-function LogoutButton() {
-	const router = useRouter();
-
-	// G4: POST /bff/logout, then go to the redirectUrl it returns.
-	function handleLogout() {
-		router.navigate({ to: "/" });
-	}
-
-	return (
-		<button
-			type="button"
-			onClick={handleLogout}
-			aria-label={m.nav_logout()}
-			title={m.nav_logout()}
-			className="w-7 h-7 shrink-0 rounded-lg flex items-center justify-center text-muted hover:bg-surf2 hover:text-red-500 transition-colors"
-		>
-			<LogOut size={15} />
-		</button>
 	);
 }

@@ -1,10 +1,7 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "login_title": "Sign In",
-  "login_email": "Email Address",
-  "login_password": "Password",
   "login_submit": "Sign In",
-  "login_forgot": "Forgot Password?",
   "login_subtitle": "Access your knowledge space",
   "login_description": "Centralize, structure, and protect your organization's procedures for better efficiency and collaboration.",
   "login_car1": "Procedures and policies accessible to your entire team",
@@ -106,5 +103,7 @@
   "err_identity_user_not_found": "Your account doesn't exist in this organization.",
   "err_identity_preferences_locale_not_supported": "This language isn't available.",
   "err_identity_preferences_theme_not_supported": "This theme isn't available.",
-  "err_audit_entries_unreadable": "An audit log entry can't be read: it was changed outside the application. Verify the chain."
+  "err_audit_entries_unreadable": "An audit log entry can't be read: it was changed outside the application. Verify the chain.",
+  "session_error_title": "Your session couldn't be loaded",
+  "c_retry": "Try again"
 }

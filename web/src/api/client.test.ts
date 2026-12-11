@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { assignLocation } from "#/lib/navigate";
 import { json, problem } from "#/test/fetch";
 import { createApiClient, signInUrl, unwrap } from "./client";
 import { ApiError } from "./errors";
+
+vi.mock("#/lib/navigate", () => ({ assignLocation: vi.fn() }));
 
 function clientAnswering(respond: (request: Request) => Response) {
 	const requests: Request[] = [];
@@ -59,6 +62,16 @@ describe("createApiClient", () => {
 		expect(navigate).toHaveBeenCalledWith(
 			"/bff/login?returnUrl=%2Fen%2Faudit%3Faction%3Da%2520b",
 		);
+	});
+
+	it("signs in again with a full-page navigation by default", async () => {
+		const client = createApiClient({
+			fetch: async () => problem(401, "http.unauthorized"),
+		});
+
+		await client.GET("/api/v1/tenant/branding");
+
+		expect(assignLocation).toHaveBeenCalledWith("/bff/login?returnUrl=%2F");
 	});
 
 	it("reads a 401 on /bff/user as signed out, without signing in", async () => {
