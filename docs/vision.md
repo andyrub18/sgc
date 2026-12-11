@@ -1,6 +1,6 @@
 # SGC: Product Vision
 
-> **Status:** living document · **Last reviewed:** 2026-12-06
+> **Status:** living document · **Last reviewed:** 2026-12-11
 > **Supersedes:** [archive/prototype/overview.md](archive/prototype/overview.md)
 >
 > This is the source of truth for *what* we build and *why*. Architecture decisions
@@ -81,7 +81,7 @@ A **document control system** built around three ideas:
 | Periodic review | Not built in | Review dates, owner reminders, escalation |
 | Audit evidence | Scattered logs | Tamper-evident trail, one-click audit export |
 | Languages | Interface in FR/EN | Interface **and content** in FR / **HT** / EN |
-| Hosting | Microsoft cloud | SaaS **or** on-premise (a single container plus Postgres) |
+| Hosting | Microsoft cloud | SaaS **or** on-premise (one application container plus Postgres, and a migration container run once per release) |
 
 ### Differentiators
 

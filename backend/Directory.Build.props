@@ -25,6 +25,23 @@
     <NuGetAuditMode>all</NuGetAuditMode>
   </PropertyGroup>
 
+  <PropertyGroup Label="Published output (I6)">
+    <!-- Libraries' translations of their own messages, in SGC's languages only: the other eleven weigh 13 MB. -->
+    <SatelliteResourceLanguages>en;fr;ht</SatelliteResourceLanguages>
+    <!-- The XML documentation serves the IDE and the OpenAPI document, which reads it at build time. -->
+    <PublishDocumentationFiles>false</PublishDocumentationFiles>
+  </PropertyGroup>
+
+  <ItemGroup Label="Published output (I6)">
+    <!-- Declared by WolverineFx.EntityFrameworkCore and JasperFx.RuntimeCompiler, never loaded at runtime: EF Core's design-time tools,
+         and the Microsoft.CodeAnalysis bundle, with Roslyn's workspaces, Visual Basic, MSBuild and Humanizer (12 MB). Roslyn's C# compiler stays,
+         which Wolverine compiles its handlers with (ADR-0019). The modules keep EF Core Design, for `dotnet ef`, by removing it from this list.
+         A prune covers the versions up to its own: raise it with the package. After changing one, restore with the force-evaluate option: NuGet
+         doesn't rewrite the lock files for a prune alone. PackageTests fails if these packages come back in the Host or the migration service. -->
+    <PrunePackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" />
+    <PrunePackageReference Include="Microsoft.CodeAnalysis" Version="5.0.0" />
+  </ItemGroup>
+
   <PropertyGroup Label="Metadata (ADR-0016)">
     <Product>SGC</Product>
     <Authors>Anderson Ruban</Authors>

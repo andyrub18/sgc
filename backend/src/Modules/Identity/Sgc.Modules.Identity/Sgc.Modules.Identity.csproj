@@ -5,8 +5,9 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
-    <!-- For `dotnet ef migrations` only: not shipped. -->
+    <!-- For `dotnet ef migrations` only: not shipped. Directory.Build.props prunes it from every other project's packages (I6). -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PrunePackageReference Remove="Microsoft.EntityFrameworkCore.Design" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Sgc.Modules.Identity.Tests" />

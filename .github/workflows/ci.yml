@@ -35,6 +35,7 @@ jobs:
     outputs:
       backend: ${{ steps.areas.outputs.backend }}
       web: ${{ steps.areas.outputs.web }}
+      container: ${{ steps.areas.outputs.container }}
     steps:
       # A pull request is checked out as its merge into the base branch, so the merge commit's first parent is the base.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,15 +49,18 @@ jobs:
           if [ "$EVENT" != "pull_request" ]; then
             echo "backend=true" >> "$GITHUB_OUTPUT"
             echo "web=true" >> "$GITHUB_OUTPUT"
+            echo "container=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           files=$(git diff --name-only HEAD^1 HEAD)
           echo "Changed files:"
           printf '%s\n' "$files"
           touches() { if printf '%s\n' "$files" | grep -qE "$1"; then echo true; else echo false; fi; }
-          # The integration tests read the Keycloak realm and the Postgres roles in deploy/.
-          echo "backend=$(touches '^(backend/|deploy/|global\.json$|\.config/dotnet-tools\.json$|\.github/workflows/)')" >> "$GITHUB_OUTPUT"
+          # The integration tests read the Keycloak realm and the Postgres roles in deploy/. The build treats .editorconfig's rules as errors.
+          echo "backend=$(touches '^(backend/|deploy/|global\.json$|\.editorconfig$|\.config/dotnet-tools\.json$|\.github/workflows/)')" >> "$GITHUB_OUTPUT"
           echo "web=$(touches '^(web/|\.github/workflows/)')" >> "$GITHUB_OUTPUT"
+          # The image holds both, and its smoke test starts Postgres with deploy/postgres/init. Its build reads the files .dockerignore lets in.
+          echo "container=$(touches '^(backend/|web/|deploy/|global\.json$|\.editorconfig$|LICENSE$|Dockerfile$|\.dockerignore$|\.github/workflows/)')" >> "$GITHUB_OUTPUT"
 
   backend:
     name: Backend
@@ -144,10 +148,35 @@ jobs:
             exit 1
           fi
 
+  # The images (I6): both targets of the Dockerfile, then the smoke test of deploy/container/smoke-test.sh on them.
+  # Nothing is pushed: publishing the images comes with the deployment tasks.
+  container:
+    name: Container
+    needs: changes
+    if: needs.changes.outputs.container == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The runner's Docker builds with BuildKit. The second build reuses the stages the first one built.
+      - run: docker build --target sgc-migrations -t sgc-migrations:ci .
+      - run: docker build -t sgc:ci .
+      - run: deploy/container/smoke-test.sh sgc:ci sgc-migrations:ci
+      - name: Image sizes
+        if: always()
+        run: |
+          {
+            echo "| Image | Size |"
+            echo "| --- | --- |"
+            docker image ls --filter "reference=sgc*:ci" --format '| {{.Repository}} | {{.Size}} |'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   # The check that protects main. It fails when a job failed or was cancelled; a skipped job passes.
   ci:
     name: ci
-    needs: [changes, backend, web, api-drift]
+    needs: [changes, backend, web, api-drift, container]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -158,6 +187,7 @@ jobs:
             backend=${{ needs.backend.result }}
             web=${{ needs.web.result }}
             api-drift=${{ needs.api-drift.result }}
+            container=${{ needs.container.result }}
           FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
         run: |
           echo "$RESULTS"

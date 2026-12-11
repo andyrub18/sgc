@@ -21,7 +21,8 @@ The prototype UI now lives in `web/` but still has TanStack Start code; it doesn
 ```text
 backend/   .NET solution: Sgc.slnx, src/{Sgc.AppHost, Sgc.Host, Sgc.MigrationService, Shared/*, Modules/<Name>/*}, tests/*
 web/       React SPA: Vite, TanStack Router/Query/Table/Form, Tailwind v4, Paraglide (messages/{fr,ht,en}.json), TipTap
-deploy/    Keycloak realm, Postgres init scripts, (later) compose/helm
+deploy/    Keycloak realm, Postgres init scripts, the images' smoke test (container/), (later) compose/helm
+Dockerfile the images sgc (Host + SPA) and sgc-migrations (I6)
 docs/      vision, adr, phases, archive
 ```
 
