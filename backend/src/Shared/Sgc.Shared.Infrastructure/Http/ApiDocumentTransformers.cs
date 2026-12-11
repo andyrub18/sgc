@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -92,6 +93,13 @@ internal static class ApiDocumentTransformers
                 {
                     schema.Items = IdSchema();
                 }
+            }
+
+            // A free-form JSON object, such as an audit entry's data (F4): any member, of any type. Without additionalProperties the document says
+            // only "object", which the web client's generator reads as an object without members.
+            if (type == typeof(JsonObject))
+            {
+                schema.AdditionalProperties = new OpenApiSchema();
             }
 
             // Every SGC problem carries its code (ErrorResponses.CodeMember), which the web app maps to a message in each language.

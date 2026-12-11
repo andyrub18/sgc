@@ -263,6 +263,17 @@ public sealed class ApiConventionsTests
     }
 
     [Fact]
+    public async Task OpenApiDocument_DescribesAJsonObject_AsAnObjectWithAnyMembers()
+    {
+        var document = await DocumentAsync();
+        var schemas = document["components"]!["schemas"]!;
+
+        Assert.Equal("#/components/schemas/JsonObject", (string?)schemas["Note"]!["properties"]!["data"]!["$ref"]);
+        Assert.Equal("object", (string?)schemas["JsonObject"]!["type"]);
+        Assert.Equal(new JsonObject(), schemas["JsonObject"]!["additionalProperties"], JsonNode.DeepEquals);
+    }
+
+    [Fact]
     public async Task OpenApiDocument_DescribesEveryProblemWithItsCode_AndValidationProblemsWithTheirErrors()
     {
         var document = await DocumentAsync();
@@ -485,6 +496,7 @@ public sealed class ApiConventionsTests
         }).WithName("AddThing").ProducesValidationProblem();
         things.MapGet("/many", (ThingId[] ids) => TypedResults.Ok(ids)).WithName("ListThings");
         things.MapPost("/bundle", (Bundle bundle) => TypedResults.Ok(bundle)).WithName("EchoBundle");
+        things.MapGet("/note", () => TypedResults.Ok(new Note([]))).WithName("GetNote");
 
         app.MapGet("/outside", () => "outside").WithName("Outside");
     }
@@ -494,6 +506,8 @@ public sealed class ApiConventionsTests
     internal sealed record NewThing(ThingId Owner, string? Name, int Priority = 0);
 
     internal sealed record Bundle(IReadOnlyList<ThingId> Things, Dictionary<string, ThingId> ByName, Dictionary<ThingId, string> Names);
+
+    internal sealed record Note(JsonObject Data);
 
     internal sealed record TenantRequest(TenantId Tenant);
 

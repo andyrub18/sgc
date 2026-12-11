@@ -1,12 +1,15 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Activity, CheckCircle, LayoutDashboard, Settings } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import type { Permission } from "#/features/session/permissions";
 import { m } from "#/paraglide/messages";
 import Button from "./Button";
 
 type ProductTourProps = {
 	open: boolean;
 	onClose: () => void;
+	/** Whether the user holds a permission: a step shows only a page they can open. */
+	can: (permission: Permission) => boolean;
 };
 
 type TourStep = {
@@ -17,6 +20,7 @@ type TourStep = {
 	title: () => string;
 	desc: () => string;
 	last?: boolean;
+	permission?: Permission;
 };
 
 // One step per page in the nav. The steps for the repository, SOPs, approvals and search come back with their phases,
@@ -35,6 +39,7 @@ const TOUR: TourStep[] = [
 		icon: <Activity size={22} />,
 		title: () => m.tour_audit_title(),
 		desc: () => m.tour_audit_desc(),
+		permission: "audit.read",
 	},
 	{
 		id: "settings",
@@ -53,11 +58,14 @@ const TOUR: TourStep[] = [
 	},
 ];
 
-export default function ProductTour({ open, onClose }: ProductTourProps) {
+export default function ProductTour({ open, onClose, can }: ProductTourProps) {
+	const steps = TOUR.filter(
+		(tourStep) => tourStep.permission === undefined || can(tourStep.permission),
+	);
 	const [step, setStep] = useState(0);
 	const navigate = useNavigate();
 
-	const s = TOUR[step];
+	const s = steps[step];
 
 	useEffect(() => {
 		if (open) {
@@ -74,7 +82,7 @@ export default function ProductTour({ open, onClose }: ProductTourProps) {
 	if (!open) return null;
 
 	function handleNext() {
-		setStep((prev) => Math.min(prev + 1, TOUR.length - 1));
+		setStep((prev) => Math.min(prev + 1, steps.length - 1));
 	}
 
 	function handlePrev() {
@@ -92,7 +100,7 @@ export default function ProductTour({ open, onClose }: ProductTourProps) {
 				{/* Progress dots */}
 				<div className="flex justify-between items-center mb-6">
 					<div className="flex gap-1">
-						{TOUR.map((tourStep, i) => (
+						{steps.map((tourStep, i) => (
 							<div
 								key={tourStep.id}
 								style={{
@@ -124,7 +132,7 @@ export default function ProductTour({ open, onClose }: ProductTourProps) {
 
 				{/* Step label */}
 				<div className="text-xs font-extrabold text-accent tracking-[.09em] mb-1.5">
-					{m.tour_step()} {step + 1} {m.tour_of()} {TOUR.length}
+					{m.tour_step()} {step + 1} {m.tour_of()} {steps.length}
 				</div>
 
 				<div className="text-[19px] font-black text-text-col mb-2.5 tracking-tight">

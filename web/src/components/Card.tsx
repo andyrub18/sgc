@@ -7,7 +7,7 @@ type CardProps = {
 };
 
 export default function Card({ children, className = "", onClick }: CardProps) {
-	const base = "bg-surf border border-border-col rounded-xl";
+	const base = "bg-surf border border-border rounded-xl";
 
 	if (onClick) {
 		return (

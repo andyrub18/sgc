@@ -3,7 +3,7 @@ import type { ButtonVariant } from "../types";
 
 const VARIANTS = {
 	primary: "bg-accent text-white border-transparent",
-	outline: "bg-transparent text-text-col border border-border-col",
+	outline: "bg-transparent text-text-col border border-border",
 	ghost: "bg-transparent text-muted border-transparent",
 	danger: "bg-red-light text-red-text border-transparent",
 	success: "bg-green-light text-green-text border-transparent",
