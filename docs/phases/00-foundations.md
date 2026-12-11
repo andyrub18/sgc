@@ -1254,7 +1254,7 @@ Dockerfile
     `instanceof ApiError`, which TypeScript needs: at run time, another error has no status.*
   - *Checked: `npm ci` and `npm audit` (no vulnerabilities); `check`, `typecheck`, `test` (84 tests), `build` and `size` pass.
     Headless Chromium renders `/`, `/en/` and `/ht/dashboard` from `npm run dev`. The only console warning is G5's duplicate key.*
-- [ ] **G4** Session:
+- [x] **G4** Session:
   - `useCurrentUser()` on `/bff/user`; `_main` `beforeLoad` redirects anonymous users to the landing page `/`;
   - the landing page reuses the prototype's left panel with a **Sign in** button (no password form);
   - Sign out in the TopBar.
@@ -1273,6 +1273,39 @@ Dockerfile
 
   *From G9: with `dotnet run --project backend/src/Sgc.AppHost`, sign-in works at `http://localhost:3000`. G9's checks drove it with `curl`
   and a cookie jar, and in Chromium over the DevTools protocol: both can check G4's guard, landing page and Sign out end to end.*
+
+  *Done 2026-12-10.*
+  - *Guard: `_main`'s `beforeLoad` loads `currentUserQuery`. An anonymous visitor goes to `/?redirect=` and the path and query asked for, without
+    the language prefix, which the router adds back. Any other failure shows `_main`'s error page: `session_error_title`, `errorMessage(error)`,
+    and a **Try again** button that runs the guard again (`router.invalidate()`). When the user query reads `null` later (the session expired,
+    or ended in another tab), the shell runs the guard again, which sends the user to the landing page.*
+  - *`currentUserQuery` stays fresh for a minute (`staleTime`), so the shell reads what the guard loaded without a second `/bff/user`.
+    After that minute, regaining focus asks again. An API call that gets a 401 still signs in again at once (G3).*
+  - *Landing page: the prototype's left panel, then a **Sign in** link to `signInUrl()`, which comes back to `redirect` or `/dashboard`
+    with the page's language prefix. `validateSearch` keeps `redirect` only when it's a path on this site, not `//host`, `/\host` or an
+    absolute URL; the BFF checks it too (D2). `?error=<code>` shows `messageForCode(code)` in an alert. A signed-in visitor goes on to `redirect`
+    or `/dashboard`. When `/bff/user` fails, the landing page still shows. The email and password form and its three messages are gone.*
+  - *Sign out: `SignOutButton` (`features/session`) stays in the SideBar, where the prototype had it (the project owner, 2026-12-10; the task said
+    TopBar). It's disabled while signing out and after, so it sends one request. When signing out fails, it shows the error's message and the user
+    stays signed in. It uses G3's `signOut()`, which navigates to the end-session URL the Host returns (see sign-out as a form POST in the Follow-ups).*
+  - *`src/lib/navigate.ts`: `assignLocation()` is the app's one full-page navigation, so tests can replace it (jsdom can't navigate).
+    The client's sign-in and `signOut()` use it.*
+  - *Messages: `session_error_title` and `c_retry` in `fr`, `en` and `ht` (HT drafted, for review). `login_email`, `login_password`
+    and `login_forgot` are removed.*
+  - *Bundle: landing 114.5 KB (was 106.4), dashboard 120.5 KB (was 110.9), CSS 5.9 KB. Most of the growth is G3's code, now imported:
+    the error messages, `openapi-fetch` and TanStack Query's hooks. The error messages land in Paraglide's shared chunk (Follow-ups).*
+  - *Tests: `src/features/session/sign-in.test.tsx` (15 tests: the landing page, the guard, its error page, a session that ends) renders
+    the whole app with `renderApp(path)` from `src/test/app.tsx`. `SignOutButton.test.tsx` has 3, and the client one more (its default navigation).
+    Mutation testing: 24 of 25 changes made a test fail. The one left drops the shell's `return null` for a `null` user: nothing in the shell
+    reads the user until G5, and TypeScript needs it then.*
+  - *Checked: `check`, `typecheck`, `test` (106 tests), `build` and `size` pass. End to end with `dotnet run --project backend/src/Sgc.AppHost`,
+    in headless Chromium over the DevTools protocol, as `admin@demo.test`:*
+    - *`/en/dashboard?tab=2` goes to `/en/?redirect=%2Fdashboard%3Ftab%3D2`, and **Sign In**, through Keycloak, comes back to `/en/dashboard?tab=2`
+      with the shell;*
+    - *signed in, `/en/?redirect=%2Fsettings` goes on to `/en/settings`, and `/en/` to `/en/dashboard`;*
+    - *the SideBar's button posts `/bff/logout` and lands on `/`. Then `/bff/user` answers 401, signing in again shows Keycloak's login form,
+      and the guard is back;*
+    - *`?error=identity.user.deactivated` shows its message, and an unknown code the general one. The only console error is G5's duplicate key.*
 - [ ] **G5** Layout:
   - Sidebar and TopBar use the real user and tenant; product tour completion goes through `PATCH /me/preferences`;
   - the nav shows only *Dashboard*, *Audit*, *Settings* (other items come back with their phases).
@@ -1286,6 +1319,10 @@ Dockerfile
   (both `/dashboard`) share a key and React warns in development. Give each step its own key when G5 reworks the steps.*
 
   *From G3: `useUpdatePreferences()` (`features/session/queries.ts`) saves and ends once the user is reloaded.*
+
+  *From G4: the SideBar's name and the tour preference still come from `features/session/stub.ts`: delete it. `_main`'s layout already reads
+  `useCurrentUser()`, which `beforeLoad` filled. The menu buttons' `aria-label`s are hardcoded in French ("Ouvrir le menu" in `TopBar.tsx`,
+  "Fermer le menu" in `SideBar.tsx`), from the prototype: give them messages.*
 - [ ] **G6** Pages:
   - Dashboard (welcome plus tenant name);
   - Settings → Branding (TanStack Form; read-only without permission);
@@ -1307,6 +1344,9 @@ Dockerfile
   *From G3: `useBranding()` and `useUpdateBranding()` (`features/branding/queries.ts`) already reload the user after a save and the branding after a 409.
   `ApiError.fieldErrors` holds a `validation.failed`'s code per field. `useAuditEntries(params)` and `useVerifyChain()` are in `features/audit/queries.ts`.
   For paging, `placeholderData: keepPreviousData` keeps the current page on screen while the next one loads.*
+
+  *From G4: only `/dashboard` exists under `_main`. Any other path, such as `/audit` today, shows TanStack Router's default not-found page,
+  in English and outside the guard. Give `__root` a `notFoundComponent` with messages.*
 - [ ] **G7** Theming: tenant accent color as a CSS variable. Remove the hardcoded hex colors from the landing page (use tokens from `styles.css`).
 
   *From E2: the API accepts an accent when white **or** near-black (`#0f172a`) text on it reaches 4.5:1, so write on the accent in whichever of the two
@@ -1728,3 +1768,7 @@ Items discovered during Phase 0 that belong to later phases.
   and blocks rendering outside the budget. Serve the woff2 files from `web/public` instead.
 - **When `openapi-typescript` supports TypeScript 6, drop the `overrides` entry (G3).** Its 7.13.0 declares TypeScript `^5.x`, and `web/package.json`
   makes it use ours (6.0.3). CI's drift check (I5) and the type-check would catch bad output in the meantime.
+- **When the shell nears its budget, the shared messages chunk (G4).** Paraglide compiles each message to its own module, but Rolldown gathers
+  the messages that several routes use into one chunk (5.1 KB gzip at G4), and the landing page loads it with the tour's, the nav's and the error
+  messages. Each phase's error codes add to it. Measure which messages the landing page needs, then split the chunk, through Rolldown's chunking
+  options or by importing message modules directly.

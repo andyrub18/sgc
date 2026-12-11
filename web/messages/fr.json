@@ -1,10 +1,7 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "login_title": "Connexion",
-  "login_email": "Adresse e-mail",
-  "login_password": "Mot de passe",
   "login_submit": "Se connecter",
-  "login_forgot": "Mot de passe oublié ?",
   "login_subtitle": "Accédez à votre espace de connaissances",
   "login_description": "Centralisez, structurez et protégez les procédures de votre organisation pour une meilleure efficacité et collaboration.",
   "login_car1": "Procédures et politiques accessibles à toute votre équipe",
@@ -106,5 +103,7 @@
   "err_identity_user_not_found": "Votre compte n'existe pas dans cette organisation.",
   "err_identity_preferences_locale_not_supported": "Cette langue n'est pas disponible.",
   "err_identity_preferences_theme_not_supported": "Ce thème n'est pas disponible.",
-  "err_audit_entries_unreadable": "Une entrée du journal d'audit est illisible : elle a été modifiée hors de l'application. Vérifiez la chaîne."
+  "err_audit_entries_unreadable": "Une entrée du journal d'audit est illisible : elle a été modifiée hors de l'application. Vérifiez la chaîne.",
+  "session_error_title": "Impossible de charger votre session",
+  "c_retry": "Réessayer"
 }

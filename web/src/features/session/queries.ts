@@ -7,6 +7,7 @@ import {
 import { api, unwrap } from "#/api/client";
 import { ApiError } from "#/api/errors";
 import type { components } from "#/api/schema";
+import { assignLocation } from "#/lib/navigate";
 
 export type CurrentUser = components["schemas"]["CurrentUserResponse"];
 export type UpdatePreferencesRequest =
@@ -23,6 +24,9 @@ export const sessionKeys = {
  */
 export const currentUserQuery = queryOptions({
 	queryKey: sessionKeys.user(),
+	// Fresh for a minute: the guard loads it, then the shell's components read it without asking again. After that, it's
+	// asked again when the window regains focus, which notices a session that ended. Saving preferences or branding reloads it.
+	staleTime: 60_000,
 	queryFn: async ({ signal }): Promise<CurrentUser | null> => {
 		try {
 			return await unwrap(api.GET("/bff/user", { signal }));
@@ -47,7 +51,7 @@ export function useCurrentUser() {
  * A full-page navigation, so nothing of the session stays in memory.
  */
 export async function signOut(
-	navigate: (url: string) => void = (url) => window.location.assign(url),
+	navigate: (url: string) => void = assignLocation,
 ): Promise<void> {
 	const { redirectUrl } = await unwrap(api.POST("/bff/logout"));
 	navigate(redirectUrl);

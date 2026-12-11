@@ -1,11 +1,12 @@
 import createClient from "openapi-fetch";
+import { assignLocation } from "#/lib/navigate";
 import { ApiError, networkErrorCode, toApiError } from "./errors";
 import type { paths } from "./schema";
 
 type ApiClientOptions = {
 	/** The browser's fetch by default. Tests pass their own. */
 	fetch?: (request: Request) => Promise<Response>;
-	/** A full-page navigation, to sign in again. `window.location.assign` by default. */
+	/** A full-page navigation, to sign in again. `assignLocation` by default. */
 	navigate?: (url: string) => void;
 };
 
@@ -16,13 +17,14 @@ export function signInUrl(
 	return `/bff/login?returnUrl=${encodeURIComponent(returnPath)}`;
 }
 
-// Its 401 means nobody is signed in: the session query reads it as "signed out" (features/session), and G4 shows the landing page.
+// Its 401 means nobody is signed in: the session query reads it as "signed out" (features/session), and the shell's guard
+// sends the visitor to the landing page.
 const sessionPath = "/bff/user";
 
 /** A client for the API (ADR-0012), typed from the OpenAPI document by `npm run api:gen`. */
 export function createApiClient({
 	fetch = (request) => globalThis.fetch(request),
-	navigate = (url) => window.location.assign(url),
+	navigate = assignLocation,
 }: ApiClientOptions = {}) {
 	const client = createClient<paths>({
 		baseUrl: window.location.origin,

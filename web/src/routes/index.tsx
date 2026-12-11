@@ -1,23 +1,47 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { CheckCircle, MapPin, Shield } from "lucide-react";
-import { useState } from "react";
+import { signInUrl } from "#/api/client";
+import { messageForCode } from "#/api/error-messages";
 import { LanguageSwitcher } from "#/components/language-switcher";
 import { ModeToggle } from "#/components/mode-toggle";
+import { currentUserQuery } from "#/features/session/queries";
 import { m } from "#/paraglide/messages";
+import { localizeHref } from "#/paraglide/runtime";
+
+type LandingSearch = {
+	/** The page an anonymous visitor asked for (`_main`'s guard), where signing in comes back to. */
+	redirect?: string;
+	/** Why the backend refused a sign-in, as an error code (D3): `identity.user.deactivated`. */
+	error?: string;
+};
+
+// A path on this site: `//host` and `/\host` are other sites to a browser. The BFF checks the return URL too (D2).
+function isLocalPath(value: string): boolean {
+	return value.startsWith("/") && value[1] !== "/" && value[1] !== "\\";
+}
 
 export const Route = createFileRoute("/")({
-	component: Login,
+	validateSearch: (search: Record<string, unknown>): LandingSearch => ({
+		redirect:
+			typeof search.redirect === "string" && isLocalPath(search.redirect)
+				? search.redirect
+				: undefined,
+		error: typeof search.error === "string" ? search.error : undefined,
+	}),
+	// A signed-in visitor goes on to the app. When the session can't be read, the landing page still shows.
+	beforeLoad: async ({ context, search }) => {
+		const user = await context.queryClient
+			.ensureQueryData(currentUserQuery)
+			.catch(() => null);
+		if (user) {
+			throw redirect({ href: search.redirect ?? "/dashboard" });
+		}
+	},
+	component: Landing,
 });
 
-function Login() {
-	const navigate = useNavigate();
-	const [email, setEmail] = useState("");
-	const [password, setPassword] = useState("");
-	// Temporary (G1): G4 replaces this form with a Sign in button to /bff/login.
-	function handleSubmit(e: React.SyntheticEvent) {
-		e.preventDefault();
-		navigate({ to: "/dashboard" });
-	}
+function Landing() {
+	const { redirect, error } = Route.useSearch();
 
 	const features = [
 		{ icon: <CheckCircle size={15} />, text: m.login_car1() },
@@ -74,57 +98,23 @@ function Login() {
 						{m.login_subtitle()}
 					</p>
 
-					<form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
-						<div>
-							<label
-								htmlFor="login-email"
-								className="uppercase text-xs font-extrabold block mb-1.5 tracking-wider text-[#5A6B8A] dark:text-[#6B85AA]"
-							>
-								{m.login_email()}
-							</label>
-							<input
-								id="login-email"
-								type="email"
-								value={email}
-								onChange={(e) => setEmail(e.target.value)}
-								placeholder="mc.dupont@konbitek.ht"
-								required
-								className="w-full p-2.5 rounded-[9px] text-sm outline-none border border-[#DDE3F0] dark:border-[#172033] bg-[#F4F7FD] dark:bg-[#111E33] text-[#0F172A] dark:text-[#E0EAFF] placeholder:text-[#5A6B8A]/50 dark:placeholder:text-[#6B85AA]/50"
-							/>
-						</div>
-
-						<div>
-							<div className="flex justify-between mb-1.5">
-								<label
-									htmlFor="login-pass"
-									className="uppercase text-xs font-extrabold tracking-wider text-[#5A6B8A] dark:text-[#6B85AA]"
-								>
-									{m.login_password()}
-								</label>
-								<button
-									type="button"
-									className="text-xs text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-								>
-									{m.login_forgot()}
-								</button>
-							</div>
-							<input
-								id="login-pass"
-								type="password"
-								value={password}
-								onChange={(e) => setPassword(e.target.value)}
-								required
-								className="w-full p-2.5 rounded-[9px] text-sm outline-none border border-[#DDE3F0] dark:border-[#172033] bg-[#F4F7FD] dark:bg-[#111E33] text-[#0F172A] dark:text-[#E0EAFF]"
-							/>
-						</div>
-
-						<button
-							type="submit"
-							className="mt-1 w-full py-2.5 rounded-[9px] text-sm font-bold text-white bg-linear-to-r from-[#1D4ED8] to-[#6D28D9] hover:opacity-90 transition-opacity disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed"
+					{/* An unknown code shows the general message, never the parameter itself. */}
+					{error && (
+						<p
+							role="alert"
+							className="mb-4 rounded-lg border border-border bg-red-light px-3 py-2.5 text-sm text-red-text"
 						>
-							{m.login_submit()}
-						</button>
-					</form>
+							{messageForCode(error)}
+						</p>
+					)}
+
+					{/* A full-page navigation: the BFF signs in with Keycloak, then comes back to the page asked for (ADR-0006). */}
+					<a
+						href={signInUrl(localizeHref(redirect ?? "/dashboard"))}
+						className="flex min-h-11 w-full items-center justify-center rounded-[9px] text-sm font-bold text-white bg-linear-to-r from-[#1D4ED8] to-[#6D28D9] hover:opacity-90 transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+					>
+						{m.login_submit()}
+					</a>
 				</div>
 			</div>
 		</div>

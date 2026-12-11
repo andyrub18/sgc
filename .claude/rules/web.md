@@ -19,8 +19,8 @@ web/
   src/api/client.ts          openapi-fetch client `api` (X-CSRF header, 401 → /bff/login) and `unwrap()`
   src/api/errors.ts          `ApiError`, read from a ProblemDetails response
   src/api/error-messages.ts  error code → message, `errorMessage(error)`
-  src/test/                  test helpers: `stubFetch`, `json`, `problem`, `withQueryClient`
-  src/lib/                   framework-free utilities
+  src/test/                  test helpers: `stubFetch`, `json`, `problem`, `withQueryClient`, `renderApp` (the whole app at a path)
+  src/lib/                   framework-free utilities; `navigate.ts` has `assignLocation()`, the one full-page navigation
 ```
 
 ## Components and TypeScript
@@ -69,6 +69,7 @@ web/
   to the Host (`SGC_HOST_URL`, see `vite.config.ts`). The SPA calls only its own origin, never the Host's port.
 - Vitest + Testing Library: test behavior, not implementation. Mock the network at the fetch boundary (`stubFetch` in `src/test/fetch.ts`).
   TanStack Query re-renders a component only for the result properties it read while rendering: in `renderHook`, read them in the callback, as a component would.
+  jsdom can't navigate away from the page: mock `#/lib/navigate` and check the URL given to `assignLocation()`.
 - Few dependencies (`CLAUDE.md`, rule 7). Write small helpers in `src/lib/` rather than adding a package: class-name joining, debounce,
   date and number formatting (`Intl`), small hooks, simple UI primitives. Add a package only for a hard problem, and in the phase that uses it.
 - Dependencies use exact versions only. Check licenses against ADR-0015 before adding one.
