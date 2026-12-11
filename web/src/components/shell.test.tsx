@@ -152,7 +152,7 @@ describe("the shell", () => {
 
 		expect(document.body.textContent).toContain(
 			en.footer_credit
-				.replace("{company}", "Konbitek")
+				.replace("{company}", "Konbitèk")
 				.replace("{year}", String(new Date().getFullYear())),
 		);
 		screen.getByRole("button", { name: en.nav_openMenu });

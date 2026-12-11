@@ -1,7 +1,7 @@
 import { m } from "#/paraglide/messages";
 
 // A name, the same in every language.
-const company = "Konbitek";
+const company = "Konbitèk";
 
 export default function Footer() {
 	// A year, not a number: no thousands separator ("2 026" in French).
