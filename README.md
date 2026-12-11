@@ -125,13 +125,18 @@ Keycloak listens on `http://localhost:8180`.
 | Lint and format the web app | `npm run check` (in `web/`) |
 | Type-check, test, build the web app | `npm run typecheck`, `npm test`, `npm run build` (in `web/`) |
 | Regenerate the typed API client | `npm run api:gen` (in `web/`) |
+| Build the container images | `docker build --target sgc-migrations -t sgc-migrations .`, then `docker build -t sgc .` |
+| Smoke-test the images | `deploy/container/smoke-test.sh sgc sgc-migrations` (needs `curl` and `python3`) |
+
+The image build needs Docker Engine 25 or later, for the health check's start interval.
 
 ## Repository layout
 
 ```text
 backend/   .NET solution: host, modules, shared kernel, tests (added in Phase 0)
 web/       React single-page app; messages/ holds the French, Haitian Creole and English strings
-deploy/    Keycloak realm, PostgreSQL init scripts, later Compose and Helm (added in Phase 0)
+deploy/    Keycloak realm, PostgreSQL init scripts, the images' smoke test, later Compose and Helm (added in Phase 0)
+Dockerfile the container images: sgc (the Host, with the web app) and sgc-migrations
 docs/      product vision, architecture decisions, phase specs
 ```
 

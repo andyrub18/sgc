@@ -221,7 +221,8 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
 ## Migrations
 
 - `dotnet ef migrations add <Name> --project backend/src/Modules/<M>/Sgc.Modules.<M> --context <M>DbContext --output-dir Infrastructure/Migrations`
-- The module needs `Microsoft.EntityFrameworkCore.Design` (`PrivateAssets="all"`) and an `internal sealed` `IDesignTimeDbContextFactory<<M>DbContext>`
+- The module needs `Microsoft.EntityFrameworkCore.Design` (`PrivateAssets="all"`, with `<PrunePackageReference Remove="Microsoft.EntityFrameworkCore.Design" />`
+  next to it, since `Directory.Build.props` prunes it everywhere else; see Image) and an `internal sealed` `IDesignTimeDbContextFactory<<M>DbContext>`
   that builds options with `UseModulePostgres("Host=design-time", <M>DbContext.Schema)` and passes `new TenantContext()` (no tenant).
   The tools create the context through it; no database is needed.
 - EF generates migrations as `public` classes. Leave them so: the architecture test exempts `Migration` subclasses.
@@ -397,6 +398,25 @@ OpenTelemetry (C7) is set up by `AddServiceDefaults`, for the Host and the migra
 - Npgsql commands without a parent span (background polling) aren't recorded. Work that runs outside a request or a message, such as a job,
   starts a span from `SgcTelemetry.Source` so that its queries are, as each migration run does.
 - `/health/live` is the process alone. `/health/ready` runs every registered health check: register a check for each dependency the Host can't serve without.
+
+## Image
+
+The root `Dockerfile` (I6) builds two images from one build: `sgc`, the Host with the SPA in `wwwroot`, and `sgc-migrations`, the migration service.
+`deploy/container/smoke-test.sh` runs them on Postgres and checks them over HTTP. CI's `container` job runs it whenever a file the build reads changes:
+the backend, the web app, `deploy/`, `global.json`, `.editorconfig`, `LICENSE`, the `Dockerfile`, `.dockerignore` or the workflows.
+
+- The base is `aspnet:<version>-noble-chiseled`, pinned by version and digest: no shell, no package manager, the non-root user `app`.
+  It has no ICU or time zone data, so .NET runs with invariant globalization: format and parse with `CultureInfo.InvariantCulture`, and keep instants in UTC.
+  A feature that needs a language's formats or a time zone on the server (emails, reports) switches to the `-chiseled-extra` variant, which has both.
+- The smoke test runs the Host with a read-only file system (`--read-only`, a tmpfs on `/tmp`), without any Linux capability (`--cap-drop ALL`,
+  `no-new-privileges`). Write nothing to disk: state goes to Postgres.
+- The image's `HEALTHCHECK` runs `dotnet Sgc.Host.dll --health-check` (`HealthCheckCommand`, ServiceDefaults), which asks `http://127.0.0.1/health/live`
+  on the first port of `ASPNETCORE_HTTP_PORTS`, never through a proxy, and exits. Program.cs handles it first, before building anything.
+  Change the port with that variable, not `ASPNETCORE_URLS`. Host filtering runs before the health endpoints, so a restricted `AllowedHosts` keeps `127.0.0.1`.
+- The published output is trimmed by `Directory.Build.props`: libraries' satellite assemblies only in `en`, `fr` and `ht`, no XML documentation, and
+  `PrunePackageReference` for what WolverineFx.EntityFrameworkCore and JasperFx.RuntimeCompiler declare without loading it (EF Core Design,
+  the `Microsoft.CodeAnalysis` bundle). `PackageTests` fails when they come back in the Host or the migration service.
+  A prune changes the lock files only with `dotnet restore --force-evaluate`. Weasel loads NetTopologySuite when it starts, so that one stays.
 
 ## Tests
 

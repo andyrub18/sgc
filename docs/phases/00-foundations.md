@@ -1939,7 +1939,7 @@ Dockerfile
     - *misordered usings, which the build accepts: the backend failed at `dotnet format`, the web was skipped, the API drift passed, and `ci` failed;*
     - *a docs-only change: every job was skipped, and `ci` passed.*
   - *`main` requires the `ci` check once this is merged, and no review, since the owner merges their own pull requests (ADR-0018's follow-up; the owner's decision).*
-- [ ] **I6** `Dockerfile`, multi-stage: build the web app → `dotnet publish` the Host with the SPA in `wwwroot` → `aspnet:10.0` runtime image, non-root user, health check.
+- [x] **I6** `Dockerfile`, multi-stage: build the web app → `dotnet publish` the Host with the SPA in `wwwroot` → `aspnet:10.0` runtime image, non-root user, health check.
 
   *From I5: the image's CI moved here. Add a `container` job to `.github/workflows/ci.yml` that builds the image, under the same `changes` conditions
   (the backend, the web app, the Dockerfile), and add it to the `ci` job's `needs`, so that `main`'s required check covers it.*
@@ -1986,6 +1986,59 @@ Dockerfile
     - the `container` job reads the publish's `Sgc.Host.staticwebassets.endpoints.json` and fails on a route under `api/`, `bff/` or `_content/`;
     - the smoke test checks that `/` serves the SPA, that an `assets/` file is `immutable` and that `theme-init.js` is `no-cache`;
     - if the Dockerfile fills `wwwroot` before the build that writes the OpenAPI document, check that `v1.json` doesn't change.*
+
+  *Done 2026-12-11 (PR 2 of 2).*
+
+  - *The root `Dockerfile` builds two images: `sgc`, the Host with the SPA in `wwwroot`, and `sgc-migrations`, the migration service, run once per release
+    before the Host (the owner's decision). One build in four stages:*
+    - *the web app on `node:24.24.0-bookworm-slim`: `npm ci --ignore-scripts` (no package the build uses has an install script), `npm run build`, without `dist/.vite`;*
+    - *the backend on `sdk:10.0.405-noble`: the SPA copied into `wwwroot`, then a locked restore and the publish in one step, which lists, compresses
+      and tags each file for `MapStaticAssets`. One step, because the packages live only in BuildKit's cache, which it may empty between builds;*
+    - *both images on `aspnet:10.0.16-noble-chiseled`, with SGC's `LICENSE` in `/app`. Every base image is pinned by version and digest.*
+
+    *The build stages run on the builder's platform, and the output has no native code, so an arm64 image needs no emulation.*
+  - *Ubuntu chiseled has no shell and no package manager, and runs as the non-root user `app` (1654); the files belong to root.
+    It has no ICU or time zone data: .NET runs with invariant globalization, which the backend already assumes (the invariant culture, instants in UTC).
+    It has no Kerberos library either, so the image sets `PGGSSENCMODE=disable`: otherwise Npgsql's offer of GSS encryption logs an error at the first connection.*
+  - *The health check is the Host itself (the owner's decision). `HEALTHCHECK` runs `dotnet Sgc.Host.dll --health-check` (`HealthCheckCommand`, ServiceDefaults),
+    which Program.cs handles before building anything. It asks `http://127.0.0.1/health/live` on the first port of `ASPNETCORE_HTTP_PORTS` (8080), never through a proxy,
+    and exits with 0 on a 200, 1 otherwise. Docker runs it every 2 seconds while the Host starts, then every 30.
+    An install that restricts `AllowedHosts` keeps `127.0.0.1` in it: host filtering runs before the health endpoints.*
+  - *`Directory.Build.props` trims the published output, in every project, so that the tests run on the same packages:*
+    - *`PrunePackageReference` removes EF Core Design and the `Microsoft.CodeAnalysis` bundle, which WolverineFx.EntityFrameworkCore and JasperFx.RuntimeCompiler
+      declare without loading. Roslyn's workspaces, Visual Basic, MSBuild, Humanizer, System.Composition and Newtonsoft.Json go with them.
+      The modules keep EF Core Design for `dotnet ef`, by removing it from the list;*
+    - *without Design, nothing raised EF Core Relational to 10.0.16 any more: Npgsql asks for 10.0.15, and the Host then failed to load it.
+      `Directory.Packages.props` pins it;*
+    - *`PackageTests` fails if the pruned packages come back in the Host or the migration service, or if Roslyn's C# compiler goes;*
+    - *satellite assemblies only in `en`, `fr` and `ht` (twelve folders less), and no XML documentation;*
+    - *NetTopologySuite stays: Weasel's type mapper loads its `Geometry` type in a static constructor, and 163 integration tests failed without it.*
+
+    *Each publish went from 60 MB to 34 MB. The Host image is 162 MB unpacked (125 MB of base, 37 MB of SGC), about 71 MB to pull.*
+  - *`.dockerignore` is an allow-list: `global.json`, `.editorconfig` (the analyzers' settings, which the build treats as errors), `LICENSE`,
+    the backend's props and `src/`, and `web/`, without build output, installed packages or any secrets file (rule 9). The context is 2 MB.*
+  - *`deploy/container/smoke-test.sh` starts Postgres with `deploy/postgres/init`, runs the migrations, then the Host in Production on a read-only file system
+    (a tmpfs on `/tmp`), without any Linux capability and with `no-new-privileges`. The migrations run in Development, so that the seeders create the demo tenant: nothing else creates one yet (see Follow-ups).
+    It checks:*
+    - *both images run as a non-root user;*
+    - *the publish's list of files has nothing under `api/`, `bff/` or `_content/`;*
+    - *the image's health check passes, and `/health/ready` with the database;*
+    - *pages get `index.html` with `no-cache`, an `assets/` file is `immutable` and Brotli-compressed, `theme-init.js` is `no-cache`;*
+    - *an unknown `/api` route is a 404 `http.not_found`;*
+    - *the Host logged no error.*
+
+    *Three broken images made it fail: the migrations image in the Host's place, a port the mapping doesn't reach, and GSS encryption turned back on.*
+  - *CI's `container` job builds both images and runs the smoke test when what the build reads changes: the backend, the web app, `deploy/`, `global.json`,
+    `.editorconfig`, `LICENSE`, the `Dockerfile`, `.dockerignore` or the workflows. The `backend` job now runs for `.editorconfig` too.
+    `ci` needs it, and the run's summary shows the image sizes. Nothing is pushed.*
+  - *`v1.json` is the same when `wwwroot` holds the SPA: the image's publish writes the document after the SPA is in place, and its copy matched the committed one.*
+  - *Measured in the image, with 2 CPUs and 1 GB, Keycloak, and two real sign-ins (in Development, since the development realm runs over HTTP),
+    on a read-only file system, where Wolverine compiled its handler without writing anything:*
+    - *ready 3.1 s after `docker run`, healthy at 5.2 s; 78 MiB idle, 84 MiB after serving a page;*
+    - *the first audited event took 2.3 s from the sign-in to its append, while Wolverine compiled the handler; the second took 33 ms (1.3 s and 21 ms on 16 CPUs);*
+    - *264 MiB after the first sign-in, which also starts the OpenID Connect client, and no more after the second.*
+
+    *That doesn't call for pre-generated code yet (see Follow-ups).*
 - [ ] **I7** *(stretch)* License gate (NuGet and npm reports checked against ADR-0015). Playwright smoke test of the exit demo.
 
   *From G9: a short Node script drove the installed Chromium over the DevTools protocol (Node's built-in `WebSocket`) through sign-in and sign-out.
@@ -1998,6 +2051,8 @@ Dockerfile
   *From C6: the backend build writes `backend/artifacts/openapi/v1.json`, and `api:gen` reads it. After an endpoint change, commit both the document and `schema.d.ts`.*
 
   *From I5: say that CI (`.github/workflows/ci.yml`) runs the same checks on every pull request, and that `ci` is the check `main` requires.*
+
+  *From I6: the README's everyday commands list the image's build and its smoke test. Add them to `CLAUDE.md`'s Commands too.*
 - [ ] **J2** Add `PostToolUse` format hooks to `.claude/settings.json`: Biome for edited `web/**` files, `dotnet format whitespace --include <file>` for edited `.cs` files. Pipe-test them before committing.
 
 ## 5. Definition of done
@@ -2150,3 +2205,17 @@ Items discovered during Phase 0 that belong to later phases.
   G8 removed the template's manifest and logos, which nothing linked. Add a web manifest only if the product wants to be installable.
 - **Phase 1, CI's pinned actions.** `.github/workflows/ci.yml` pins GitHub's actions by commit (I5), so they get no fixes until someone updates them.
   Turn on Dependabot for `github-actions` only (`.github/dependabot.yml`, GitHub's own), or check the three releases at the start of each phase.
+  The `Dockerfile`'s base images (I6) are pinned the same way, by version and digest: add Dependabot's `docker` ecosystem with it,
+  since the runtime image's security fixes arrive as new digests.
+- **Before SaaS scales to zero, or when handlers multiply, Wolverine's pre-generated code (C5, measured at I6).** Wolverine compiles each message type's handler
+  at its first message after a start: 2.3 s on 2 CPUs, once per type and in the background, and Roslyn stays loaded with the memory it took.
+  Pre-generate it (`codegen write`, committed, with a CI drift check, and `TypeLoadMode.Static`), then prune Roslyn from the images (9.7 MB).
+- **The migration image's unused libraries (D2, C6, I6).** It carries Roslyn (9.7 MB, through `WolverineFx.RuntimeCompilation` in Shared.Infrastructure,
+  though the migration service handles no message), the OpenID Connect client (1.1 MB, through the Identity module), and OpenAPI with Scalar (2.6 MB).
+  A prune per project would fail at runtime while Shared.Infrastructure's code references them: move the OpenAPI code into the Host,
+  and the runtime compilation behind a call that only the Host makes.
+- **With the deployment tasks, publishing the images.** A registry, tags by version alongside the digest, amd64 and arm64 (the build stages already run
+  on the builder's platform), an SBOM and provenance attestations, and signing. The images carry SGC's `LICENSE` but not yet the notices
+  that the bundled MIT and Apache-2.0 packages require: generate a third-party notices file into `/app` (I7's license reports could produce it). TLS stays with a reverse proxy or Kestrel's configuration, with forwarded headers (above).
+- **When the server formats for a language or a time zone, the `-chiseled-extra` image.** The image has no ICU or time zone data (I6). Emails and reports
+  in a user's language, or dates in a tenant's time zone, need both: switch the runtime stage to `aspnet:…-noble-chiseled-extra`, which has them.
