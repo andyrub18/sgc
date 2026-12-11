@@ -550,3 +550,4 @@ export interface operations {
         };
     };
 }
+// Edited by hand: the API drift job must report it.
