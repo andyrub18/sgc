@@ -1,5 +1,5 @@
-using Microsoft.Extensions.Logging;
 using System.Net;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Sgc.Shared.Infrastructure.Http;
 using Sgc.Shared.Infrastructure.Messaging;
