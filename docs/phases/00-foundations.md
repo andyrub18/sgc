@@ -1911,6 +1911,34 @@ Dockerfile
 
   *Also from G3: `typecheck` needs `web/src/paraglide/`, which is gitignored and written only by Vite's Paraglide plugin (in `dev`, `build` and `test`).
   On a fresh checkout, run `test` or `build` before `typecheck`, or compile the messages first.*
+
+  *Done 2026-12-11.*
+
+  - *One workflow, `.github/workflows/ci.yml`, instead of `backend.yml` and `web.yml` (the owner's decision).
+    A workflow skipped by a path filter never reports, so a check it owns would hold up every pull request outside its paths, docs-only ones included.
+    Here a `changes` job reads the files a pull request changes (`git diff` against the merge commit's first parent, so no third-party action),
+    and each job runs only for its area. A job skipped by its condition counts as passing. A push to `main` runs every job.*
+  - *The jobs:*
+    - *`changes`: the backend is `backend/`, `deploy/` (the integration tests read the Keycloak realm and the Postgres roles there), `global.json`
+      and `.config/dotnet-tools.json`; the web app is `web/`. A change to `.github/workflows/` counts as both;*
+    - *`backend`: the SDK from `global.json` (ADR-0017), `dotnet tool restore`, restore (locked, since `Directory.Build.props` turns locked mode on when `CI` is true),
+      build (warnings are errors), `dotnet format --verify-no-changes` (CLAUDE.md's gate, beyond the spec: it catches import order, which the build doesn't),
+      then every test, the Testcontainers ones on the runner's Docker. The telemetry opt-outs are set for the whole workflow;*
+    - *`web`, on Node 24, the README's minimum: `npm ci`, check, test, typecheck (after the tests, which write `src/paraglide/`), build, size;*
+    - *`api-drift`, for either area: a fresh build of the Host writes the OpenAPI document, `api:gen` writes the client,
+      and `git diff --exit-code` on both must find nothing. The error says what to run and commit;*
+    - *`ci`: fails when a job failed or was cancelled. It's the only check `main` needs, so a job added later (I6's `container`) needs no settings change.*
+  - *Read-only permissions, no credentials kept by the checkout, cancellation of a pull request's older run, NuGet and npm caches keyed on the lock files,
+    and a time limit on each job. GitHub's own actions only, MIT, pinned by commit: `actions/checkout` v7.0.1, `actions/setup-dotnet` v6.1.0, `actions/setup-node` v7.2.0.*
+  - *setup-dotnet turns `rollForward: latestFeature` into the newest 10.0 SDK, as the CLI does locally: 10.0.405 on 2026-12-11, the development machine's.
+    That's ADR-0017's CI follow-up, done; the accepted ADR's text stays as it is.*
+  - *First run on this pull request: every job passed. Backend in about 3 minutes (944 tests), web in about 40 seconds, API drift in about 50.*
+  - *Checked on a throwaway draft pull request (#47, closed, its branch deleted), based on this branch so that it held only the breaks:*
+    - *a failing test, a Biome formatting error and a hand-edited `schema.d.ts`: the backend failed at the tests, the web at `npm run check`,
+      the API drift at its diff, and `ci` failed;*
+    - *misordered usings, which the build accepts: the backend failed at `dotnet format`, the web was skipped, the API drift passed, and `ci` failed;*
+    - *a docs-only change: every job was skipped, and `ci` passed.*
+  - *`main` requires the `ci` check once this is merged, and no review, since the owner merges their own pull requests (ADR-0018's follow-up; the owner's decision).*
 - [ ] **I6** `Dockerfile`, multi-stage: build the web app → `dotnet publish` the Host with the SPA in `wwwroot` → `aspnet:10.0` runtime image, non-root user, health check.
 
   *From I5: the image's CI moved here. Add a `container` job to `.github/workflows/ci.yml` that builds the image, under the same `changes` conditions
@@ -2099,3 +2127,5 @@ Items discovered during Phase 0 that belong to later phases.
   such as "Logs d'audit · SGC". Found by G8's review.
 - **With the product's branding, SGC's own favicon.** `web/public/favicon.ico` is still the React logo from the template.
   G8 removed the template's manifest and logos, which nothing linked. Add a web manifest only if the product wants to be installable.
+- **Phase 1, CI's pinned actions.** `.github/workflows/ci.yml` pins GitHub's actions by commit (I5), so they get no fixes until someone updates them.
+  Turn on Dependabot for `github-actions` only (`.github/dependabot.yml`, GitHub's own), or check the three releases at the start of each phase.
