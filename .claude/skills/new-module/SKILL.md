@@ -36,6 +36,8 @@ Below, `<Module>` is the module name given (**$ARGUMENTS**, PascalCase) and `<mo
    - `Infrastructure/<Module>DesignTimeDbContextFactory.cs`: an `internal sealed` `IDesignTimeDbContextFactory<<Module>DbContext>` returning
      `new(new DbContextOptionsBuilder<<Module>DbContext>().UseModulePostgres("Host=design-time", <Module>DbContext.Schema).Options, new TenantContext())`,
      and a `Microsoft.EntityFrameworkCore.Design` reference with `PrivateAssets="all"`, so that `dotnet ef migrations add` works.
+     Next to it, `<PrunePackageReference Remove="Microsoft.EntityFrameworkCore.Design" />`: `Directory.Build.props` prunes the package from every
+     other project (I6), and a direct reference to a pruned package fails the restore (NU1510);
 5. `<Module>Module.cs`, the only public implementation type besides message handler adapters (ADR-0019):
    - `Add<Module>Persistence(this IServiceCollection, IConfiguration)` registers the DbContext and the development seeders, and nothing else:
      it's all the migration service calls;

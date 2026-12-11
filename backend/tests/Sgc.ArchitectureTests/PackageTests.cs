@@ -73,6 +73,30 @@ public sealed class PackageTests
             "These packages are on ADR-0015's list to avoid. Use what the ADR names instead:" + Environment.NewLine + string.Join(Environment.NewLine, found));
     }
 
+    // I6: Directory.Build.props prunes what WolverineFx.EntityFrameworkCore and JasperFx.RuntimeCompiler declare without loading it (12 MB).
+    // A package that moves past a prune's version brings it all back into the image, with no error.
+    [Theory]
+    [InlineData("Sgc.Host.csproj")]
+    [InlineData("Sgc.MigrationService.csproj")]
+    public void TheShippedProjects_LeaveOutTheDesignTimePackages_ButKeepRoslynsCSharpCompiler(string project)
+    {
+        string[] designTime =
+        [
+            "Microsoft.EntityFrameworkCore.Design", "Microsoft.CodeAnalysis", "Microsoft.CodeAnalysis.Workspaces.Common",
+            "Microsoft.CodeAnalysis.Workspaces.MSBuild", "Microsoft.CodeAnalysis.VisualBasic", "Microsoft.Build.Framework", "Humanizer.Core",
+        ];
+        var packages = PackagesIn(LockFileOf(_projects.Single(path => Path.GetFileName(path) == project))).ToList();
+
+        var found = packages.Intersect(designTime, StringComparer.OrdinalIgnoreCase).ToList();
+        Assert.True(
+            found.Count == 0,
+            $"{project} ships design-time packages again: {string.Join(", ", found)}. Raise the PrunePackageReference versions in "
+                + "Directory.Build.props to the new ones, then run dotnet restore --force-evaluate.");
+
+        // Wolverine compiles its handlers with it (ADR-0019).
+        Assert.Contains("Microsoft.CodeAnalysis.CSharp", packages);
+    }
+
     private static bool IsBanned(string id) =>
         _banned.Any(banned => id.Equals(banned, StringComparison.OrdinalIgnoreCase) || id.StartsWith(banned + ".", StringComparison.OrdinalIgnoreCase));
 
