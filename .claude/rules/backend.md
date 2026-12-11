@@ -5,7 +5,7 @@ paths:
 
 # Backend conventions (.NET 10)
 
-Binding context: ADR-0002 (modules), 0004 (Postgres), 0005 (tenancy), 0007 (authz), 0010 (outbox), 0014 (audit), 0015 (licenses), 0019 (message handlers), 0022 (audit facts), 0023 (audit canonical form).
+Binding context: ADR-0002 (modules), 0004 (Postgres), 0005 (tenancy), 0007 (authz), 0010 (outbox), 0014 (audit), 0015 (licenses), 0019 (message handlers), 0022 (audit facts), 0023 (audit canonical form), 0024 (endpoints without a permission).
 
 ## Module layout
 
@@ -102,6 +102,8 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
     The only endpoints without a permission: `GET /bff/login` and `POST /bff/logout` (`AllowAnonymous()`), the health endpoints, the OpenAPI document
     outside Production, and Scalar in Development. `EndpointAuthorizationTests` (Sgc.IntegrationTests) reads the real Host's endpoints and fails on any other,
     `AllowAnonymous()` included: a new one needs an entry in its list, with the reason.
+    ADR-0024 sets when an endpoint may have one: it must answer without a session, read and change no tenant data but the caller's own session,
+    require `X-CSRF: 1` if it changes state, and stay out of Production if it describes the API. Any other endpoint without a permission needs a new ADR.
   - A permission is a constant in the module's Contracts: lowercase segments separated by dots, two or more, usually `<module>.<resource>.<action>`
     (`audit.read` has two). Name read permissions `….read`.
   - The module's `Add<Name>Module` registers each of its permissions in the catalog (D5): `services.AddPermissions(TenancyPermissions.BrandingRead, …)`.

@@ -1880,7 +1880,8 @@ Dockerfile
       warnings to the test's output when one is hard to diagnose;*
     - *[ADR-0007](../adr/0007-authorization-scoped-rbac-positions.md)'s list of endpoints without a permission names `/health*`, `/bff/login` and the
       OpenID Connect callbacks. The test also allows `POST /bff/logout` (D2) and, outside Production, the OpenAPI document and Scalar (C6), each with its reason.
-      The ADR is accepted, so only a new one can change its text: the owner's decision.*
+      Resolved the same day by [ADR-0024](../adr/0024-endpoints-without-a-permission.md), which amends ADR-0007: the conditions for an endpoint without a permission,
+      with the list kept in `EndpointAuthorizationTests`.*
 
 - [x] **I3 Unit tests:** canonical JSON golden files, hash chain, branding validation (contrast).
 
@@ -1931,7 +1932,8 @@ Dockerfile
   puts the app on another origin than the Host's.*
 
   *From I2: serving the SPA (`MapStaticAssets`, a fallback to `index.html`) adds endpoints without a permission, so `EndpointAuthorizationTests` fails
-  until its allow-list has an entry for them, with the reason. Make it a prefix or a predicate, as Scalar's is, since the assets' names change with each build.*
+  until its allow-list has an entry for them, with the reason. Make it a prefix or a predicate, as Scalar's is, since the assets' names change with each build.
+  [ADR-0024](../adr/0024-endpoints-without-a-permission.md) allows it, as long as the entry matches the built files only, never `/api` or `/bff`.*
 - [ ] **I7** *(stretch)* License gate (NuGet and npm reports checked against ADR-0015). Playwright smoke test of the exit demo.
 
   *From G9: a short Node script drove the installed Chromium over the DevTools protocol (Node's built-in `WebSocket`) through sign-in and sign-out.
