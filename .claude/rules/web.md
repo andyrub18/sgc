@@ -59,8 +59,14 @@ web/
 ## i18n
 
 - Every user-facing string, including `aria-label`, `placeholder`, `title`, toasts and empty states, comes from `m.<key>()`.
-- Keys follow the existing style `<area>_<name>` (`nav_dashboard`, `c_save`, `toast_saved`, `cols_title`).
-- Add each key to **all three** files in the same change. Placeholders (`{name}`) must match across languages.
+- Keys follow the existing style `<area>_<name>` (`nav_dashboard`, `c_save`, `audit_col_when`, `settings_saved`).
+- Add each key to **all three** files in the same change, at the same place. Placeholders (`{name}`) must match across languages.
+  Remove a key when the code stops using it.
+- A sentence is one message, with placeholders for what changes (`tour_progress`: `Étape {step} sur {total}`), never fragments joined in JSX:
+  word order differs between languages.
+- `src/messages.test.ts` checks the three files (same keys in the same order, same placeholders, no blank message, every key used as `m.<key>`)
+  and that no component writes text of its own: JSX text, or a literal `aria-label`, `title`, `placeholder`, `alt`…
+  Only `SGC` and the logo's `S` are the same in every language.
 - Haitian Creole drafted by an agent is listed in the PR description under **"Creole review needed"**.
 - Dates and numbers use `Intl` with the active locale (`getLocale()`), through `formatDateTime()` and `formatNumber()` (`src/lib/format.ts`),
   which give Haitian Creole Haiti's French formats. Never a bare `toLocaleDateString()`.

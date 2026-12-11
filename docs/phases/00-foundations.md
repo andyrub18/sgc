@@ -1512,7 +1512,7 @@ Dockerfile
     - *no console error. Screenshots at 1280 and 375 px;*
     - *the branding and the tour are left as they were.
       The admin's theme preference is now `light`, where it was unset: the API can set a theme but not unset one.*
-- [ ] **G8** i18n: every new string in `fr`, `ht`, `en`. HT strings drafted by an agent are listed in the PR under **"Creole review needed"**.
+- [x] **G8** i18n: every new string in `fr`, `ht`, `en`. HT strings drafted by an agent are listed in the PR under **"Creole review needed"**.
 
   *From C4: a backend test lists every error code (the `static readonly Error` fields of each module's `<Name>Errors`), the modules' validation codes
   (its `const string` fields) and `ValidationCodes`, then fails when `web/messages/{fr,ht,en}.json` lacks a message for one.
@@ -1535,6 +1535,45 @@ Dockerfile
   included, and a web test keeps it and the three files in step. The `http.<reason>` codes are open-ended, one per status the framework sets:
   G3 has messages for `http.bad_request`, `http.not_found` and `http.internal_server_error`. Decide which others the test requires.
   Any code without a message shows `err_unknown`.*
+
+  *Done (2026-12-11):*
+
+  - *`ErrorMessagesTests` (`Sgc.ArchitectureTests`, 10 tests) finds the codes in the SGC assemblies:*
+    - *every `static readonly Error` field, wherever it is: the modules' `<Name>Errors`, and Shared.Infrastructure's
+      `tenancy.tenant.not_found`, `csrf.header_missing` and `authorization.permission_missing`;*
+    - *the `const string` codes of the `<Name>Errors` classes and of `ValidationCodes`;*
+    - *the codes of the statuses the framework sets that a user can meet, from `ErrorHandlingExtensions.DefaultCode`: 400, 404 and 500.
+      A 401 sends the SPA to sign-in, and a 405 or a 415 comes only from a client bug: they show `err_unknown`.
+      A feature that lets users meet another status (413 with uploads, 429 with rate limiting) adds it, with its messages.
+      `Sgc.Shared.Infrastructure` now shows its internals to `Sgc.ArchitectureTests` for `DefaultCode`.*
+  - *It fails when a code has no message in one of `web/messages/{fr,ht,en}.json`, when two codes share a key,
+    and when an `err_` message has no code (besides `err_unknown` and the client's `network.unreachable`).*
+  - *Two rules make sure no code escapes it, read from the IL with Mono.Cecil:*
+    - *an `Error` is created only in a static field's initializer;*
+    - *`ValidationErrors.Add` gets a constant code the test knows.*
+  - *`web/src/messages.test.ts` (19 tests):*
+    - *the three files have the same keys in the same order (French had `nav_audit` elsewhere), the same placeholders, and no blank message;*
+    - *every key is used as `m.<key>`;*
+    - *no component writes text of its own. It parses each `.tsx` with the TypeScript compiler, already a dev dependency, and finds JSX text,
+      literal `aria-label`, `title`, `placeholder`, `alt` and the like, and strings or templates as an element's child.
+      Only `SGC` and the logo's `S` are the same in every language.*
+  - *Removed 56 messages the code didn't use, prototype leftovers (`nav_sops`, `c_approve`, `stats_*`, `cols_*`, `toast_*`…).
+    The phases that need them write their own. 100 messages remain, all used. The bundle doesn't change, since the build already left them out.*
+  - *Two sentences were fragments joined in JSX, whose word order can't change with the language. Each is now one message:*
+    - *the tour's `tour_progress` ("Étape {step} sur {total}", with `formatNumber`) replaces `tour_step` and `tour_of`;*
+    - *the footer's `footer_credit` ("Développé par {company} · © {year} · Tous droits réservés") replaces `footer_developedBy` and `footer_rights`.
+      The company's name is no longer bold.*
+  - *Removed `web/public/manifest.json` ("Create TanStack App Sample"), which nothing linked, and its two React logos.*
+  - *A review of the whole SPA (the `i18n-reviewer` agent, then checked) found no other hardcoded text. Every date and number goes through `lib/format.ts`,
+    and `<html lang>` follows the locale.*
+  - *Mutation testing: 18 of 18 changes made a test fail:*
+    - *in the message files: a key, a placeholder, a blank or padded message, an unused key;*
+    - *in components: text, attributes, a string and a template;*
+    - *in the error messages: missing or orphan ones, an `Error` in a property, a new code without messages,
+      and a validation code that isn't a known constant.*
+  - *Checked:*
+    - *web: `check`, `typecheck`, `test` (259 tests), `build` and `size` pass (landing 115.2 KB, dashboard 126.3 KB, CSS 6.2 KB);*
+    - *backend: `build` and `format` pass, `Sgc.ArchitectureTests` (51) and `Sgc.Shared.Tests` (289).*
 - [x] **G9** Dev proxy: Vite proxies `/api`, `/bff`, `/signin-oidc`, `/signout-callback-oidc` to the Host URL injected by the AppHost (with a documented fallback).
 
   *From H1: the AppHost has no web resource yet, since the web app can't run before G1. Add it with G1 or here, with `WithReference` to the Host
@@ -1938,3 +1977,8 @@ Items discovered during Phase 0 that belong to later phases.
   load together with the first page, the lazy pages' too: 98 messages, 20.6 KB minified, now in the entry chunk since `__root`'s not-found page reads `m`.
   Importing the audit pages' messages by name (`import { audit_caption } from "#/paraglide/messages"`) changed nothing while other modules still read `m`.
   Moving every module off `m` is the likely fix: measure it on the whole app before deciding.
+- **When the shell gets its next pages, a title per page.** `index.html`'s `<title>SGC</title>` is the only title: every page has the same one,
+  so a screen reader's user, and anyone with several tabs, can't tell pages apart (WCAG 2.2, 2.4.2). Give each route a title from a message,
+  such as "Logs d'audit · SGC". Found by G8's review.
+- **With the product's branding, SGC's own favicon.** `web/public/favicon.ico` is still the React logo from the template.
+  G8 removed the template's manifest and logos, which nothing linked. Add a web manifest only if the product wants to be installable.
