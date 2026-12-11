@@ -1,3 +1,4 @@
+import { useSuspenseQuery } from "@tanstack/react-query";
 import {
 	createFileRoute,
 	type ErrorComponentProps,
@@ -12,8 +13,15 @@ import Footer from "#/components/Footer";
 import ProductTour from "#/components/ProductTour";
 import Sidebar from "#/components/SideBar";
 import TopBar from "#/components/TopBar";
-import { currentUserQuery, useCurrentUser } from "#/features/session/queries";
-import { markTourCompleted, stubUser } from "#/features/session/stub";
+import {
+	addressInSavedLanguage,
+	useSavedTheme,
+} from "#/features/session/preferences";
+import {
+	currentUserQuery,
+	useUpdatePreferences,
+} from "#/features/session/queries";
+import { assignLocation } from "#/lib/navigate";
 import { m } from "#/paraglide/messages";
 
 // The shell is for signed-in users (ADR-0006). An anonymous visitor goes to the landing page, whose Sign in button
@@ -24,23 +32,27 @@ export const Route = createFileRoute("/_main")({
 		if (!user) {
 			throw redirect({ to: "/", search: { redirect: location.href } });
 		}
+		// The language the user saved wins over the page's: the page loads again in it. Until the browser leaves,
+		// the route stays pending, so the shell never shows in the other language.
+		const address = addressInSavedLanguage(user);
+		if (address !== undefined) {
+			assignLocation(address);
+			await new Promise<never>(() => {});
+		}
 	},
-	loader: () => ({ tourCompleted: stubUser.tourCompleted }),
 	component: AuthenticatedLayout,
 	errorComponent: SessionError,
 });
 
 function AuthenticatedLayout() {
-	const { tourCompleted } = Route.useLoaderData();
-	const { data: user } = useCurrentUser();
+	// The guard loaded the user, so this doesn't suspend.
+	const { data: user } = useSuspenseQuery(currentUserQuery);
 	const router = useRouter();
+	const preferences = useUpdatePreferences();
 	const [sideBarOpen, setSideBarOpen] = useState(false);
-	const [tourOpen, setTourOpen] = useState(!tourCompleted);
-
-	async function handleTourClose() {
-		setTourOpen(false);
-		await markTourCompleted();
-	}
+	// The tour opens by itself until the user has finished or skipped it once.
+	const [tourOpen, setTourOpen] = useState(user?.tourCompleted === false);
+	useSavedTheme(user);
 
 	// The session ended while the app was open (it expired, or the user signed out in another tab): the user query notices
 	// when it refetches, as it does when the window regains focus. Running the guard again sends the user to the landing page.
@@ -50,9 +62,19 @@ function AuthenticatedLayout() {
 
 	if (user === null) return null;
 
+	// Saved once, so it doesn't open by itself again. If saving fails, it opens again on the next visit.
+	const handleTourClose = () => {
+		setTourOpen(false);
+		if (!user.tourCompleted) preferences.mutate({ tourCompleted: true });
+	};
+
 	return (
 		<div className="flex h-screen">
-			<Sidebar open={sideBarOpen} onClose={() => setSideBarOpen(false)} />
+			<Sidebar
+				user={user}
+				open={sideBarOpen}
+				onClose={() => setSideBarOpen(false)}
+			/>
 			<div className="flex flex-col flex-1">
 				<TopBar
 					onMenuOpen={() => setSideBarOpen(true)}

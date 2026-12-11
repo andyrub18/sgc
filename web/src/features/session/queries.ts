@@ -61,13 +61,28 @@ export function useSignOut() {
 	return useMutation({ mutationFn: () => signOut() });
 }
 
-/** Saves the user's language, theme or tour state (`PATCH /api/v1/me/preferences`), then reloads the user, who carries them. */
+/**
+ * Saves the user's language, theme or tour state (`PATCH /api/v1/me/preferences`), then reloads the user, who carries them.
+ * The user keeps what was saved even if reloading fails, so the shell never shows the choice from before.
+ */
 export function useUpdatePreferences() {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn: (preferences: UpdatePreferencesRequest) =>
 			unwrap(api.PATCH("/api/v1/me/preferences", { body: preferences })),
-		onSuccess: () =>
-			queryClient.invalidateQueries({ queryKey: sessionKeys.user() }),
+		onSuccess: (_, preferences) => {
+			// A preference left out, or null, keeps its value (D3).
+			queryClient.setQueryData<CurrentUser | null>(
+				sessionKeys.user(),
+				(user) =>
+					user && {
+						...user,
+						locale: preferences.locale ?? user.locale,
+						theme: preferences.theme ?? user.theme,
+						tourCompleted: preferences.tourCompleted ?? user.tourCompleted,
+					},
+			);
+			return queryClient.invalidateQueries({ queryKey: sessionKeys.user() });
+		},
 	});
 }

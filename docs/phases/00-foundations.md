@@ -1306,7 +1306,7 @@ Dockerfile
     - *the SideBar's button posts `/bff/logout` and lands on `/`. Then `/bff/user` answers 401, signing in again shows Keycloak's login form,
       and the guard is back;*
     - *`?error=identity.user.deactivated` shows its message, and an unknown code the general one. The only console error is G5's duplicate key.*
-- [ ] **G5** Layout:
+- [x] **G5** Layout:
   - Sidebar and TopBar use the real user and tenant; product tour completion goes through `PATCH /me/preferences`;
   - the nav shows only *Dashboard*, *Audit*, *Settings* (other items come back with their phases).
 
@@ -1323,6 +1323,41 @@ Dockerfile
   *From G4: the SideBar's name and the tour preference still come from `features/session/stub.ts`: delete it. `_main`'s layout already reads
   `useCurrentUser()`, which `beforeLoad` filled. The menu buttons' `aria-label`s are hardcoded in French ("Ouvrir le menu" in `TopBar.tsx`,
   "Fermer le menu" in `SideBar.tsx`), from the prototype: give them messages.*
+
+  *Done 2026-12-11.*
+  - *SideBar: the organization's name heads it, from `/bff/user`'s `tenant`, above "SGC". "BY KONBITEK" is gone, since the footer says who
+    develops SGC. Below the nav: the user's initials, name and email (the email only when it isn't the name). The role badge is gone too:
+    `/bff/user` gives permissions, not roles, which come from SGC in Phase 1. `RoleBadge` and `RoleKey` are deleted.*
+  - *Nav: Dashboard and Audit, then Settings. `Link` marks the current page (`aria-current`, sub-pages included) and styles it. `/audit` and
+    `/settings` are routes with only their heading, for G6 (see G6). The other items' messages, and their tour steps', stay for their phases.*
+  - *Tour: it opens by itself while `tourCompleted` is false. Finishing or skipping it saves `{ "tourCompleted": true }`, once: taking it again
+    from the TopBar saves nothing. If saving fails, it opens again on the next visit. Four steps, each with its own key: Dashboard, Audit, Settings,
+    and a last one. The last step and its button no longer talk about creating a document, which Phase 0 can't do.*
+  - *Language and theme, saved and applied (the project owner, 2026-12-10):*
+    - *the TopBar's switchers save first (`PATCH /api/v1/me/preferences`) and are disabled meanwhile. A saved language loads the page again in it;
+      a saved theme applies. When saving fails, nothing changes and a toast says why;*
+    - *a saved language wins over the page's: `_main`'s guard loads the page again in it, and stays pending meanwhile, so the shell never shows
+      in the other language. A saved theme replaces the browser's (`useSavedTheme`). Null keeps today's behavior;*
+    - *on the landing page, nobody is signed in: the switchers apply at once and save nothing, as before;*
+    - *a browser that has never seen the user shows its own theme until `/bff/user` answers.*
+  - *`useUpdatePreferences()` puts what was saved in the cached user before reloading it, so a failed reload doesn't bring back the old choice.*
+  - *`stub.ts` is deleted. The layout reads the user with `useSuspenseQuery`: the guard loaded it.*
+  - *Messages: the menu buttons, the theme toggle (which now says which theme it switches to), the footer and the toast's close button.
+    12 new messages, and `tour_finish` and `tour_ready_desc` reworded, in `fr`, `en` and `ht` (HT drafted, for review). The menu buttons are
+    44 px. `Toast` used a border token that doesn't exist (`border-border-col`), now `border-border`.*
+  - *Bundle: landing 112.0 KB (was 114.5: the tour's old steps left the shared messages chunk), dashboard 121.3 KB (was 120.5), CSS 5.8 KB.*
+  - *Tests: `src/components/shell.test.tsx` (20 tests: the SideBar, the nav, the tour, the theme and the language) renders the whole app with
+    `renderApp`. `src/lib/initials.test.ts` (9), and one more for `useUpdatePreferences()`. Mutation testing: 40 of 42 changes made a test fail.
+    The two left change nothing a test can see: dropping the email's `null` check only renders an empty line (TypeScript needs the check),
+    and dropping the active link's classes changes only its look (checked in the browser).*
+  - *Checked: `check`, `typecheck`, `test` (136 tests), `build` and `size` pass. End to end with `dotnet run --project backend/src/Sgc.AppHost`,
+    in headless Chromium over the DevTools protocol, as `author@demo.test` (the exit demo's accounts are left as they were):*
+    - *the SideBar shows `Organisation démo` and the user's email; the nav lists the three pages, the dashboard's marked and styled as current;*
+    - *the tour opens, visits `/audit`, `/settings` and `/dashboard`, and finishing it answers 204; after a reload, it doesn't open again;*
+    - *the dark theme applies once saved, and again after clearing the browser's storage;*
+    - *switching to English loads `/en/dashboard`, footer included, and then `/settings` loads as `/en/settings`;*
+    - *signed out, the landing page's switchers apply at once and save nothing. No console error: the duplicate key from G2 is gone.*
+    - *The API can't set a preference back to null, so `author@demo.test` is left with `fr`, `light` and the tour completed.*
 - [ ] **G6** Pages:
   - Dashboard (welcome plus tenant name);
   - Settings → Branding (TanStack Form; read-only without permission);
@@ -1347,6 +1382,9 @@ Dockerfile
 
   *From G4: only `/dashboard` exists under `_main`. Any other path, such as `/audit` today, shows TanStack Router's default not-found page,
   in English and outside the guard. Give `__root` a `notFoundComponent` with messages.*
+
+  *From G5: `_main/audit.tsx` and `_main/settings.tsx` exist, with only their heading, so that the nav and the tour stay in the shell.
+  Build the pages in them. The TopBar already shows each page's title in an `h1`, as the dashboard's own heading does: keep one `h1` per page.*
 - [ ] **G7** Theming: tenant accent color as a CSS variable. Remove the hardcoded hex colors from the landing page (use tokens from `styles.css`).
 
   *From E2: the API accepts an accent when white **or** near-black (`#0f172a`) text on it reaches 4.5:1, so write on the accent in whichever of the two
@@ -1354,6 +1392,9 @@ Dockerfile
   (links, `--accentT`), the API doesn't guarantee 4.5:1: check that case here.*
 
   *From D5: the accent is `/bff/user`'s `tenant.accentColor`.*
+
+  *From G5: hex colors remain outside the landing page too: the TopBar's buttons (tour, language, theme), the SideBar's logo and `Avatar`.
+  Those three TopBar buttons are also 32 px high, below `docs/UI.md`'s 44 px touch targets.*
 - [ ] **G8** i18n: every new string in `fr`, `ht`, `en`. HT strings drafted by an agent are listed in the PR under **"Creole review needed"**.
 
   *From C4: a backend test lists every error code (the `static readonly Error` fields of each module's `<Name>Errors`), the modules' validation codes
@@ -1706,7 +1747,7 @@ Items discovered during Phase 0 that belong to later phases.
   to form endpoints, and the Host has no antiforgery middleware. `X-CSRF: 1` is SGC's defence (ADR-0006), so such endpoints call `.DisableAntiforgery()`; decide it with the first upload.
 - **When tenants get settings (Phase 1 or 5), session lifetimes per tenant.** ADR-0006 makes the 8-hour idle time and the 12-hour cap configurable per tenant.
   D2 reads them from the Host's settings (`Bff:SessionIdleTimeout`, `Bff:SessionAbsoluteTimeout`) for every tenant.
-- **Before G9, sign-out as a form POST.** `POST /bff/logout` returns Keycloak's end-session URL with the ID token in its query string (ADR-0021),
+- **With the security headers, sign-out as a form POST.** `POST /bff/logout` returns Keycloak's end-session URL with the ID token in its query string (ADR-0021),
   so it can stay in the browser's history and in proxy logs. RP-Initiated Logout also accepts a form POST: the Host would return the endpoint and its parameters,
   and the SPA would submit a form, which needs `form-action` to allow Keycloak's origin in the CSP (ADR-0006).
 - **Phase 1, invitations: who may sign in.** D3 creates every user that Keycloak signs in, while ADR-0006 rejects "a user who isn't invited/active in SGC".

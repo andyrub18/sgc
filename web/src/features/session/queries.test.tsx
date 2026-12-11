@@ -136,6 +136,34 @@ describe("useUpdatePreferences", () => {
 		]);
 	});
 
+	it("keeps what was saved when reloading the user fails", async () => {
+		let saved = false;
+		stubFetch(({ method }) => {
+			if (method === "PATCH") {
+				saved = true;
+				return new Response(null, { status: 204 });
+			}
+			return saved
+				? problem(400, "http.bad_request")
+				: json(200, { ...user, locale: "ht" });
+		});
+		const { queryClient, wrapper } = withQueryClient();
+		const { result } = renderHook(
+			() => ({ user: useCurrentUser(), update: useUpdatePreferences() }),
+			{ wrapper },
+		);
+		await waitFor(() => expect(result.current.user.isSuccess).toBe(true));
+
+		await result.current.update.mutateAsync({ theme: "dark", locale: null });
+
+		// A preference left out, or null, keeps its value.
+		expect(queryClient.getQueryData(currentUserQuery.queryKey)).toEqual({
+			...user,
+			locale: "ht",
+			theme: "dark",
+		});
+	});
+
 	it("keeps the user when saving fails", async () => {
 		const sent = stubFetch(({ method }) =>
 			method === "PATCH"

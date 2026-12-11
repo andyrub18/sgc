@@ -11,7 +11,9 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as MainRouteImport } from './routes/_main'
+import { Route as MainAuditRouteImport } from './routes/_main/audit'
 import { Route as MainDashboardRouteImport } from './routes/_main/dashboard'
+import { Route as MainSettingsRouteImport } from './routes/_main/settings'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -22,32 +24,54 @@ const MainRoute = MainRouteImport.update({
   id: '/_main',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MainAuditRoute = MainAuditRouteImport.update({
+  id: '/audit',
+  path: '/audit',
+  getParentRoute: () => MainRoute,
+} as any)
 const MainDashboardRoute = MainDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
   getParentRoute: () => MainRoute,
 } as any)
+const MainSettingsRoute = MainSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => MainRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/audit': typeof MainAuditRoute
   '/dashboard': typeof MainDashboardRoute
+  '/settings': typeof MainSettingsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/audit': typeof MainAuditRoute
   '/dashboard': typeof MainDashboardRoute
+  '/settings': typeof MainSettingsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_main': typeof MainRouteWithChildren
+  '/_main/audit': typeof MainAuditRoute
   '/_main/dashboard': typeof MainDashboardRoute
+  '/_main/settings': typeof MainSettingsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/dashboard'
+  fullPaths: '/' | '/audit' | '/dashboard' | '/settings'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/dashboard'
-  id: '__root__' | '/' | '/_main' | '/_main/dashboard'
+  to: '/' | '/audit' | '/dashboard' | '/settings'
+  id:
+    | '__root__'
+    | '/'
+    | '/_main'
+    | '/_main/audit'
+    | '/_main/dashboard'
+    | '/_main/settings'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -71,6 +95,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MainRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_main/audit': {
+      id: '/_main/audit'
+      path: '/audit'
+      fullPath: '/audit'
+      preLoaderRoute: typeof MainAuditRouteImport
+      parentRoute: typeof MainRoute
+    }
     '/_main/dashboard': {
       id: '/_main/dashboard'
       path: '/dashboard'
@@ -78,15 +109,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MainDashboardRouteImport
       parentRoute: typeof MainRoute
     }
+    '/_main/settings': {
+      id: '/_main/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof MainSettingsRouteImport
+      parentRoute: typeof MainRoute
+    }
   }
 }
 
 interface MainRouteChildren {
+  MainAuditRoute: typeof MainAuditRoute
   MainDashboardRoute: typeof MainDashboardRoute
+  MainSettingsRoute: typeof MainSettingsRoute
 }
 
 const MainRouteChildren: MainRouteChildren = {
+  MainAuditRoute: MainAuditRoute,
   MainDashboardRoute: MainDashboardRoute,
+  MainSettingsRoute: MainSettingsRoute,
 }
 
 const MainRouteWithChildren = MainRoute._addFileChildren(MainRouteChildren)

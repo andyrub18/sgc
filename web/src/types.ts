@@ -33,7 +33,6 @@ export type ButtonVariant =
 // ─── Badge keys ──────────────────────────────────────────────────────────────
 export type StatusKey = "draft" | "under_revision" | "published" | "archived";
 export type PriorityKey = "Urgente" | "Haute" | "Normale";
-export type RoleKey = "Admin" | "Éditeur" | "Lecteur";
 
 // ─── Workflow item ────────────────────────────────────────────────────────────
 export type WfItem = {
