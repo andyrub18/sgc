@@ -2124,7 +2124,26 @@ Dockerfile
     `Sgc.ServiceDefaults`, the API document, `web/scripts/` and `web/e2e/`, the waivers, CI. TipTap is left out until Phase 2 adds it;*
   - *the README's Getting started section no longer says that the steps work only once Phase 0 is complete, and its layout loses the "(added in Phase 0)" notes;*
   - *`.claude/rules/web.md`: the license gate next to its license check, and what the Playwright test relies on.*
-- [ ] **J2** Add `PostToolUse` format hooks to `.claude/settings.json`: Biome for edited `web/**` files, `dotnet format whitespace --include <file>` for edited `.cs` files. Pipe-test them before committing.
+- [x] **J2** Add `PostToolUse` format hooks to `.claude/settings.json`: Biome for edited `web/**` files, `dotnet format whitespace --include <file>` for edited `.cs` files. Pipe-test them before committing.
+
+  *Done 2026-12-12. One hook on `Edit|MultiEdit|Write` runs `.claude/hooks/format-edited-file.mjs`, which reads the edited path from the hook's JSON and picks the formatter:*
+
+  - *a file under `web/`: `biome check --write --linter-enabled=false`, so format and import sorting, which `npm run check` would otherwise refuse.
+    Not the linter's safe fixes: tried on a scratch file, `--write` turned a `let` into `const`, which breaks the next edit when that edit reassigns the variable.
+    Biome's includes (`web/biome.json`) decide the files: `package.json`, with its 4-space indent, is left alone;*
+  - *a `.cs` file under `backend/`: `dotnet format whitespace backend --folder --include <file>`. It gives the same result as with `Sgc.slnx`,
+    from the same `.editorconfig`, in 1.8 seconds instead of 8.6, since it loads no project;*
+  - *any other file, and a file outside the repository: nothing.*
+
+  *In Node rather than a shell line with `jq`: the project already needs Node, `jq` isn't on every machine, and the path goes to the formatters as an argument, never through a shell.
+  A file that doesn't parse yet, mid-change, stays as it is without a message; a missing formatter (Biome before `npm ci`, `dotnet` off the `PATH`) exits 1 with one line for the user.*
+
+  *Pipe-tested with the hook's JSON on stdin: a web file and a `.cs` file each made untidy came back byte for byte, paths with spaces, `package.json`,
+  `docs/vision.md`, a file outside the repository, a broken TypeScript and a broken C# file, no `file_path`, Biome and `dotnet` missing,
+  and no `CLAUDE_PROJECT_DIR`. Then, in a Claude Code session, an Edit that put single quotes in `src/lib/format.ts` and one that doubled a space in a C# class declaration:
+  the hook undid both, and Claude Code saw the change, so the next Edit doesn't fail on a stale file.*
+
+  *Also changed: `CLAUDE.md`'s Agent tooling names the hook.*
 
 ## 5. Definition of done
 
