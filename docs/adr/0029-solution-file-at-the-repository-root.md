@@ -50,7 +50,7 @@
 - One more .NET file at a root that also hosts web tooling (ADR-0003 already names mixed tooling as a cost).
 - `backend/` alone no longer opens as a solution: an editor opened on that folder finds none.
 - A new project is added with its `backend/…` path, and a new root file joins `Solution Items` by hand.
-- The file's history continues under a new path (`git log --follow Sgc.slnx`).
+- Git records a new file, not a rename, because every project line changed. The earlier history is under the old path (`git log -- backend/Sgc.slnx`).
 
 ### Follow-ups
 
