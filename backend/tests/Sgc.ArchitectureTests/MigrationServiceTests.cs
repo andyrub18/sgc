@@ -1,3 +1,5 @@
+using Sgc.Shared.Infrastructure.Persistence;
+
 namespace Sgc.ArchitectureTests;
 
 /// <summary>
@@ -44,6 +46,25 @@ public sealed class MigrationServiceTests
             + Environment.NewLine + string.Join(Environment.NewLine, violations));
     }
 
+    // Phase 1 task A2: a seeder of the development tenant runs in the Host, as sgc_app. Registered in Add<Name>Persistence, which the migration service
+    // calls, it would run there too, as sgc_migrator, which bypasses row-level security. No module has one before task D1: each new one meets the rule.
+    [Fact]
+    public void SeedersOfTheDevelopmentTenant_AreRegisteredOnlyInAModulesAddModule()
+    {
+        var register = $"{typeof(DevelopmentTenantSeederRegistration).FullName}::{nameof(DevelopmentTenantSeederRegistration.AddDevelopmentTenantSeeder)}";
+
+        var violations = SgcAssemblies.Paths
+            .SelectMany(MethodCalls.InFile)
+            .Where(call => call.Member == register && !IsAModulesAddModule(call.Method))
+            .Select(call => $"{call.Method} calls AddDevelopmentTenantSeeder")
+            .ToList();
+
+        Assert.True(
+            violations.Count == 0,
+            "Only a module's Add<Name>Module registers a seeder of the development tenant, so that the migration service never runs it:"
+            + Environment.NewLine + string.Join(Environment.NewLine, violations));
+    }
+
     [Fact]
     public void TheMigrationService_RegistersOnlyTheModulesPersistence()
     {
@@ -51,5 +72,17 @@ public sealed class MigrationServiceTests
 
         Assert.NotEmpty(moduleCalls); // the rule would pass vacuously if Program.cs moved
         Assert.All(moduleCalls, call => Assert.Matches(@"::Add[A-Za-z]+Persistence$", call.Member));
+    }
+
+    // Sgc.Modules.<Name>.<Name>Module::Add<Name>Module, and nothing else: not Add<Name>Persistence, nor a helper it calls.
+    private static bool IsAModulesAddModule(string method)
+    {
+        if (method.Split("::") is not [var type, var name] || !type.StartsWith(ModuleNamespacePrefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var module = type[ModuleNamespacePrefix.Length..].Split('.')[0];
+        return type == $"{ModuleNamespacePrefix}{module}.{module}Module" && name == $"Add{module}Module";
     }
 }

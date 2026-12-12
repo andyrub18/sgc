@@ -198,7 +198,7 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
 - Entity configuration goes in `IEntityTypeConfiguration<T>` classes, or in the `ConfigureModel` override. `OnModelCreating` is sealed.
 - Tenancy (ADR-0005) is automatic. Every `ITenantOwned` entity gets the named `"tenant"` query filter, and its `TenantId` becomes a concurrency token
   (UPDATE and DELETE also match the original tenant). Every connection EF Core opens gets `app.tenant_id` for row-level security.
-  Read the tenant from `ITenantContext`. `TenantContext.Set` is internal to Shared.Infrastructure (its HTTP and message middleware, later its jobs code).
+  Read the tenant from `ITenantContext`. `TenantContext.Set` is internal to Shared.Infrastructure (its HTTP and message middleware, the development tenant's seeding, later its jobs code).
   A singleton never takes `ITenantContext`, or anything scoped. `AddServiceDefaults` validates scopes in every environment: the Host fails at startup,
   or, for a singleton built by a factory delegate, when it's first resolved.
   Without a tenant, EF Core queries and saves of tenant-owned entities throw, and raw SQL sees no rows.
@@ -246,11 +246,17 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
   `Add<Name>Persistence` registers the DbContext and the development seeders only, and `Add<Name>Module` calls it.
   Everything else (handlers, validators, hosted services, options) goes in `Add<Name>Module`: in the migration service, which runs as `sgc_migrator`,
   it would bypass row-level security or fail on services only the Host has. The migration service never registers messaging.
-- Development data: an `internal sealed` `IDevelopmentSeeder`, registered in `Add<Name>Persistence` with `services.AddDevelopmentSeeder<T>()`.
-  - It runs on every start, so it adds only what's missing.
-  - Each seeder runs in its own scope, as `sgc_migrator`, without a tenant.
-  - It saves entities through its module's context, never raw SQL, so EF Core's tenant checks keep it to global rows.
-  - It saves nothing that raises an integration event: that throws, since messaging isn't registered.
+- Development data comes from two kinds of seeders. Each runs on every start, so it adds only what's missing. Each runs in its own scope,
+  and saves entities through its module's context, never raw SQL.
+  - Global rows, such as the demo tenant: an `internal sealed` `IDevelopmentSeeder`, registered in `Add<Name>Persistence` with `services.AddDevelopmentSeeder<T>()`.
+    The migration service runs it after the migrations, as `sgc_migrator`, without a tenant, so EF Core's tenant checks keep it to global rows.
+    It saves nothing that raises an integration event: that throws, since messaging isn't registered.
+  - A tenant's rows, such as users, roles and assignments: an `internal sealed` `IDevelopmentTenantSeeder` (Phase 1, A2), registered in `Add<Name>Module`
+    with `services.AddDevelopmentTenantSeeder<T>()`, never in `Add<Name>Persistence` (`MigrationServiceTests`).
+    The Host runs it while it starts, in Development only, once Wolverine has started and before the web server listens.
+    It runs as `sgc_app`, under row-level security, inside the development tenant (`Tenancy:DefaultTenantSlug`), which the migration service's seeders add.
+    It may raise integration events, which the outbox publishes and the audit log records, and ask other modules' Contracts.
+    Seeders run in the order of their registration, which is the order of the modules in the Host's `Program.cs`. One that fails stops the Host.
 - Two database roles (`deploy/postgres/init/01-roles.sql`):
   - `sgc_migrator` runs the migrations and owns every schema and table. It has `BYPASSRLS`: row-level security is forced, so it applies to the owner too,
     and a data backfill in a migration is system work across every tenant. It never serves a request.
