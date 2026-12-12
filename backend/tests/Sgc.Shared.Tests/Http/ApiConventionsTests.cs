@@ -218,6 +218,42 @@ public sealed class ApiConventionsTests
     }
 
     [Fact]
+    public async Task Enums_InJson_AreReadAndWrittenAsTheirCamelCaseNames()
+    {
+        await using var api = await StartAsync();
+
+        var response = await SendAsync(api, HttpMethod.Post, "/api/v1/things/sized", new { size = "extraLarge" });
+
+        Assert.Equal(StatusCodes.Status200OK, (int)response.StatusCode);
+        Assert.Equal("""{"size":"extraLarge"}""", await response.Content.ReadAsStringAsync(Ct));
+    }
+
+    // A number would name another member once the enum's members are reordered.
+    [Theory]
+    [InlineData("1")]
+    [InlineData("\"1\"")]
+    [InlineData("\"huge\"")]
+    public async Task Enums_InJson_RefuseNumbersAndUnknownNames(string size)
+    {
+        await using var api = await StartAsync();
+        using var body = new StringContent($$"""{ "size": {{size}} }""", Encoding.UTF8, "application/json");
+
+        var response = await SendAsync(api, HttpMethod.Post, "/api/v1/things/sized", body);
+
+        var problem = await TestApi.ReadProblemAsync(response, StatusCodes.Status400BadRequest);
+        Assert.Equal("http.bad_request", problem.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task OpenApiDocument_ListsAnEnumsCamelCaseNames()
+    {
+        var document = await DocumentAsync();
+
+        var size = document["components"]!["schemas"]!["ThingSize"]!;
+        Assert.Equal(["small", "extraLarge"], size["enum"]!.AsArray().Select(name => (string?)name));
+    }
+
+    [Fact]
     public async Task OpenApiDocument_DescribesIdsAsUuidStrings()
     {
         var document = await DocumentAsync();
@@ -497,6 +533,7 @@ public sealed class ApiConventionsTests
         things.MapGet("/many", (ThingId[] ids) => TypedResults.Ok(ids)).WithName("ListThings");
         things.MapPost("/bundle", (Bundle bundle) => TypedResults.Ok(bundle)).WithName("EchoBundle");
         things.MapGet("/note", () => TypedResults.Ok(new Note([]))).WithName("GetNote");
+        things.MapPost("/sized", (Sized sized) => TypedResults.Ok(sized)).WithName("EchoSized");
 
         app.MapGet("/outside", () => "outside").WithName("Outside");
     }
@@ -508,6 +545,14 @@ public sealed class ApiConventionsTests
     internal sealed record Bundle(IReadOnlyList<ThingId> Things, Dictionary<string, ThingId> ByName, Dictionary<ThingId, string> Names);
 
     internal sealed record Note(JsonObject Data);
+
+    internal sealed record Sized(ThingSize Size);
+
+    internal enum ThingSize
+    {
+        Small,
+        ExtraLarge,
+    }
 
     internal sealed record TenantRequest(TenantId Tenant);
 

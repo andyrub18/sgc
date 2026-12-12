@@ -38,6 +38,22 @@ const messages = new Map<string, () => string>([
 		m.err_identity_preferences_theme_not_supported,
 	],
 	["audit.entries.unreadable", m.err_audit_entries_unreadable],
+	["organization.unit.not_found", m.err_organization_unit_not_found],
+	[
+		"organization.unit.parent_not_found",
+		m.err_organization_unit_parent_not_found,
+	],
+	["organization.unit.code_taken", m.err_organization_unit_code_taken],
+	[
+		"organization.unit.parent_archived",
+		m.err_organization_unit_parent_archived,
+	],
+	["organization.unit.archived", m.err_organization_unit_archived],
+	[
+		"organization.unit.move_into_own_subtree",
+		m.err_organization_unit_move_into_own_subtree,
+	],
+	["organization.unit.not_empty", m.err_organization_unit_not_empty],
 ]);
 
 /** The codes that have their own message. */

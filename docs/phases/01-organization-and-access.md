@@ -205,12 +205,13 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
 - [x] **B1 Scaffold the module** with `/new-module`: both projects, the `organization` schema, its test project, the Host and the migration service,
   the route group `/api/v1/organization`, and its four permissions with their reach.
   - **Done when:** the build passes, the first migration applies as `sgc_migrator`, and the architecture tests cover the module.
-- [ ] **B2 Org units.** An `OrgUnit` has a parent, a `path` (`ltree`), a type, a code, a name and a status (`Active`, `Archived`).
+- [x] **B2 Org units.** An `OrgUnit` has a parent, a `path` (`ltree`), a type, a code, a name and a status (`Active`, `Archived`).
   Endpoints under `/units` create, change, move and archive one, with `organization.structure.manage`.
   - Path labels come from the units' ids, so a new name or code never rewrites a path. A move rewrites the paths of the whole subtree in one statement.
   - A code is 1 to 32 letters, digits, `-` or `_`, unique among the tenant's active units whatever the case. The type is a short label (§1).
   - A tenant may have several top-level units. A move under the unit itself or one of its descendants is refused (409).
   - Archiving is refused while the unit has an active sub-unit or position (409). Nothing is deleted: later phases point to units.
+    B2 checks the sub-units; B3 adds positions to the check.
   - **Done when:** the four endpoints work and each raises its fact, with before and after for a change and a move.
   - **Tests:** the standard four; a duplicate code, a cycle and an archive with children get 409; after a move, `path <@` finds the descendants under the new parent.
 - [ ] **B3 Positions.** A `Position` has a unit, a title, a code (unique among active positions), an optional position it reports to, and a status.
@@ -505,3 +506,11 @@ Items discovered during Phase 1 that belong to later phases.
 - **V2, periodic review: who is notified when the owner position has several holders.** A position can have several holders at once (§1),
   and [vision §8.4](../vision.md#84-periodic-review) says "the owner position's holder is notified". Decide with the review cycles
   whether that means every current holder or the primary ones only (found with A3).
+- **Fix: regular expressions that end with `$` accept a final line break.** In .NET, `$` also matches before a final `\n`, so `"#1d4ed8\n"`
+  passes `AccentColorRule.IsWellFormed`: `PUT /api/v1/tenant/branding` then fails with a 500 when the 8 characters reach the `varchar(7)` column,
+  instead of a 400. The same pattern is in `Tenant`'s slug, `ListAuditEntries`' instant and cursor, `Error.IsValidCode`, the permission names,
+  the schema names and the API group names. Anchor them with `\z`, as `OrgUnit.IsValidCode` does, in a `fix/` branch (found with B2).
+- **Decide: a maximum depth for the org tree.** Nothing limits it, and the GiST index on `org_units.path` fails with `stack depth limit exceeded`
+  from about 55 levels (32-character labels, Postgres 18): creating or moving a unit that deep is a 500. Real org charts are far shallower,
+  but a hand-made chain or B7's import could reach it. Once the owner sets a limit, create and move refuse past it with a 409,
+  a move checking its subtree's deepest unit under the structure lock (found with B2).

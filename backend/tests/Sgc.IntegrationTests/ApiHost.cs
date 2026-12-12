@@ -18,6 +18,7 @@ using Sgc.Modules.Identity;
 using Sgc.Modules.Identity.Contracts.Queries;
 using Sgc.Modules.Identity.Infrastructure;
 using Sgc.Modules.Identity.Infrastructure.Authorization;
+using Sgc.Modules.Organization;
 using Sgc.Modules.Tenancy;
 using Sgc.Shared.Infrastructure;
 using Sgc.Shared.Infrastructure.Http;
@@ -62,7 +63,7 @@ internal sealed record TestUser(UserId Id, params string[] Roles)
 
 /// <summary>
 /// A Host on Kestrel, set up like the real one (Program.cs): error handling, tenant resolution, authentication and authorization, the API conventions,
-/// messaging, the Tenancy and Audit modules, and the Identity module's users and queries, connected as <c>sgc_app</c> to a database that
+/// messaging, the Tenancy, Organization and Audit modules, and the Identity module's users and queries, connected as <c>sgc_app</c> to a database that
 /// the migration service's steps prepared.
 /// </summary>
 /// <remarks>
@@ -107,6 +108,7 @@ internal sealed class ApiHost : IAsyncDisposable
                          .AddLogging()
                          .AddTenancyPersistence(migratorSettings)
                          .AddIdentityPersistence(migratorSettings)
+                         .AddOrganizationPersistence(migratorSettings)
                          .AddAuditPersistence(migratorSettings)
                          .BuildServiceProvider())
         {
@@ -127,6 +129,7 @@ internal sealed class ApiHost : IAsyncDisposable
             .AddSharedInfrastructure()
             .AddMessaging()
             .AddTenancyModule(builder.Configuration)
+            .AddOrganizationModule(builder.Configuration)
             .AddAuditModule(builder.Configuration);
         builder.Services
             .AddAuthentication(TestAuthentication.SchemeName)
@@ -150,6 +153,7 @@ internal sealed class ApiHost : IAsyncDisposable
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapTenancyEndpoints();
+        app.MapOrganizationEndpoints();
         app.MapAuditEndpoints();
         await app.StartAsync(Ct);
 

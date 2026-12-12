@@ -79,6 +79,17 @@ public sealed class DatabaseRolesTests(RolesDatabase database) : IClassFixture<R
     }
 
     [Fact]
+    public async Task ATestDatabase_HasTheExtensionsOfTheRealOne()
+    {
+        var test = await database.CreateDatabaseAsync(Ct);
+        const string extensions = "SELECT extname FROM pg_extension WHERE extname <> 'plpgsql' ORDER BY extname";
+
+        Assert.Equal(
+            await PostgresFixture.QueryAsync(database.Superuser, extensions, reader => reader.GetString(0), Ct),
+            await PostgresFixture.QueryAsync(test.Superuser, extensions, reader => reader.GetString(0), Ct));
+    }
+
+    [Fact]
     public async Task AfterTheGrants_TheAppRoleReadsAndWritesWhatTheMigratorCreates_ButCannotChangeIt()
     {
         // As the migration service does: the grants first, then the schemas.
@@ -256,11 +267,24 @@ public sealed class RolesDatabase : IAsyncLifetime
 
     public string App => As("sgc_app", _appPassword);
 
-    public ValueTask InitializeAsync() => new(Container.StartAsync());
+    public async ValueTask InitializeAsync()
+    {
+        await Container.StartAsync();
+
+        // The image runs the init scripts on sgc alone, and every test database is a copy of template1. Giving template1 the extensions,
+        // from the same script, lets a migration that uses one (the org units' ltree paths, Phase 1 task B2) run on a test database
+        // as on a real one, where the database's administrator creates them (ADR-0004).
+        var extensions = await Container.ExecAsync(
+            ["psql", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "template1", "-f", $"{InitFolder}/02-extensions.sql"]);
+        if (extensions.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"02-extensions.sql failed on template1: {extensions.Stderr}");
+        }
+    }
 
     /// <summary>
     /// A new, empty database in the same container, for a test that needs one of its own: default privileges and schemas belong to a database,
-    /// while the roles belong to the whole container. Unlike <c>sgc</c>, it has no extensions.
+    /// while the roles belong to the whole container. Like <c>sgc</c>, it has the extensions of <c>02-extensions.sql</c>.
     /// </summary>
     public async Task<TestDatabase> CreateDatabaseAsync(CancellationToken ct)
     {

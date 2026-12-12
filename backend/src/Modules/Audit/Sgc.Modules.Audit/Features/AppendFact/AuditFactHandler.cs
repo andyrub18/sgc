@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Sgc.Modules.Identity.Contracts.Events;
+using Sgc.Modules.Organization.Contracts.Events;
 using Sgc.Modules.Tenancy.Contracts.Events;
 
 namespace Sgc.Modules.Audit.Features.AppendFact;
@@ -21,5 +22,21 @@ public static class AuditFactHandler
 
     /// <summary>Appends <c>tenancy.branding.changed</c>.</summary>
     public static Task HandleAsync(TenantBrandingChanged message, IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
+
+    /// <summary>Appends <c>organization.unit.created</c>.</summary>
+    public static Task HandleAsync(OrgUnitCreated message, IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
+
+    /// <summary>Appends <c>organization.unit.changed</c>.</summary>
+    public static Task HandleAsync(OrgUnitChanged message, IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
+
+    /// <summary>Appends <c>organization.unit.moved</c>.</summary>
+    public static Task HandleAsync(OrgUnitMoved message, IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
+
+    /// <summary>Appends <c>organization.unit.archived</c>.</summary>
+    public static Task HandleAsync(OrgUnitArchived message, IServiceProvider services, CancellationToken ct) =>
         services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
 }
