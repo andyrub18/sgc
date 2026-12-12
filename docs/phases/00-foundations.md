@@ -2147,12 +2147,64 @@ Dockerfile
 
 ## 5. Definition of done
 
-- [ ] The exit demo (§1) runs from a fresh clone following only the README.
-- [ ] `dotnet build -warnaserror` and `dotnet test` pass. Web check, typecheck, test and build pass. CI is green.
-- [ ] The tenant isolation, RLS coverage, endpoint authorization and audit chain tests exist and pass.
-- [ ] No secrets in the repo (dev realm passwords are documented as dev-only). No package from ADR-0015's avoid list.
-- [ ] Every new UI string exists in FR, HT and EN.
+- [x] The exit demo (§1) runs from a fresh clone following only the README.
+
+  *Checked 2026-12-12. `main` (f9833bb) was cloned into an empty folder, then the README's three commands were run as written: `dotnet tool restore`,
+  `npm ci --prefix web` and `dotnet run --project backend/src/Sgc.AppHost` (its default `https` profile). The stack answered after 27 seconds. Then:*
+
+  - *step 1: the dashboard listed postgres, keycloak, mailpit, host and web as Running and Healthy, and migrations as Finished, exit code 0. `aspire describe` showed the same;*
+  - *steps 2 to 7: `npm run e2e`, run from the clone, passed;*
+  - *step 8: CI on `main` passed every job (run 48991210923).*
+
+  *This machine kept its user secrets and its data volumes, and the clone reused them: the README warns that new secrets with old volumes fail.
+  The run from nothing, with no secrets, empty volumes and no images, is CI's Exit demo job. It runs the same commands (with the `http` profile)
+  on a new runner each time, and it has passed on every run since I7.*
+
+  *In a terminal, `dotnet run` hands over to the Aspire CLI. The CLI prints the dashboard's link, as the README says, after a warning that the development
+  certificate "may not be fully trusted": on Linux, OpenSSL needs `SSL_CERT_DIR`, but browsers trust the certificate, and Chromium opened the dashboard without
+  a warning. The README now says so. Without a terminal (a redirected output) the CLI prints neither, only spinners.*
+
+- [x] `dotnet build -warnaserror` and `dotnet test` pass. Web check, typecheck, test and build pass. CI is green.
+
+  *Checked 2026-12-12 on `main` (f9833bb):*
+
+  - *`dotnet build backend/Sgc.slnx -warnaserror` (0 warnings), `dotnet format --verify-no-changes`, and `dotnet test` (990 passed, none skipped);*
+  - *in `web/`: `check`, `test` (319 passed), `typecheck`, `build`, `size` and `licenses` (308 npm packages, none refused);*
+  - *CI: every run on `main` has passed since I5 added it, seven runs. Each runs every job.*
+
+- [x] The tenant isolation, RLS coverage, endpoint authorization and audit chain tests exist and pass.
+
+  *Checked 2026-12-12. All of them are among the 990 above:*
+
+  - *tenant isolation: `TenantIsolationTests`, 13 tests. The query filter alone and row-level security alone each keep tenants apart. They also cover pooled connections,
+    saves, `ExecuteUpdate` and `ExecuteDelete`, and work without a tenant;*
+  - *RLS coverage: `SchemaSecurityTests` checks that every `tenant_id` table forces row-level security with `tenant_isolation` alone, and that nothing runs with the migrator's rights.
+    `TenantRlsMigrationTests` checks what `EnableTenantRls` and `DisableTenantRls` write;*
+  - *endpoint authorization: `EndpointAuthorizationTests`, on the real Host. Every endpoint requires a permission unless it's allow-listed, and runs its request validators;*
+  - *audit chain: `AuditChainTests` and `AuditChainGoldenTests` cover the domain code and the golden files. `VerifyAuditChainTests` covers Postgres, the verify permission and the separation of tenants.*
+
+- [x] No secrets in the repo (dev realm passwords are documented as dev-only). No package from ADR-0015's avoid list.
+
+  *Checked 2026-12-12:*
+
+  - *no file of a secret kind was ever committed: no `.env*`, key, certificate, `appsettings.*.local.json` or user secrets. `web/.npmrc` has only ever held `save-exact=true`;*
+  - *a scan of the tracked files and of every line ever added found no private key or token (cloud, GitHub, Slack, API key, JWT).
+    Its password-shaped hits are the dev realm's password, which the README and the e2e test call dev-only, psql variables in `01-roles.sql`, and form labels.
+    The realm names the `sgc-web` client secret as `${SGC_WEB_CLIENT_SECRET}`, and the generated passwords stay in the AppHost's user secrets;*
+  - *one finding in history: the prototype's seed script (`src/db/seed.ts`, committed 2026-05-24, reachable from the tag `prototype-ts`) wrote the password of
+    its local admin account in clear. The repository is public, so that password is public. The rewrite doesn't use it;*
+  - *no MediatR, AutoMapper, MassTransit, FluentAssertions, Moq or Duende package in any lock file or in `Directory.Packages.props`. `PackageTests` checks this too.*
+
+- [x] Every new UI string exists in FR, HT and EN.
+
+  *Checked 2026-12-12. `messages.test.ts` passes: the three files have the same 100 keys and the same placeholders, no message is blank, every key is used,
+  and no component writes text of its own. No Haitian Creole message is a copy of the French or the English. The three messages alike in French and English
+  are words spelled the same in both (Date, Action, Page). `index.html` holds only `SGC`, and `main.tsx` sets `<html lang>` to the active language.
+  The backend has no user-facing text yet: emails come in Phase 1.*
+
 - [ ] `docs/phases/README.md` marks Phase 0 *Done*. Follow-ups below are triaged into the Phase 1 spec.
+
+  *Waits for the Phase 1 spec (`/phase-spec 1`), which takes the Follow-ups below. That change also marks Phase 0 Done.*
 
 ## 6. Risks and mitigations
 
