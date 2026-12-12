@@ -132,7 +132,7 @@ internal sealed class BffHost : IAsyncDisposable
             .AddTenancyModule(builder.Configuration)
             .AddIdentityModule(builder.Configuration)
             .AddAuditModule(builder.Configuration)
-            .AddPermissions(ProbeManagePermission);
+            .AddPermissions(PermissionReach.Tenant, ProbeManagePermission);
         if (options.RecordEvents)
         {
             builder.Services.AddMessageHandlers(typeof(BffHost).Assembly).AddSingleton<RecordedEvents>();

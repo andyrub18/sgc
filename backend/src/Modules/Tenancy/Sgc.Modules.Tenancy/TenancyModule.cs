@@ -25,7 +25,7 @@ public static class TenancyModule
     /// <list type="bullet">
     /// <item>the tenant resolution of requests (<c>Tenancy</c> settings, ADR-0005), which finds tenants through this module.
     /// The Host adds the middleware with <c>UseTenantResolution()</c>;</item>
-    /// <item>its permissions, in the catalog (D5, ADR-0007);</item>
+    /// <item>its permissions, each with its reach, in the catalog (D5, ADR-0007, ADR-0028);</item>
     /// <item><see cref="ITenancyQueries"/>, for the other modules: the current tenant's branding (D5).</item>
     /// </list>
     /// </summary>
@@ -34,7 +34,9 @@ public static class TenancyModule
         services.AddTenancyPersistence(configuration);
         services.TryAddScoped<ITenantDirectory, TenantDirectory>();
         services.AddScoped<ITenancyQueries, TenancyQueries>();
-        services.AddPermissions(TenancyPermissions.BrandingRead, TenancyPermissions.BrandingManage);
+        services
+            .AddPermissions(PermissionReach.EveryUser, TenancyPermissions.BrandingRead)
+            .AddPermissions(PermissionReach.Tenant, TenancyPermissions.BrandingManage);
         services.AddRequestValidators(typeof(TenancyModule).Assembly);
         return services.AddTenantResolution(configuration);
     }
