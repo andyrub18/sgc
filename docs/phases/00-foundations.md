@@ -1,6 +1,6 @@
 # Phase 0: Foundations
 
-- **Status:** In progress
+- **Status:** Done (2026-12-12)
 - **Branches:** one per task from `main`, each merged through a pull request ([ADR-0018](../adr/0018-task-branches-merged-continuously.md)).
   A1–A5 and B1–B4 were merged together from `v2/foundations` (pull request #2).
 - **Implements:** ADR-0002, 0003, 0004, 0005, 0006, 0010, 0012, 0014, 0015 (partially: the parts listed below), 0022
@@ -2202,9 +2202,11 @@ Dockerfile
   are words spelled the same in both (Date, Action, Page). `index.html` holds only `SGC`, and `main.tsx` sets `<html lang>` to the active language.
   The backend has no user-facing text yet: emails come in Phase 1.*
 
-- [ ] `docs/phases/README.md` marks Phase 0 *Done*. Follow-ups below are triaged into the Phase 1 spec.
+- [x] `docs/phases/README.md` marks Phase 0 *Done*. Follow-ups below are triaged into the Phase 1 spec.
 
-  *Waits for the Phase 1 spec (`/phase-spec 1`), which takes the Follow-ups below. That change also marks Phase 0 Done.*
+  *Checked 2026-12-12, with the [Phase 1 spec](01-organization-and-access.md). Its §2 lists the twelve follow-ups it takes, with the task for each:
+  the seven marked Phase 1, and five more (a seeder's tenant, file uploads in an API group, the shared messages chunk, a title per page, the tour's focus).
+  The others stay below: each names the phase or the event that takes it.*
 
 ## 6. Risks and mitigations
 

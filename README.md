@@ -10,7 +10,7 @@ The interface and the content work in French, Haitian Creole and English. It run
 > [!IMPORTANT]
 > **Rewrite in progress.** SGC is moving from a TypeScript prototype to a .NET backend with a React front end.
 > It is not ready for use yet. The prototype is preserved at the tag [`prototype-ts`](https://github.com/andyrub18/sgc/tree/prototype-ts).
-> Current work: [Phase 0, Foundations](docs/phases/00-foundations.md).
+> Current work: [Phase 1, Organization and access](docs/phases/01-organization-and-access.md).
 
 *SGC* is a working name ("Système de Gestion de Connaissance").
 

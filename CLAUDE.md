@@ -5,7 +5,7 @@ approval workflows routed by the org chart, read-and-acknowledge, tamper-evident
 Trilingual (**French default**, Haitian Creole, English). Ships as SaaS and on-premise from one codebase.
 
 **Status:** rewrite in progress, from a TypeScript prototype to a **.NET 10 modular monolith with a React SPA**.
-Current phase: **Phase 0 (Foundations)**, see `docs/phases/00-foundations.md`.
+Current phase: **Phase 1 (Organization and access)**, see `docs/phases/01-organization-and-access.md`.
 The prototype as it was is at tag `prototype-ts`.
 
 ## Read before working
