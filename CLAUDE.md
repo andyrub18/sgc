@@ -6,7 +6,7 @@ Trilingual (**French default**, Haitian Creole, English). Ships as SaaS and on-p
 
 **Status:** rewrite in progress, from a TypeScript prototype to a **.NET 10 modular monolith with a React SPA**.
 Current phase: **Phase 0 (Foundations)**, see `docs/phases/00-foundations.md`.
-The prototype UI now lives in `web/` but still has TanStack Start code; it doesn't build until task G1 turns it into a Vite SPA. The prototype as it was is at tag `prototype-ts`.
+The prototype as it was is at tag `prototype-ts`.
 
 ## Read before working
 
@@ -16,31 +16,40 @@ The prototype UI now lives in `web/` but still has TanStack Start code; it doesn
 - `docs/UI.md`: UI guidelines (responsive, light/dark, design tokens, accessibility).
 - `docs/archive/prototype/`: history only. Never implement from it.
 
-## Repository layout (after Phase 0)
+## Repository layout
 
 ```text
-backend/   .NET solution: Sgc.slnx, src/{Sgc.AppHost, Sgc.Host, Sgc.MigrationService, Shared/*, Modules/<Name>/*}, tests/*
-web/       React SPA: Vite, TanStack Router/Query/Table/Form, Tailwind v4, Paraglide (messages/{fr,ht,en}.json), TipTap
-deploy/    Keycloak realm, Postgres init scripts, the images' smoke test (container/), (later) compose/helm
-Dockerfile the images sgc (Host + SPA) and sgc-migrations (I6)
+backend/   .NET solution: Sgc.slnx, src/{Sgc.AppHost, Sgc.Host, Sgc.MigrationService, Sgc.ServiceDefaults, Shared/*, Modules/<Name>/*}, tests/*,
+           artifacts/openapi/v1.json (the API document, written by the build)
+web/       React SPA: Vite, TanStack Router/Query/Table/Form, Tailwind v4, Paraglide (messages/{fr,ht,en}.json); scripts/ (size and license checks),
+           e2e/ (Playwright: the exit demo)
+deploy/    Keycloak realm, Postgres init scripts, the images' smoke test (container/), license-waivers.json, THIRD_PARTY.md; later Compose and Helm
+Dockerfile the images sgc (Host + SPA) and sgc-migrations
+.github/   workflows/ci.yml
 docs/      vision, adr, phases, archive
 ```
 
 ## Commands
 
-> These become valid during Phase 0. Update this section in task J1 if anything differs.
-
-- Once per clone: `dotnet tool restore` (pinned `dotnet-ef` and the Aspire CLI that the AppHost builds with, from `/.config/dotnet-tools.json`).
-- Whole stack (Postgres, Keycloak, Mailpit, API, web): `dotnet run --project backend/src/Sgc.AppHost`
+- Once per clone: `dotnet tool restore` (pinned `dotnet-ef` and the Aspire CLI that the AppHost builds with, from `/.config/dotnet-tools.json`), then `npm ci --prefix web`.
+- Whole stack (Postgres, Keycloak, Mailpit, API, web): `dotnet run --project backend/src/Sgc.AppHost`. The web app is at `http://localhost:3000`; the development accounts are in the README.
 - Backend:
-  - `dotnet build backend/Sgc.slnx`
+  - `dotnet build backend/Sgc.slnx` (warnings are errors). Building the Host also writes `backend/artifacts/openapi/v1.json`.
   - `dotnet test backend/Sgc.slnx` (needs Docker for Testcontainers)
-  - `dotnet format backend/Sgc.slnx`
+  - `dotnet format backend/Sgc.slnx`. CI runs it with `--verify-no-changes`, which catches what the build accepts, such as the order of usings.
+  - The NuGet packages' licenses, after a restore: `node web/scripts/check-licenses.mjs nuget`
 - New migration: `dotnet ef migrations add <Name> --project backend/src/Modules/<M>/Sgc.Modules.<M> --context <M>DbContext --output-dir Infrastructure/Migrations`
 - Web (run inside `web/`):
   - `npm ci`, `npm run dev`
-  - `npm run check` (Biome), `npm run typecheck`, `npm test`, `npm run build`
-  - `npm run api:gen` regenerates the typed API client after backend endpoint changes. Commit the result.
+  - `npm run check` (Biome), `npm test`, `npm run typecheck`, `npm run build`, `npm run size` (the bundle budget, after a build).
+    `typecheck` needs `src/paraglide/`, which `test`, `build` and `dev` generate: on a fresh clone, run one of them first.
+  - `npm run api:gen` regenerates the typed API client from `backend/artifacts/openapi/v1.json`. After an endpoint change, build the backend, then run `api:gen`,
+    and commit both the document and `src/api/schema.d.ts`.
+  - `npm run licenses`: the npm packages' licenses.
+  - `npm run e2e`: the exit demo in a browser (Playwright), against the running AppHost. Once per machine: `npx playwright install chromium --only-shell`.
+- Container images: `docker build --target sgc-migrations -t sgc-migrations .`, then `docker build -t sgc .`.
+  Smoke-test them with `deploy/container/smoke-test.sh sgc sgc-migrations`.
+- CI (`.github/workflows/ci.yml`) runs these checks on every pull request, each job only for the areas the change touches. `ci` is the only check `main` requires.
 
 ## Non-negotiables
 
@@ -54,7 +63,8 @@ docs/      vision, adr, phases, archive
    You may draft Haitian Creole, but list drafted HT strings in the PR description under **"Creole review needed"**.
 7. **Dependencies: few, and only when earned.** If a short piece of our own code does the job, write it instead of adding a package.
    Packages are for hard problems (rich-text editing, diagram canvas, OIDC, cryptography, database drivers), and they're added in the phase that needs them, not ahead.
-   Justify each new package in the PR (what it saves us, its size). Check the license first ([ADR-0015](docs/adr/0015-dependency-licensing-policy.md)).
+   Justify each new package in the PR (what it saves us, its size). Check the license first: [ADR-0015](docs/adr/0015-dependency-licensing-policy.md),
+   and [ADR-0026](docs/adr/0026-licenses-of-build-only-dependencies.md) for development dependencies. The license gate checks it; a waiver goes in `deploy/license-waivers.json`.
    Pin exact versions. No new infrastructure service without an ADR.
 8. **License boundary.** The core is `AGPL-3.0-only`. Enterprise-only features (SAML/LDAP/SCIM, SaaS control plane, signed evidence packages and audit anchoring,
    scheduled reports, AI) go **only** in `backend/src/Ee/*` and `web/src/ee/*` (commercial license). Core code never references `ee/` code. ([ADR-0016](docs/adr/0016-project-license-and-open-core.md))

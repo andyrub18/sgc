@@ -64,10 +64,6 @@ Every significant choice is recorded as an [architecture decision record](docs/a
 
 ## Getting started
 
-> [!NOTE]
-> These steps work once Phase 0 is complete. Until then, the repository holds the documentation and the prototype UI,
-> which is being converted in `web/`.
-
 Prerequisites:
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)
@@ -123,19 +119,31 @@ Keycloak listens on `http://localhost:8180`.
 | Test the backend (needs Docker) | `dotnet test backend/Sgc.slnx` |
 | Format the backend | `dotnet format backend/Sgc.slnx` |
 | Lint and format the web app | `npm run check` (in `web/`) |
-| Type-check, test, build the web app | `npm run typecheck`, `npm test`, `npm run build` (in `web/`) |
-| Regenerate the typed API client | `npm run api:gen` (in `web/`) |
+| Test, type-check, build the web app | `npm test`, `npm run typecheck`, `npm run build` (in `web/`) |
+| Check the web app's bundle budget | `npm run size` (in `web/`, after a build) |
+| Regenerate the typed API client | `npm run api:gen` (in `web/`, after building the backend) |
+| Check the packages' licenses | `npm run licenses` (in `web/`), and `node web/scripts/check-licenses.mjs nuget` after a restore |
+| Run the exit demo in a browser | `npm run e2e` (in `web/`, with the AppHost running) |
 | Build the container images | `docker build --target sgc-migrations -t sgc-migrations .`, then `docker build -t sgc .` |
 | Smoke-test the images | `deploy/container/smoke-test.sh sgc sgc-migrations` (needs `curl` and `python3`) |
 
-The image build needs Docker Engine 25 or later, for the health check's start interval.
+- `npm run typecheck` needs the translations that `npm test`, `npm run build` or `npm run dev` compile into `src/paraglide/`: on a fresh clone, run one of them first.
+- The API client is generated from `backend/artifacts/openapi/v1.json`, which the backend build writes. After changing an endpoint, commit both files.
+- The license check allows the licenses of [ADR-0015](docs/adr/0015-dependency-licensing-policy.md), and for development dependencies
+  also those of [ADR-0026](docs/adr/0026-licenses-of-build-only-dependencies.md). Exceptions are listed in `deploy/license-waivers.json`.
+- The exit demo's test uses Playwright's Chromium: install it once with `npx playwright install chromium --only-shell` (in `web/`).
+  It resets the `admin@demo.test` account's preferences and puts the branding back, but its sign-ins stay in the audit log.
+- The image build needs Docker Engine 25 or later, for the health check's start interval.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs these checks on every pull request, each job only for the areas the change touches.
+The `ci` check, which `main` requires, passes when every job that ran passed.
 
 ## Repository layout
 
 ```text
-backend/   .NET solution: host, modules, shared kernel, tests (added in Phase 0)
+backend/   .NET solution: host, modules, shared kernel, tests
 web/       React single-page app; messages/ holds the French, Haitian Creole and English strings
-deploy/    Keycloak realm, PostgreSQL init scripts, the images' smoke test, later Compose and Helm (added in Phase 0)
+deploy/    Keycloak realm, PostgreSQL init scripts, the images' smoke test, license waivers, later Compose and Helm
 Dockerfile the container images: sgc (the Host, with the web app) and sgc-migrations
 docs/      product vision, architecture decisions, phase specs
 ```
