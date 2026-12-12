@@ -2092,6 +2092,8 @@ Dockerfile
     - *on a failure it keeps the report, the traces and the AppHost's log for 7 days (`actions/upload-artifact` v7.0.2, MIT, pinned by commit).*
   - *Locally, a run takes 10 to 13 seconds once Vite has compiled the pages, and runs in a row pass. Three regressions each made it fail at their step:
     a French label written into the side bar (step 4), the Save button shown to every user (7), and a tour that never opens by itself (3).*
+  - *First CI run, on its pull request: every job passed. In the Exit demo job, the stack was ready 75 seconds after the AppHost started,
+    the test took 15 seconds, and the job about 2 minutes, less than the backend job's 4.*
 
 ### J. Agent tooling
 
