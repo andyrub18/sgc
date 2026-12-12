@@ -36,6 +36,7 @@ jobs:
       backend: ${{ steps.areas.outputs.backend }}
       web: ${{ steps.areas.outputs.web }}
       container: ${{ steps.areas.outputs.container }}
+      e2e: ${{ steps.areas.outputs.e2e }}
     steps:
       # A pull request is checked out as its merge into the base branch, so the merge commit's first parent is the base.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -50,6 +51,7 @@ jobs:
             echo "backend=true" >> "$GITHUB_OUTPUT"
             echo "web=true" >> "$GITHUB_OUTPUT"
             echo "container=true" >> "$GITHUB_OUTPUT"
+            echo "e2e=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           files=$(git diff --name-only HEAD^1 HEAD)
@@ -63,6 +65,8 @@ jobs:
           echo "web=$(touches '^(web/|deploy/license-waivers\.json$|Dockerfile$|\.github/workflows/)')" >> "$GITHUB_OUTPUT"
           # The image holds both, and its smoke test starts Postgres with deploy/postgres/init. Its build reads the files .dockerignore lets in.
           echo "container=$(touches '^(backend/|web/|deploy/|global\.json$|\.editorconfig$|LICENSE$|Dockerfile$|\.dockerignore$|\.github/workflows/)')" >> "$GITHUB_OUTPUT"
+          # The exit demo runs the whole local stack: the AppHost, the Keycloak realm and the Postgres roles of deploy/, and Vite.
+          echo "e2e=$(touches '^(backend/|web/|deploy/|global\.json$|\.editorconfig$|\.config/dotnet-tools\.json$|\.github/workflows/)')" >> "$GITHUB_OUTPUT"
 
   backend:
     name: Backend
@@ -182,10 +186,65 @@ jobs:
             docker image ls --filter "reference=sgc*:ci" --format '| {{.Repository}} | {{.Size}} |'
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # The exit demo of the Phase 0 spec (§1), steps 2 to 7, in Chrome, against the stack that the AppHost starts (I7).
+  e2e:
+    name: Exit demo
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: backend/**/packages.lock.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # The AppHost builds with the pinned Aspire CLI, and starts Vite from web/ (G9).
+      - run: dotnet tool restore
+      - run: npm ci
+        working-directory: web
+      # The http profile needs no development certificate. The stack keeps running for the next steps.
+      - name: Start the stack
+        run: nohup dotnet run --project backend/src/Sgc.AppHost --launch-profile http > apphost.log 2>&1 &
+      # The web app answers once the Host is healthy, which waits for the migrations. The Host doesn't wait for Keycloak.
+      - name: Wait for the web app and Keycloak
+        run: |
+          for _ in $(seq 1 120); do
+            if curl -sf -o /dev/null http://localhost:3000/ \
+              && curl -sf -o /dev/null http://localhost:8180/realms/sgc-dev/.well-known/openid-configuration; then
+              exit 0
+            fi
+            sleep 5
+          done
+          tail -n 50 apphost.log
+          echo "::error::The stack didn't start within 10 minutes. The run's artifact exit-demo has the AppHost's log."
+          exit 1
+      # Playwright uses the runner's Chrome (playwright.config.ts), so nothing downloads a browser.
+      - run: npm run e2e
+        working-directory: web
+      - name: Keep the report, the traces and the AppHost's log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: exit-demo
+          path: |
+            web/playwright-report/
+            web/test-results/
+            apphost.log
+          retention-days: 7
+
   # The check that protects main. It fails when a job failed or was cancelled; a skipped job passes.
   ci:
     name: ci
-    needs: [changes, backend, web, api-drift, container]
+    needs: [changes, backend, web, api-drift, container, e2e]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -197,6 +256,7 @@ jobs:
             web=${{ needs.web.result }}
             api-drift=${{ needs.api-drift.result }}
             container=${{ needs.container.result }}
+            e2e=${{ needs.e2e.result }}
           FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
         run: |
           echo "$RESULTS"
