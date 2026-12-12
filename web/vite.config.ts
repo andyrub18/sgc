@@ -5,6 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import viteReact, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { configDefaults } from "vitest/config";
 
 // In development the SPA and the API share one origin, http://localhost:3000, as in production, where the Host serves the SPA (I6).
 // Vite forwards the Host's paths to it: the session cookie stays first-party, and Keycloak's redirect URIs point at port 3000.
@@ -66,6 +67,8 @@ const config = defineConfig({
 	],
 	test: {
 		environment: "jsdom",
+		// Playwright runs e2e/ against the running stack (npm run e2e).
+		exclude: [...configDefaults.exclude, "e2e/**"],
 		// Node 25+ defines its own localStorage, which hides jsdom's (and is undefined without --localstorage-file).
 		execArgv: ["--no-experimental-webstorage"],
 	},

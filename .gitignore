@@ -30,6 +30,9 @@ backend/src/Sgc.Host/wwwroot/
 node_modules/
 web/dist/
 web/coverage/
+# Playwright's results and report (npm run e2e)
+web/test-results/
+web/playwright-report/
 # Paraglide compiler output, regenerated from web/messages/
 /web/src/paraglide/
 .tanstack/

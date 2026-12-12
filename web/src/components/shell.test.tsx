@@ -231,7 +231,9 @@ describe("the organization's accent", () => {
 });
 
 describe("the product tour", () => {
-	const tourTitle = () => screen.queryByText(fr.tour_dashboard_title);
+	// A modal dialog, named by its step's title.
+	const tourTitle = () =>
+		screen.queryByRole("dialog", { name: fr.tour_dashboard_title });
 
 	it("opens on the first visit, and is saved once skipped", async () => {
 		const saved = serve({ tourCompleted: false });
