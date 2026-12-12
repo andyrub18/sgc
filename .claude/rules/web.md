@@ -91,6 +91,9 @@ web/
 - Vitest + Testing Library: test behavior, not implementation. Mock the network at the fetch boundary (`stubFetch` in `src/test/fetch.ts`).
   TanStack Query re-renders a component only for the result properties it read while rendering: in `renderHook`, read them in the callback, as a component would.
   jsdom can't navigate away from the page: mock `#/lib/navigate` and check the URL given to `assignLocation()`.
+- Playwright (`e2e/`, `npm run e2e`) runs only the exit demo, against the running AppHost. It finds elements by role and by the messages of
+  `messages/*.json`, so a change to the demo's screens or strings may need a change there too.
 - Few dependencies (`CLAUDE.md`, rule 7). Write small helpers in `src/lib/` rather than adding a package: class-name joining, debounce,
   date and number formatting (`Intl`), small hooks, simple UI primitives. Add a package only for a hard problem, and in the phase that uses it.
-- Dependencies use exact versions only. Check licenses against ADR-0015 before adding one.
+- Dependencies use exact versions only. Check licenses against ADR-0015 before adding one (ADR-0026 for development dependencies):
+  `npm run licenses` checks the lockfile, and CI runs it.
