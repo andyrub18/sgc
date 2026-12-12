@@ -1,6 +1,6 @@
 # ADR-0015: Dependency licensing policy
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0026](0026-licenses-of-build-only-dependencies.md)
 - **Date:** 2026-12-06
 - **Related:** [ADR-0016](0016-project-license-and-open-core.md), [ADR-0013](0013-ports-and-adapters-for-deployment-parity.md)
 
