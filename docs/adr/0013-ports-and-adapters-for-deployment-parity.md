@@ -1,6 +1,6 @@
 # ADR-0013: Ports and adapters for on-prem / SaaS parity
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0027](0027-keycloak-sends-the-invitation.md) (a port for the identity provider's admin API, and `IEmailSender` in Phase 3)
 - **Date:** 2026-12-06
 - **Related:** [ADR-0004](0004-postgresql-single-datastore.md), [ADR-0011](0011-search-postgres-first.md), [ADR-0015](0015-dependency-licensing-policy.md), [vision §5](../vision.md#5-product-principles)
 

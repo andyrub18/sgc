@@ -1,6 +1,7 @@
 # ADR-0006: Authentication delegated to Keycloak (OIDC) behind a cookie BFF
 
 - **Status:** Accepted, amended by [ADR-0021](0021-session-cookie-keeps-the-id-token.md) (the session cookie keeps the ID token, for sign-out)
+  and [ADR-0027](0027-keycloak-sends-the-invitation.md) (the local user is found at sign-in, never created there)
 - **Date:** 2026-12-06
 - **Related:** [ADR-0005](0005-multi-tenancy-shared-database-rls.md), [ADR-0007](0007-authorization-scoped-rbac-positions.md), [ADR-0012](0012-frontend-react-spa.md)
 
