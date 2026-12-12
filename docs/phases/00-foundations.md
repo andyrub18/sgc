@@ -2039,7 +2039,7 @@ Dockerfile
     - *264 MiB after the first sign-in, which also starts the OpenID Connect client, and no more after the second.*
 
     *That doesn't call for pre-generated code yet (see Follow-ups).*
-- [ ] **I7** *(stretch)* License gate (NuGet and npm reports checked against ADR-0015). Playwright smoke test of the exit demo.
+- [x] **I7** *(stretch)* License gate (NuGet and npm reports checked against ADR-0015). Playwright smoke test of the exit demo.
 
   *From G9: a short Node script drove the installed Chromium over the DevTools protocol (Node's built-in `WebSocket`) through sign-in and sign-out.
   Weigh that against adding Playwright (rule 7) for the smoke test.*
@@ -2064,6 +2064,35 @@ Dockerfile
   - *Checked with the real files: a waiver removed, a waiver that nothing uses, a shipped package turned GPL and a development one SSPL, a waiver without its ADR,
     and an empty NuGet cache each fail with a message that says what to do.*
 
+  *Done 2026-12-12 (PR 2 of 2), the exit demo's smoke test.*
+
+  - *Playwright rather than G9's DevTools script (the owner's decision): the demo types into React's inputs, switches languages, waits for the SPA
+    after each step, and keeps a trace and screenshots of a failure, all of which a script of our own would have to do itself.
+    `@playwright/test` 1.66.0 (Apache-2.0) is a development dependency: 3 packages, about 19 MB in `node_modules`, which the license gate counts as build-only.
+    CI downloads no browser: it uses the Chrome on GitHub's runners. Locally, `npx playwright install chromium --only-shell` once.*
+  - *`web/e2e/exit-demo.spec.ts`, run by `npm run e2e` against the stack that `dotnet run --project backend/src/Sgc.AppHost` starts, covers steps 2 to 7.
+    Step 1 is starting the stack, and step 8 is CI:*
+    - *2: the landing page offers Sign in;*
+    - *3: the admin signs in on Keycloak's form, lands on the dashboard in French with the demo tenant's name, and the tour opens;*
+    - *4: French, then English, then Creole (the button's order), each with its page title and welcome. No line of the page is another language's message
+      where that message differs from this language's. Then the dark theme, saved;*
+    - *5: a new display name and accent, saved: the side bar shows the name, and the shell the accent, at once;*
+    - *6: the audit log lists the branding change, with its before → after, and a sign-in, once the outbox has delivered them. **Verify chain** reports the chain intact;*
+    - *7: after signing out, the reader sees the branding read-only with no Save button, and the API answers 403 `authorization.permission_missing`.*
+  - *A developer's stack keeps its data, so the test first sets the admin's preferences back to French, light and the tour not seen (`PATCH /api/v1/me/preferences`),
+    and puts the branding back at the end, even after a failure. Each run signs the admin in three times and the reader once, and the audit log keeps those entries.*
+  - *The tour wasn't a dialog for assistive technologies: the test's search by role found none. It now has `role="dialog"`, `aria-modal` and its step's title
+    as its name, and the shell's test finds it by role. Its focus and Escape are in the Follow-ups.*
+  - *What the first runs found:*
+    - *after signing in, the shell loads the page again in the user's saved language, so the test waits for the shell before going on;*
+    - *the setup and the clean-up call the API through Playwright's request client, with the browser's cookies, so that no navigation of the page interrupts them.*
+  - *CI's `e2e` job (Exit demo) runs when the backend, the web app, `deploy/`, `global.json`, `.editorconfig`, the tool manifest or the workflows change, and `ci` needs it:*
+    - *it starts the AppHost with its `http` launch profile, which also gives the Host its `http` profile, so no development certificate is needed;*
+    - *it waits for the web app and for Keycloak, which the Host doesn't wait for, then runs the test in Chrome;*
+    - *on a failure it keeps the report, the traces and the AppHost's log for 7 days (`actions/upload-artifact` v7.0.2, MIT, pinned by commit).*
+  - *Locally, a run takes 10 to 13 seconds once Vite has compiled the pages, and runs in a row pass. Three regressions each made it fail at their step:
+    a French label written into the side bar (step 4), the Save button shown to every user (7), and a tour that never opens by itself (3).*
+
 ### J. Agent tooling
 
 - [ ] **J1** Update the `Commands` section of `CLAUDE.md` and the README's *Getting started* to the real commands. Remove the "before Phase 0" notes in both.
@@ -2074,7 +2103,8 @@ Dockerfile
 
   *From I6: the README's everyday commands list the image's build and its smoke test. Add them to `CLAUDE.md`'s Commands too.*
 
-  *From I7: the license gate's commands, `npm run licenses` in `web/` and `node web/scripts/check-licenses.mjs nuget` after a restore.
+  *From I7: the license gate's commands, `npm run licenses` in `web/` and `node web/scripts/check-licenses.mjs nuget` after a restore,
+  and the exit demo's test, `npm run e2e` in `web/` with the AppHost running (once per machine, `npx playwright install chromium --only-shell`).
   Next to rule 7's license check, name [ADR-0026](../adr/0026-licenses-of-build-only-dependencies.md) for development dependencies and `deploy/license-waivers.json`.*
 - [ ] **J2** Add `PostToolUse` format hooks to `.claude/settings.json`: Biome for edited `web/**` files, `dotnet format whitespace --include <file>` for edited `.cs` files. Pipe-test them before committing.
 
@@ -2224,6 +2254,8 @@ Items discovered during Phase 0 that belong to later phases.
 - **When the shell gets its next pages, a title per page.** `index.html`'s `<title>SGC</title>` is the only title: every page has the same one,
   so a screen reader's user, and anyone with several tabs, can't tell pages apart (WCAG 2.2, 2.4.2). Give each route a title from a message,
   such as "Logs d'audit · SGC". Found by G8's review.
+- **With the next shell work, the product tour's focus (I7).** The tour is now a modal dialog with a name, but it doesn't move the focus into itself,
+  keep it there, or close on Escape, as WCAG 2.2 asks of a modal dialog (2.1.2, 2.4.3). `Modal` already does all three: build the tour on it.
 - **With the product's branding, SGC's own favicon.** `web/public/favicon.ico` is still the React logo from the template.
   G8 removed the template's manifest and logos, which nothing linked. Add a web manifest only if the product wants to be installable.
 - **Phase 1, CI's pinned actions.** `.github/workflows/ci.yml` pins GitHub's actions by commit (I5), so they get no fixes until someone updates them.
