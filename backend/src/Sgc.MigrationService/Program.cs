@@ -1,6 +1,7 @@
 using Sgc.MigrationService;
 using Sgc.Modules.Audit;
 using Sgc.Modules.Identity;
+using Sgc.Modules.Organization;
 using Sgc.Modules.Tenancy;
 using Sgc.ServiceDefaults;
 using Sgc.Shared.Infrastructure;
@@ -16,6 +17,7 @@ builder.Services
     .AddSharedInfrastructure()
     .AddTenancyPersistence(builder.Configuration)
     .AddIdentityPersistence(builder.Configuration)
+    .AddOrganizationPersistence(builder.Configuration)
     .AddAuditPersistence(builder.Configuration)
     .AddHostedService<MigrationWorker>();
 
