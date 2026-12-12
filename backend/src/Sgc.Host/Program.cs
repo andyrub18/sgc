@@ -27,6 +27,9 @@ builder.Services
     .AddSharedInfrastructure()
     .AddMessaging()
     .AddDatabaseHealthCheck()
+
+    // The modules, after messaging. In Development, their seeders of the development tenant run in this order once Wolverine has started,
+    // so each may use the data of the modules above it (Phase 1 task A2): Access, when it comes, goes after Identity.
     .AddTenancyModule(builder.Configuration)
     .AddIdentityModule(builder.Configuration)
     .AddAuditModule(builder.Configuration);

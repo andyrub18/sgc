@@ -187,11 +187,15 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   The catalog serves a permission's reach and module. Phase 0's five permissions get the reaches in §3.
   - **Done when:** a registration without a reach doesn't compile. Nothing changes yet for a signed-in user: the Phase 0 resolver ignores the reach until C7.
   - **Tests:** the catalog returns each reach; registering a name twice still throws.
-- [ ] **A2 A development seeder can seed a tenant's data** (Phase 0 follow-up).
+- [x] **A2 A development seeder can seed a tenant's data** (Phase 0 follow-up).
   A seeder names the tenant it seeds and runs inside it, through the internal `TenantContext.Set` that the message middleware uses. It can then save tenant-owned rows
   and raise integration events. Seeders run in a stated order: Tenancy, Identity, Access.
   - **Done when:** a test seeder saves a tenant-owned row and its audit fact, and row-level security still hides the row from another tenant.
   - **Tests:** the above; a seeder that names no tenant still can't save a tenant-owned row.
+
+  *Done: the migration service runs no messaging, so a seeder of a tenant's data (`IDevelopmentTenantSeeder`) runs in the Host,
+  while it starts in Development, as `sgc_app`, inside the tenant `Tenancy:DefaultTenantSlug` names (project owner, 2026-12-12).
+  The demo tenant itself stays the migration service's. `.claude/rules/backend.md` (Migrations, Development data) has the rules.*
 - [ ] **A3 The vision's glossary carries this phase's terms.** *Position:* several holders at once. *Assignment:* one primary per user at a time.
   *Permission:* declares its reach. *Reach:* new term (ADR-0028). *Role assignment:* its scope is the tenant or an org unit. "Last reviewed" is updated.
   - **Done when:** the pull request calls out the glossary changes, since they become names in code (`.claude/rules/docs.md`).

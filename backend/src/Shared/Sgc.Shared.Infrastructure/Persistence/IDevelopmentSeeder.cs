@@ -14,11 +14,11 @@ namespace Sgc.Shared.Infrastructure.Persistence;
 /// </para>
 /// <para>
 /// It saves entities through its module's context, never raw SQL, so that EF Core's tenant checks apply: without a tenant, it adds rows
-/// of global tables only. Seeding tenant-owned rows needs a way to set the tenant, which the first seeder that needs one adds.
+/// of global tables only. A tenant's data comes from an <see cref="IDevelopmentTenantSeeder"/>, which the Host runs inside the development tenant.
 /// </para>
 /// <para>
 /// It saves nothing that raises an integration event: the migration service never runs messaging, since its handlers would run as a role
-/// that bypasses row-level security. Saving such an aggregate throws, and that is the intended outcome.
+/// that bypasses row-level security. Saving such an aggregate throws, and that is the intended outcome. An <see cref="IDevelopmentTenantSeeder"/> may raise them.
 /// </para>
 /// </remarks>
 public interface IDevelopmentSeeder
