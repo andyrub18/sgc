@@ -1,6 +1,7 @@
 # ADR-0007: Authorization: in-app scoped RBAC anchored on positions
 
 - **Status:** Accepted, amended by [ADR-0024](0024-endpoints-without-a-permission.md)
+  and [ADR-0028](0028-permission-reach-and-built-in-tenant-admin.md) (how a permission is held, the Tenant Admin role, last-admin protection)
 - **Date:** 2026-12-06
 - **Related:** [ADR-0006](0006-authentication-keycloak-oidc-bff.md), [ADR-0009](0009-approval-workflow-engine.md), [vision §7](../vision.md#7-domain-glossary)
 
