@@ -1,4 +1,5 @@
 {
+	"dotnet.defaultSolution": "Sgc.slnx",
 	"files.watcherExclude": {
 		"**/routeTree.gen.ts": true
 	},

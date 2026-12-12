@@ -15,7 +15,7 @@ ADR that supersedes the old one, and set the old one's status to `Superseded by 
 | --- | --- | --- |
 | [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
 | [0002](0002-modular-monolith-dotnet.md) | Modular monolith on .NET 10 | Accepted, amended by [0019](0019-message-handlers-public-adapters-runtime-codegen.md) |
-| [0003](0003-monorepo-and-rewrite-strategy.md) | Monorepo layout and rewrite strategy | Accepted, amended by [0017](0017-dotnet-sdk-pin-and-tools-at-repository-root.md) and [0018](0018-task-branches-merged-continuously.md) |
+| [0003](0003-monorepo-and-rewrite-strategy.md) | Monorepo layout and rewrite strategy | Accepted, amended by [0017](0017-dotnet-sdk-pin-and-tools-at-repository-root.md), [0018](0018-task-branches-merged-continuously.md) and [0029](0029-solution-file-at-the-repository-root.md) |
 | [0004](0004-postgresql-single-datastore.md) | PostgreSQL as the single datastore | Accepted |
 | [0005](0005-multi-tenancy-shared-database-rls.md) | Multi-tenancy: shared database, tenant column, row-level security | Accepted, amended by [0019](0019-message-handlers-public-adapters-runtime-codegen.md) |
 | [0006](0006-authentication-keycloak-oidc-bff.md) | Authentication delegated to Keycloak (OIDC) behind a cookie BFF | Accepted, amended by [0021](0021-session-cookie-keeps-the-id-token.md) and [0027](0027-keycloak-sends-the-invitation.md) |
@@ -29,7 +29,7 @@ ADR that supersedes the old one, and set the old one's status to `Superseded by 
 | [0014](0014-tamper-evident-audit-log.md) | Tamper-evident, hash-chained audit log | Accepted, amended by [0023](0023-audit-chain-canonical-form.md) |
 | [0015](0015-dependency-licensing-policy.md) | Dependency licensing policy | Accepted, amended by [0026](0026-licenses-of-build-only-dependencies.md) |
 | [0016](0016-project-license-and-open-core.md) | Project license and open-core model (AGPL-3.0-only core + commercial `ee/`) | Accepted |
-| [0017](0017-dotnet-sdk-pin-and-tools-at-repository-root.md) | .NET SDK pin and tool manifest at the repository root | Accepted |
+| [0017](0017-dotnet-sdk-pin-and-tools-at-repository-root.md) | .NET SDK pin and tool manifest at the repository root | Accepted, amended by [0029](0029-solution-file-at-the-repository-root.md) |
 | [0018](0018-task-branches-merged-continuously.md) | One short-lived branch and pull request per task, merged into main continuously | Accepted |
 | [0019](0019-message-handlers-public-adapters-runtime-codegen.md) | Message handlers are public adapters, compiled at runtime | Accepted |
 | [0020](0020-data-protection-keys-global-table.md) | Data Protection keys are a global table | Accepted |
@@ -41,3 +41,4 @@ ADR that supersedes the old one, and set the old one's status to `Superseded by 
 | [0026](0026-licenses-of-build-only-dependencies.md) | Licenses of build-only dependencies | Accepted |
 | [0027](0027-keycloak-sends-the-invitation.md) | Keycloak sends the invitation, as its account set-up email | Accepted |
 | [0028](0028-permission-reach-and-built-in-tenant-admin.md) | Each permission declares its reach, and Tenant Admin is built in | Accepted |
+| [0029](0029-solution-file-at-the-repository-root.md) | The solution file at the repository root | Accepted |

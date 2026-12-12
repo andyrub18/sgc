@@ -19,7 +19,8 @@ The prototype as it was is at tag `prototype-ts`.
 ## Repository layout
 
 ```text
-backend/   .NET solution: Sgc.slnx, src/{Sgc.AppHost, Sgc.Host, Sgc.MigrationService, Sgc.ServiceDefaults, Shared/*, Modules/<Name>/*}, tests/*,
+Sgc.slnx   the .NET solution (ADR-0029). Its projects are in backend/
+backend/   src/{Sgc.AppHost, Sgc.Host, Sgc.MigrationService, Sgc.ServiceDefaults, Shared/*, Modules/<Name>/*}, tests/*,
            artifacts/openapi/v1.json (the API document, written by the build)
 web/       React SPA: Vite, TanStack Router/Query/Table/Form, Tailwind v4, Paraglide (messages/{fr,ht,en}.json); scripts/ (size and license checks),
            e2e/ (Playwright: the exit demo)
@@ -34,9 +35,9 @@ docs/      vision, adr, phases, archive
 - Once per clone: `dotnet tool restore` (pinned `dotnet-ef` and the Aspire CLI that the AppHost builds with, from `/.config/dotnet-tools.json`), then `npm ci --prefix web`.
 - Whole stack (Postgres, Keycloak, Mailpit, API, web): `dotnet run --project backend/src/Sgc.AppHost`. The web app is at `http://localhost:3000`; the development accounts are in the README.
 - Backend:
-  - `dotnet build backend/Sgc.slnx` (warnings are errors). Building the Host also writes `backend/artifacts/openapi/v1.json`.
-  - `dotnet test backend/Sgc.slnx` (needs Docker for Testcontainers)
-  - `dotnet format backend/Sgc.slnx`. CI runs it with `--verify-no-changes`, which catches what the build accepts, such as the order of usings.
+  - `dotnet build`, from the repository root, where `Sgc.slnx` is (warnings are errors). Building the Host also writes `backend/artifacts/openapi/v1.json`.
+  - `dotnet test` (needs Docker for Testcontainers)
+  - `dotnet format`. CI runs it with `--verify-no-changes`, which catches what the build accepts, such as the order of usings.
   - The NuGet packages' licenses, after a restore: `node web/scripts/check-licenses.mjs nuget`
 - New migration: `dotnet ef migrations add <Name> --project backend/src/Modules/<M>/Sgc.Modules.<M> --context <M>DbContext --output-dir Infrastructure/Migrations`
 - Web (run inside `web/`):

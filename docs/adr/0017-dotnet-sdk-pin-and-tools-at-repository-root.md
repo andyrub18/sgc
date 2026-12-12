@@ -1,6 +1,6 @@
 # ADR-0017: .NET SDK pin and tool manifest at the repository root
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [ADR-0029](0029-solution-file-at-the-repository-root.md) (`Sgc.slnx` moves to the root too)
 - **Date:** 2026-12-06
 - **Deciders:** Project owner
 - **Related:** [ADR-0002](0002-modular-monolith-dotnet.md) (targets .NET 10, pinned with `global.json`),

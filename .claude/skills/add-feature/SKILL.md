@@ -54,8 +54,8 @@ Commit both the document and the regenerated `web/src/api/schema.d.ts`.
 ## 5. Gates (all must pass; report the actual output)
 
 ```text
-dotnet build backend/Sgc.slnx
-dotnet test backend/Sgc.slnx
+dotnet build
+dotnet test
 npm --prefix web run check
 npm --prefix web run typecheck
 npm --prefix web run test

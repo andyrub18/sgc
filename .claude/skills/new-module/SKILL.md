@@ -16,7 +16,7 @@ Below, `<Module>` is the module name given (**$ARGUMENTS**, PascalCase) and `<mo
 
 ## Create
 
-1. Projects (add both to `backend/Sgc.slnx`):
+1. Projects (add both to `Sgc.slnx`, at the repository root, in a `/src/Modules/<Module>/` solution folder):
    - `backend/src/Modules/<Module>/Sgc.Modules.<Module>/` references `Sgc.Shared.Kernel`, `Sgc.Shared.Infrastructure`, and other modules' `*.Contracts` **only** if needed.
    - `backend/src/Modules/<Module>/Sgc.Modules.<Module>.Contracts/` references `Sgc.Shared.Kernel` only.
 2. Folders: `Domain/`, `Features/`, `Infrastructure/` (with `Migrations/`), plus `Contracts/Events/`, `Contracts/Queries/`.
@@ -56,8 +56,8 @@ Below, `<Module>` is the module name given (**$ARGUMENTS**, PascalCase) and `<mo
 
 ## Verify
 
-- `dotnet build backend/Sgc.slnx` with zero warnings.
-- `dotnet test backend/Sgc.slnx`: the architecture tests must pick up the new module automatically. They find modules through `Sgc.Host`'s references,
+- `dotnet build`, from the repository root, with zero warnings.
+- `dotnet test`: the architecture tests must pick up the new module automatically. They find modules through `Sgc.Host`'s references,
   and `EveryModuleFolder_IsRegisteredInTheHost` and `EveryModule_IsRegisteredInTheMigrationService` fail until step 6 is done. If discovery misses a registered module, fix the discovery, not the rule.
   The RLS coverage test must pass.
 - Report: the files created, where the module is registered, and the commands you ran with their results.
