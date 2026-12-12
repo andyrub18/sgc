@@ -27,7 +27,7 @@ ADR that supersedes the old one, and set the old one's status to `Superseded by 
 | [0012](0012-frontend-react-spa.md) | Frontend: React SPA (Vite + TanStack Router) with generated API client | Accepted, amended by [0025](0025-spa-pages-served-by-a-middleware.md) |
 | [0013](0013-ports-and-adapters-for-deployment-parity.md) | Ports and adapters for on-prem / SaaS parity | Accepted |
 | [0014](0014-tamper-evident-audit-log.md) | Tamper-evident, hash-chained audit log | Accepted, amended by [0023](0023-audit-chain-canonical-form.md) |
-| [0015](0015-dependency-licensing-policy.md) | Dependency licensing policy | Accepted |
+| [0015](0015-dependency-licensing-policy.md) | Dependency licensing policy | Accepted, amended by [0026](0026-licenses-of-build-only-dependencies.md) |
 | [0016](0016-project-license-and-open-core.md) | Project license and open-core model (AGPL-3.0-only core + commercial `ee/`) | Accepted |
 | [0017](0017-dotnet-sdk-pin-and-tools-at-repository-root.md) | .NET SDK pin and tool manifest at the repository root | Accepted |
 | [0018](0018-task-branches-merged-continuously.md) | One short-lived branch and pull request per task, merged into main continuously | Accepted |
@@ -38,3 +38,4 @@ ADR that supersedes the old one, and set the old one's status to `Superseded by 
 | [0023](0023-audit-chain-canonical-form.md) | The audit chain's canonical form | Accepted |
 | [0024](0024-endpoints-without-a-permission.md) | Endpoints without a permission | Accepted |
 | [0025](0025-spa-pages-served-by-a-middleware.md) | The Host serves the SPA's pages through a middleware, not a fallback endpoint | Accepted |
+| [0026](0026-licenses-of-build-only-dependencies.md) | Licenses of build-only dependencies | Accepted |

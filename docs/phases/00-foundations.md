@@ -2044,6 +2044,26 @@ Dockerfile
   *From G9: a short Node script drove the installed Chromium over the DevTools protocol (Node's built-in `WebSocket`) through sign-in and sign-out.
   Weigh that against adding Playwright (rule 7) for the smoke test.*
 
+  *Progress, 2026-12-12: PR 1 of 2, the license gate. PR 2 adds the smoke test, with Playwright, and ticks this task (the owner's decisions).*
+
+  - *[ADR-0026](../adr/0026-licenses-of-build-only-dependencies.md) settles what ADR-0015 left open: a package that never ships may also use MIT-0, CC0-1.0,
+    BlueOak-1.0.0, Python-2.0 or CC-BY-4.0 (for data). Shipped means an npm package not marked `dev`, or a NuGet package in the lock file of a project
+    the `Dockerfile` publishes (`Sgc.Host`, `Sgc.MigrationService`).*
+  - *`web/scripts/check-licenses.mjs`, with no package:*
+    - *`npm run licenses` reads `web/package-lock.json`, which holds each package's license and `dev` flag, so it needs no install;*
+    - *`node web/scripts/check-licenses.mjs nuget` reads the backend's 18 lock files, then each package's `.nuspec` from the NuGet cache, so it runs after a restore;*
+    - *it evaluates SPDX expressions (`OR`, `AND`, parentheses, `WITH`, `+`), and in GitHub Actions writes a table per ecosystem to the run's summary.*
+  - *`deploy/license-waivers.json`, ADR-0015's file, holds three waivers, all for packages that declare no license expression: `@inlang/plugin-message-format`
+    and `sqlite-wasm-kysely` (MIT LICENSE files), and `Fractions` (a BSD-2-Clause license file, through the AppHost's `KubernetesClient`).
+    A waiver matches by name and declared license, or by name and version when the package declares none. A waiver that nothing uses fails the gate.*
+  - *On 2026-12-12: npm, 305 packages (29 shipped), 303 allowed and 2 waived; NuGet, 238 packages (57 shipped), 237 allowed and 1 waived.*
+  - *CI: a step in `backend` after the restore, with `setup-node` since the job had no Node, and one in `web` after `npm ci`.
+    `changes` also runs `backend` for the script, and `web` for the waivers and the `Dockerfile`, which a test compares with the published projects.*
+  - *Tests: `scripts/check-licenses.test.mjs`. Mutation testing: 22 of 23 changes made a test fail. The one left (`dev !== true` as `dev === undefined`)
+    is equivalent, since npm never writes `dev: false`.*
+  - *Checked with the real files: a waiver removed, a waiver that nothing uses, a shipped package turned GPL and a development one SSPL, a waiver without its ADR,
+    and an empty NuGet cache each fail with a message that says what to do.*
+
 ### J. Agent tooling
 
 - [ ] **J1** Update the `Commands` section of `CLAUDE.md` and the README's *Getting started* to the real commands. Remove the "before Phase 0" notes in both.
@@ -2053,6 +2073,9 @@ Dockerfile
   *From I5: say that CI (`.github/workflows/ci.yml`) runs the same checks on every pull request, and that `ci` is the check `main` requires.*
 
   *From I6: the README's everyday commands list the image's build and its smoke test. Add them to `CLAUDE.md`'s Commands too.*
+
+  *From I7: the license gate's commands, `npm run licenses` in `web/` and `node web/scripts/check-licenses.mjs nuget` after a restore.
+  Next to rule 7's license check, name [ADR-0026](../adr/0026-licenses-of-build-only-dependencies.md) for development dependencies and `deploy/license-waivers.json`.*
 - [ ] **J2** Add `PostToolUse` format hooks to `.claude/settings.json`: Biome for edited `web/**` files, `dotnet format whitespace --include <file>` for edited `.cs` files. Pipe-test them before committing.
 
 ## 5. Definition of done
@@ -2216,6 +2239,6 @@ Items discovered during Phase 0 that belong to later phases.
   and the runtime compilation behind a call that only the Host makes.
 - **With the deployment tasks, publishing the images.** A registry, tags by version alongside the digest, amd64 and arm64 (the build stages already run
   on the builder's platform), an SBOM and provenance attestations, and signing. The images carry SGC's `LICENSE` but not yet the notices
-  that the bundled MIT and Apache-2.0 packages require: generate a third-party notices file into `/app` (I7's license reports could produce it). TLS stays with a reverse proxy or Kestrel's configuration, with forwarded headers (above).
+  that the bundled MIT and Apache-2.0 packages require: generate a third-party notices file into `/app` from the license gate's shipped packages (I7, ADR-0026). TLS stays with a reverse proxy or Kestrel's configuration, with forwarded headers (above).
 - **When the server formats for a language or a time zone, the `-chiseled-extra` image.** The image has no ICU or time zone data (I6). Emails and reports
   in a user's language, or dates in a tenant's time zone, need both: switch the runtime stage to `aspnet:…-noble-chiseled-extra`, which has them.

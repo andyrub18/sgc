@@ -1,0 +1,29 @@
+{
+  "$comment": "Packages the license gate (web/scripts/check-licenses.mjs) lets through outside the licenses that ADR-0015 and ADR-0026 allow. How a waiver matches: ADR-0026, Waivers.",
+  "waivers": [
+    {
+      "ecosystem": "npm",
+      "package": "@inlang/plugin-message-format",
+      "version": "4.4.4",
+      "license": "MIT",
+      "adr": "ADR-0015",
+      "reason": "Its package.json has no license field. Its LICENSE file is MIT (read 2026-12-12). Build-only: Paraglide's message format."
+    },
+    {
+      "ecosystem": "npm",
+      "package": "sqlite-wasm-kysely",
+      "version": "0.3.0",
+      "license": "MIT",
+      "adr": "ADR-0015",
+      "reason": "Its package.json has no license field. Its LICENSE file is MIT (read 2026-12-12). Build-only, through Paraglide."
+    },
+    {
+      "ecosystem": "nuget",
+      "package": "Fractions",
+      "version": "7.3.0",
+      "license": "BSD-2-Clause",
+      "adr": "ADR-0015",
+      "reason": "Its .nuspec gives a license file, not an expression. license.txt is BSD-2-Clause (read 2026-12-12). Build-only: the AppHost, through KubernetesClient."
+    }
+  ]
+}
