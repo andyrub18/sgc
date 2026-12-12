@@ -182,7 +182,7 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
 
 ### A. Groundwork
 
-- [ ] **A1 The catalog knows each permission's reach** ([ADR-0028](../adr/0028-permission-reach-and-built-in-tenant-admin.md)).
+- [x] **A1 The catalog knows each permission's reach** ([ADR-0028](../adr/0028-permission-reach-and-built-in-tenant-admin.md)).
   `AddPermissions` takes each permission with its reach (`OrgUnit`, `Tenant`, `EveryUser`). No overload goes without one.
   The catalog serves a permission's reach and module. Phase 0's five permissions get the reaches in §3.
   - **Done when:** a registration without a reach doesn't compile. Nothing changes yet for a signed-in user: the Phase 0 resolver ignores the reach until C7.

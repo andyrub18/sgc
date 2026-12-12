@@ -21,13 +21,13 @@ namespace Sgc.Modules.Audit;
 public static class AuditModule
 {
     /// <summary>
-    /// Registers the module's services, its persistence included, its permissions in the catalog (D5, ADR-0007), its request validators,
+    /// Registers the module's services, its persistence included, its permissions in the catalog with their reach (D5, ADR-0007, ADR-0028), its request validators,
     /// and its message handler, which appends every audited event to its tenant's chain (F2b, ADR-0022).
     /// </summary>
     public static IServiceCollection AddAuditModule(this IServiceCollection services, IConfiguration configuration) =>
         services
             .AddAuditPersistence(configuration)
-            .AddPermissions(AuditPermissions.Read, AuditPermissions.Verify)
+            .AddPermissions(PermissionReach.Tenant, AuditPermissions.Read, AuditPermissions.Verify)
             .AddRequestValidators(typeof(AuditModule).Assembly)
             .AddScoped<AppendAuditFact>()
             .AddMessageHandlers(typeof(AuditModule).Assembly);

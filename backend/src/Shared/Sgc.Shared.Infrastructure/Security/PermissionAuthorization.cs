@@ -65,15 +65,28 @@ public static partial class PermissionAuthorization
     }
 
     /// <summary>
-    /// Adds a module's permissions to the <see cref="PermissionCatalog"/> (ADR-0007, task D5): every constant of its <c>&lt;Name&gt;Permissions</c> class.
-    /// Call it in the module's <c>Add&lt;Name&gt;Module</c>.
+    /// Adds a module's permissions to the <see cref="PermissionCatalog"/> (ADR-0007, task D5), each with its <paramref name="reach"/> (ADR-0028):
+    /// every constant of its <c>&lt;Name&gt;Permissions</c> class, in one call per reach. Call it in the module's <c>Add&lt;Name&gt;Module</c>.
     /// </summary>
+    /// <remarks>
+    /// The reach comes first and has no default, so a registration without one doesn't compile. A name's first segment is the module that owns it.
+    /// </remarks>
+    /// <param name="services">The service collection.</param>
+    /// <param name="reach">What the permissions' resources belong to, and so how a user holds them.</param>
+    /// <param name="permissions">The permissions' names, such as <c>tenancy.branding.manage</c>.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="reach"/> isn't one of <see cref="PermissionReach"/>'s values, such as a literal <c>0</c>.</exception>
     /// <exception cref="ArgumentException">A name isn't lowercase segments separated by dots, as <see cref="RequirePermission{TBuilder}"/> requires.</exception>
-    /// <exception cref="InvalidOperationException">A name is already in the catalog: each permission belongs to one module, which registers it once.</exception>
-    public static IServiceCollection AddPermissions(this IServiceCollection services, params IEnumerable<string> permissions)
+    /// <exception cref="InvalidOperationException">A name is already in the catalog, whatever its reach: each permission belongs to one module, which registers it once.</exception>
+    public static IServiceCollection AddPermissions(this IServiceCollection services, PermissionReach reach, params IEnumerable<string> permissions)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(permissions);
+
+        // C# converts a literal 0 to any enum, so AddPermissions(0, …) compiles. 0 names no reach: accepted, it would be a default after all.
+        if (!Enum.IsDefined(reach))
+        {
+            throw new ArgumentOutOfRangeException(nameof(reach), reach, "Name the permissions' reach: OrgUnit, Tenant or EveryUser (ADR-0028).");
+        }
 
         var registered = services
             .Select(service => service.ImplementationInstance)
@@ -89,7 +102,7 @@ public static partial class PermissionAuthorization
                 throw new InvalidOperationException($"The permission {permission} is already in the catalog: register each permission once, in its module.");
             }
 
-            services.AddSingleton(new PermissionRegistration(permission));
+            services.AddSingleton(new PermissionRegistration(permission, reach));
         }
 
         AddPermissionCatalog(services);
@@ -109,7 +122,7 @@ public static partial class PermissionAuthorization
 
     // A singleton that collects the modules' registrations, whichever order they come in. An app without registrations gets an empty catalog.
     private static void AddPermissionCatalog(IServiceCollection services) =>
-        services.TryAddSingleton(provider => new PermissionCatalog(provider.GetServices<PermissionRegistration>().Select(registration => registration.Name)));
+        services.TryAddSingleton(provider => new PermissionCatalog(provider.GetServices<PermissionRegistration>()));
 
     private static void ThrowIfNotAPermission(string? permission, string parameterName)
     {

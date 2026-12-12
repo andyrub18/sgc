@@ -106,13 +106,19 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
     ADR-0024 sets when an endpoint may have one: it must answer without a session, read and change no tenant data but the caller's own session,
     require `X-CSRF: 1` if it changes state, and stay out of Production if it describes the API. Any other endpoint without a permission needs a new ADR.
   - A permission is a constant in the module's Contracts: lowercase segments separated by dots, two or more, usually `<module>.<resource>.<action>`
-    (`audit.read` has two). Name read permissions `….read`.
-  - The module's `Add<Name>Module` registers each of its permissions in the catalog (D5): `services.AddPermissions(TenancyPermissions.BrandingRead, …)`.
-    A name registered twice throws. The Host's build refuses an endpoint whose permission isn't in the catalog (`TryWriteApiDocumentAsync`).
+    (`audit.read` has two). The first segment is the module that owns it. Name read permissions `….read`.
+  - The module's `Add<Name>Module` registers each of its permissions in the catalog (D5) with its reach (ADR-0028), in one call per reach:
+    `services.AddPermissions(PermissionReach.Tenant, TenancyPermissions.BrandingManage)`. The reach has no default, so a registration without one doesn't compile:
+    - `OrgUnit`: its resources carry an org-unit path. A role assignment in any scope gives it, and the handler checks the resource;
+    - `Tenant`: its resources belong to no org unit. Only a role assignment at Tenant scope gives it;
+    - `EveryUser`: the caller's own, or what every user of the tenant sees. Every signed-in, active user holds it, and no role does.
+
+    The catalog serves each permission's name, module and reach (`PermissionCatalog.Permissions`, `Find`).
+    A name registered twice throws, whatever its reach. The Host's build refuses an endpoint whose permission isn't in the catalog (`TryWriteApiDocumentAsync`).
     `GET /bff/user` lists the catalog's permissions that the user holds, so the SPA can hide what they can't do.
   - `IPermissionResolver` decides, in the request's scope. `AddPermissionAuthorization<TResolver>()` registers the only one. Until the Access module (Phase 1),
     Identity's `TemporaryPermissionResolver` gives every permission to the Keycloak realm role `sgc-admin`, and to every signed-in user the read permissions
-    (except the audit module's, ADR-0007) and `identity.me.manage`.
+    (except the audit module's, ADR-0007) and `identity.me.manage`. It ignores the reach until the Access module's resolver replaces it (Phase 1, C7).
   - A resource check in a handler (`IAuthorizationService` with the resource) needs its own requirement and handler: the permission handler grants nothing on a resource.
 - Errors are RFC 9457 ProblemDetails with a stable `code`. A handler gets an expected failure as a `Result`/`Result<T>` holding an `Error`
   (`Error.NotFound("documents.document.not_found", "…")`) and returns `error.ToProblem()`: `Invalid` → 400, `NotFound` → 404, `Conflict` → 409, `Forbidden` → 403.
