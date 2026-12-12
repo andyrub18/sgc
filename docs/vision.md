@@ -1,6 +1,6 @@
 # SGC: Product Vision
 
-> **Status:** living document · **Last reviewed:** 2026-12-11
+> **Status:** living document · **Last reviewed:** 2026-12-12
 > **Supersedes:** [archive/prototype/overview.md](archive/prototype/overview.md)
 >
 > This is the source of truth for *what* we build and *why*. Architecture decisions
@@ -126,14 +126,15 @@ These terms are used the same way in code, UI and docs. Agents and contributors:
 | Term | Definition |
 | --- | --- |
 | **Tenant** | A customer organization. On-premise installs have exactly one. |
-| **Org unit** | A node in the org tree (company → division → department → team). Has a type and a code (e.g. `CRD`). |
-| **Position** | A seat in an org unit (e.g. "Credit Analyst, Branch Pétion-Ville"). Reports to another position. Exists whether or not someone holds it. |
-| **Assignment** | A user holding a position, either *primary* or *acting* (interim), with start and end dates. |
+| **Org unit** | A node in the org tree (company → division → department → team). Has a type and a code (e.g. `CRD`). Its type is a short label the tenant writes. A tenant may have several top-level units. One of its positions may be its *head* ([ADR-0009](adr/0009-approval-workflow-engine.md)). |
+| **Position** | A seat in an org unit (e.g. "Credit Analyst, Branch Pétion-Ville"). **Several users can hold it at once:** a seat isn't one person. May report to another position, in any unit. Exists whether or not someone holds it: with no current holder, it's *vacant*. |
+| **Assignment** | A user holding a position, either *primary* or *acting* (interim), from a start to an optional end. **A user has at most one primary assignment at a time,** and any number of acting ones. |
 | **User** | A person with a login. Identity comes from the identity provider ([ADR-0006](adr/0006-authentication-keycloak-oidc-bff.md)). Business data stays local. |
 | **Group** | An ad-hoc set of users or positions (e.g. "Branch managers", "Fire wardens"). |
-| **Permission** | A fixed capability defined in code (e.g. `documents.publish`). |
-| **Role** | A tenant-defined bundle of permissions (e.g. "Quality Manager"). |
-| **Role assignment** | Gives a role to a user, position or group, **within a scope** (an org unit, optionally including its sub-units) ([ADR-0007](adr/0007-authorization-scoped-rbac-positions.md)). |
+| **Permission** | A fixed capability defined in code (e.g. `documents.publish`). Each one declares its *reach* ([ADR-0028](adr/0028-permission-reach-and-built-in-tenant-admin.md)). Tenants can't invent permissions. |
+| **Reach** | What a permission's resources belong to, fixed in code ([ADR-0028](adr/0028-permission-reach-and-built-in-tenant-admin.md)). `OrgUnit`: resources that carry an org unit. A role assignment in any scope gives the permission, and each resource is then checked against the scope. `Tenant`: resources that belong to no org unit (branding, the audit log, users, roles). Only a role assignment at tenant scope gives it. `EveryUser`: the caller's own data, or what every user sees. Every active user holds it, and no role does. Not to be confused with a role assignment's *scope*, which the tenant chooses. |
+| **Role** | A bundle of permissions. Tenants define their own, starting from *template* copies (Quality Manager, Author, Approver, Reader, Auditor). One role is built in: **Tenant Admin** holds every permission by definition, and can't be edited or deleted ([ADR-0028](adr/0028-permission-reach-and-built-in-tenant-admin.md)). |
+| **Role assignment** | Gives a role to a user, position or group, **within a scope:** the tenant, or an org unit with or without its sub-units, from a start to an optional end ([ADR-0007](adr/0007-authorization-scoped-rbac-positions.md), [ADR-0028](adr/0028-permission-reach-and-built-in-tenant-admin.md)). Given to a position, it applies to each of its current holders, primary or acting. On an org unit, the role's `Tenant`-reach permissions give nothing. |
 | **Delegation** | A user temporarily handing their approval duties to someone else for a date range. |
 | **Document type** | Tenant-configured kind of document (SOP, Policy, Form, Guide, Process map) with custom fields, a numbering pattern, a default workflow and a review period. |
 | **Document** | The stable identity of a controlled document: reference code (`SOP-CRD-012`), owner position, folder, type. |
