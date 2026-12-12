@@ -2097,7 +2097,7 @@ Dockerfile
 
 ### J. Agent tooling
 
-- [ ] **J1** Update the `Commands` section of `CLAUDE.md` and the README's *Getting started* to the real commands. Remove the "before Phase 0" notes in both.
+- [x] **J1** Update the `Commands` section of `CLAUDE.md` and the README's *Getting started* to the real commands. Remove the "before Phase 0" notes in both.
 
   *From C6: the backend build writes `backend/artifacts/openapi/v1.json`, and `api:gen` reads it. After an endpoint change, commit both the document and `schema.d.ts`.*
 
@@ -2108,6 +2108,22 @@ Dockerfile
   *From I7: the license gate's commands, `npm run licenses` in `web/` and `node web/scripts/check-licenses.mjs nuget` after a restore,
   and the exit demo's test, `npm run e2e` in `web/` with the AppHost running (once per machine, `npx playwright install chromium --only-shell`).
   Next to rule 7's license check, name [ADR-0026](../adr/0026-licenses-of-build-only-dependencies.md) for development dependencies and `deploy/license-waivers.json`.*
+
+  *Done 2026-12-12. Each command was run as `CLAUDE.md` and the README now write it:*
+
+  - *`npm ci --prefix web`, then every web script: `check`, `test` (319 passed), `typecheck`, `build`, `size`, `licenses`, and `api:gen` after the backend build,
+    which left `v1.json` and `schema.d.ts` unchanged. `typecheck` without `src/paraglide/` failed with 32 errors, as I5 found, so both files say to run `test`, `build` or `dev` first;*
+  - *`dotnet build backend/Sgc.slnx` (0 errors, warnings being errors), `dotnet format --verify-no-changes`, `dotnet test` (990 passed), and the NuGet license check;*
+  - *`dotnet ef migrations add` as written, on the Tenancy module: each module has a design-time factory, so it needs no startup project.
+    The migration came out empty, so the model matches the migrations. It was removed afterwards;*
+  - *already run by earlier tasks: `dotnet tool restore`, the AppHost and `npm run e2e` (I7, locally and in CI), the images' build and smoke test (I6, CI's container job on every backend change).*
+
+  *Also changed:*
+
+  - *`CLAUDE.md`'s status no longer says that the web app still has TanStack Start code (G1 removed it), and its layout is today's:
+    `Sgc.ServiceDefaults`, the API document, `web/scripts/` and `web/e2e/`, the waivers, CI. TipTap is left out until Phase 2 adds it;*
+  - *the README's Getting started section no longer says that the steps work only once Phase 0 is complete, and its layout loses the "(added in Phase 0)" notes;*
+  - *`.claude/rules/web.md`: the license gate next to its license check, and what the Playwright test relies on.*
 - [ ] **J2** Add `PostToolUse` format hooks to `.claude/settings.json`: Biome for edited `web/**` files, `dotnet format whitespace --include <file>` for edited `.cs` files. Pipe-test them before committing.
 
 ## 5. Definition of done
