@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Builder;
@@ -29,7 +30,8 @@ public static partial class ApiExtensions
     public const string WriteDocumentArgument = "--write-openapi-document";
 
     /// <summary>
-    /// Registers the JSON settings (strongly-typed ids as UUID strings, numbers only as JSON numbers) and the OpenAPI document with SGC's additions.
+    /// Registers the JSON settings (strongly-typed ids as UUID strings, numbers only as JSON numbers, enums as their camelCase names)
+    /// and the OpenAPI document with SGC's additions.
     /// </summary>
     public static IServiceCollection AddApi(this IServiceCollection services) =>
         services
@@ -39,6 +41,10 @@ public static partial class ApiExtensions
 
                 // The web default also reads numbers written as strings, so the document would type every integer as "integer or string".
                 options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
+
+                // Enums are their camelCase names, as in the audit log's data (F2b): never numbers, which would change meaning
+                // if the enum's members were reordered. The document lists the names (Phase 1 task B2, the first enum of the API).
+                options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false));
 
                 // An audit entry's details may be 64 levels deep, the depth at which the audit log writes a fact's data (F2b),
                 // and the list of entries wraps them in three more (F4). The default, 64, would fail such a response once it has begun.

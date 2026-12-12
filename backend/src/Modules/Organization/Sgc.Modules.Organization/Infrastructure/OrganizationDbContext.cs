@@ -1,12 +1,21 @@
 using Microsoft.EntityFrameworkCore;
+using Sgc.Modules.Organization.Domain;
 using Sgc.Shared.Infrastructure.Persistence;
 using Sgc.Shared.Infrastructure.Tenancy;
 
 namespace Sgc.Modules.Organization.Infrastructure;
 
-/// <summary>The Organization module's tables, in the <c>organization</c> schema. Org units come with task B2, positions with B3, assignments with B4.</summary>
+/// <summary>The Organization module's tables, in the <c>organization</c> schema. Positions come with task B3, assignments with B4.</summary>
 internal sealed class OrganizationDbContext(DbContextOptions<OrganizationDbContext> options, ITenantContext tenantContext)
     : ModuleDbContext(options, Schema, tenantContext)
 {
     internal const string Schema = "organization";
+
+    /// <summary>The current tenant's org units (B2).</summary>
+    public DbSet<OrgUnit> OrgUnits => Set<OrgUnit>();
+
+    protected override void ConfigureModel(ModelBuilder modelBuilder) =>
+        // A path is a column (OrgUnitConfiguration converts it to ltree), but EF Core first discovers its type as an entity, and drops it only
+        // when it finalizes the model: after the tenancy rules, which would refuse it as an entity without a tenant.
+        modelBuilder.Ignore<OrgUnitPath>();
 }

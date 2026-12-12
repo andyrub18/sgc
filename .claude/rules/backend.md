@@ -35,6 +35,7 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
 - Async all the way: `Async` suffix, `CancellationToken ct` as the last parameter, always passed down.
   Never `async void`, `.Result` or `.Wait()`.
 - Records for DTOs and value objects. Strongly-typed IDs (`DocumentId`) for aggregate keys, generated with `Guid.CreateVersion7()`.
+- Anchor a regular expression that checks a whole value with `\z`, not `$`: `$` also matches before a final line break, so `"DG\n"` would pass.
 - Time comes from the injected `TimeProvider`. Never `DateTime.Now`/`UtcNow`. Use `DateOnly` for calendar dates (review due dates).
 - Structured logging with message templates. Use `[LoggerMessage]` source generation on hot paths.
   **Never log document content, personal data or secrets.** Log ids.
@@ -85,6 +86,9 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
     the empty id, so the validator checks it with `errors.Required(nameof(request.OwnerId), request.OwnerId)`.
     A new id type implements `IParsable<TSelf>` through `StronglyTypedId.Parse`/`TryParse`, like `TenantId`.
   - A `TenantId` is never bound from a request (ADR-0005): not from a route, a query string, a header or a body. Read it from `ITenantContext`.
+  - In JSON, enums are written and read as their camelCase names (`OrgUnitStatus.Active` is `"active"`), and the document lists the names.
+    A number or an unknown name in a body is a 400 (`http.bad_request`). An enum bound from a route or a query string goes through `Enum.TryParse`,
+    which takes numbers and any case: bind it as a string and check it in the validator.
   - JSON reads numbers only as JSON numbers, not as strings, so the document types integers as `integer`. It nests up to 72 levels:
     an audit entry's details may be 64 deep, and a list wraps them in three more (F4).
   - The OpenAPI document is served at `/openapi/v1.json` in every environment except Production, where it would lay out the whole API; integrations use a sandbox.
@@ -182,7 +186,7 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
   The cookie stays in one chunk, under 4 KB (`BffAuthenticationTests`): put a claim in the session only when the Host reads it.
 - An endpoint outside `/api` that changes state requires `X-CSRF: 1` with `.RequireCsrfHeader()`, as `POST /bff/logout` does.
 - Sign-in is tested against a real Keycloak with the development realm (`KeycloakFixture`). Other integration tests replace it with a test authentication handler (ADR-0006):
-  `ApiHost` (Sgc.IntegrationTests) copies the Host's middleware order with the Tenancy and Audit modules, the Phase 0 resolver, and Identity's users and `IIdentityQueries`,
+  `ApiHost` (Sgc.IntegrationTests) copies the Host's middleware order with the Tenancy, Organization and Audit modules, the Phase 0 resolver, and Identity's users and `IIdentityQueries`,
   and signs requests in as `TestUser.Admin()` or `TestUser.Reader()`. It doesn't add `AddIdentityModule`, whose resolver would be a second one.
   `BffHost` runs the Audit module too, so both append real audit entries (`AuditEntriesAsync`). With `RecordEvents`, recording handlers run beside the audit module's
   and fill `RecordedEvents`.
@@ -212,6 +216,14 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
 - Concurrency: `builder.HasXminConcurrencyToken()` on aggregates that have concurrent writers (a shadow property, no column).
   The handler catches `DbUpdateConcurrencyException` and returns a Conflict from `<Name>Errors`, `<module>.<resource>.concurrent_change`
   (409, as `tenancy.branding.concurrent_change`), and nothing is saved.
+- A tree is an `ltree` path (ADR-0004), as Organization's org units (B2):
+  - the path is a domain value object (`OrgUnitPath`) whose labels are the ids from the top, so a rename never rewrites it;
+  - Infrastructure stores it with a converter to Npgsql's `LTree`, with a GiST index. EF Core first discovers the value object's type as an entity,
+    and drops it only when it finalizes the model, after the tenancy rules: call `modelBuilder.Ignore<TPath>()` in `ConfigureModel`;
+  - a subtree's paths change in one raw `UPDATE` through the DbContext, which matches `tenant_id` itself (`OrgStructure.MoveSubtreeAsync`).
+- A rule that reads other rows of the tenant (a unique code, the shape of a tree) is decided under a lock that serializes the writes it concerns:
+  in a transaction, first take `pg_advisory_xact_lock(hashtextextended('<module>.<what>:' || tenant, 0))`, then read, decide and save
+  (Organization's `OrgStructure.LockAsync`). A unique index backs a uniqueness rule anyway.
 - Raw SQL only through the DbContext's `Database.SqlQuery`, `ExecuteSql` or `FromSql`, always parameterized, so the RLS connection interceptor applies.
   Never open `Database.GetDbConnection()` yourself, and no Dapper: a connection EF Core doesn't open never gets `app.tenant_id`.
   No `NpgsqlConnection`, `NpgsqlDataSource`, `IDbConnection` or command of a module's own either (`PersistenceTests`).
@@ -277,7 +289,9 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
     isn't forced, whose `tenant_isolation` isn't the policy `EnableTenantRls` writes, or that has another permissive policy:
     Postgres ORs permissive policies, so a second one would widen access. A restrictive policy only narrows it, and is allowed.
 - Extensions are created by the database's superuser (`deploy/postgres/init/02-extensions.sql`): `ltree`, `pg_trgm`, `unaccent` and `vector` (ADR-0004).
-  A migration never creates an extension; `sgc_migrator` can't create `vector`.
+  A migration never creates an extension; `sgc_migrator` can't create `vector`. The first column of an extension's type makes EF Core add
+  `AlterDatabase().Annotation("Npgsql:PostgresExtension:…")` to the migration: remove it from `Up` and `Down`, and leave the snapshot as it is.
+  Test databases get the same extensions: `RolesDatabase` runs `02-extensions.sql` on `template1`.
 - Inspect the SQL (`dotnet ef migrations script`) before committing. Never edit an applied migration.
 - Destructive changes use expand/contract over two releases (add column → backfill → switch → drop later).
 
@@ -441,6 +455,8 @@ the backend, the web app, `deploy/`, `global.json`, `.editorconfig`, `LICENSE`, 
   `HostFactory` serves no SPA, whatever the Host's own `wwwroot` holds, unless a test gives it a `TestWebRoot`.
   `HostFactory` migrates every module the Host references, as the migration service does.
   Each `HostFactory` starts a whole Host, so add a case to these rather than a test per endpoint.
+- `ApiHost.SendAsync` writes a body with `JsonSerializerOptions.Web`, which doesn't know the strongly-typed ids: send an id as its `Guid` (`parentId = unit.Value`).
+- Each audit fact is its own message, so facts saved a few milliseconds apart may be appended in either order: sort entries by `OccurredAt` to check a sequence.
 - Name tests by behavior: `Submit_WhenVersionIsNotDraft_ReturnsNotEditable`.
 
 ## Banned (ADR-0015)

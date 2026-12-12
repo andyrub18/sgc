@@ -4,6 +4,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Sgc.Modules.Audit.Contracts;
 using Sgc.Modules.Identity.Contracts.Events;
+using Sgc.Modules.Organization.Contracts;
+using Sgc.Modules.Organization.Contracts.Events;
 using Sgc.Modules.Tenancy.Contracts;
 using Sgc.Modules.Tenancy.Contracts.Events;
 using Sgc.Shared.Infrastructure.Messaging;
@@ -29,6 +31,13 @@ public sealed class IntegrationEventSerializationTests
         new UserSignedOut(UserId.New(), At),
         new TenantBrandingChanged(
             TenantId.New(), new TenantBranding("Organisation démo", "#1d4ed8"), new TenantBranding("Banque Acme", "#f59e0b"), UserId.New(), At),
+        new OrgUnitCreated(OrgUnitId.New(), new OrgUnitReference(OrgUnitId.New(), "DG", "Direction générale"), "DRH", "Ressources humaines", "Direction", UserId.New(), At),
+        new OrgUnitChanged(
+            OrgUnitId.New(), new OrgUnitDetails("DRH", "Ressources humaines", "Direction"), new OrgUnitDetails("RH", "Capital humain", "Département"), UserId.New(), At),
+        new OrgUnitMoved(
+            OrgUnitId.New(), "Paie", new OrgUnitReference(OrgUnitId.New(), "RH", "Capital humain"), new OrgUnitReference(OrgUnitId.New(), "FIN", "Finances"),
+            UserId.New(), At),
+        new OrgUnitArchived(OrgUnitId.New(), "PAIE", "Paie", UserId.New(), At),
     ];
 
     [Theory]
@@ -79,7 +88,7 @@ public sealed class IntegrationEventSerializationTests
     [Fact]
     public void EveryEventOfTheModules_HasACaseAbove()
     {
-        Type[] contracts = [typeof(UserSignedIn), typeof(TenantBrandingChanged)];
+        Type[] contracts = [typeof(UserSignedIn), typeof(TenantBrandingChanged), typeof(OrgUnitCreated)];
         var events = contracts
             .SelectMany(type => type.Assembly.GetTypes())
             .Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IIntegrationEvent).IsAssignableFrom(type))

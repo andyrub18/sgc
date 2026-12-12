@@ -11,6 +11,8 @@
     <ProjectReference Include="..\..\..\Shared\Sgc.Shared.Kernel\Sgc.Shared.Kernel.csproj" />
     <ProjectReference Include="..\..\..\Shared\Sgc.Shared.Infrastructure\Sgc.Shared.Infrastructure.csproj" />
     <ProjectReference Include="..\Sgc.Modules.Organization.Contracts\Sgc.Modules.Organization.Contracts.csproj" />
+    <!-- The user who changes the org chart, for its audit facts (IIdentityQueries); later the holders' names and the people file (B4, B8). -->
+    <ProjectReference Include="..\..\Identity\Sgc.Modules.Identity.Contracts\Sgc.Modules.Identity.Contracts.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Domain unit tests, and integration tests of the persistence and the endpoints. -->

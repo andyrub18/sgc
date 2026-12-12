@@ -1,7 +1,9 @@
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Sgc.Modules.Organization.Contracts;
+using Sgc.Modules.Organization.Features.Units;
 using Sgc.Modules.Organization.Infrastructure;
 using Sgc.Shared.Infrastructure.Http;
 using Sgc.Shared.Infrastructure.Messaging;
@@ -37,10 +39,17 @@ public static class OrganizationModule
     public static IServiceCollection AddOrganizationPersistence(this IServiceCollection services, IConfiguration configuration) =>
         services.AddModuleDbContext<OrganizationDbContext>(configuration, OrganizationDbContext.Schema);
 
-    /// <summary>Maps the module's HTTP endpoints, under <c>/api/v1/organization</c>. Tasks B2 to B8 add them.</summary>
+    /// <summary>
+    /// Maps the module's HTTP endpoints, under <c>/api/v1/organization</c>: the org units' writes, <c>/units</c> (task B2).
+    /// </summary>
     public static IEndpointRouteBuilder MapOrganizationEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapApiGroup("organization");
+        var organization = endpoints.MapApiGroup("organization");
+        organization.MapGroup("/units")
+            .MapCreateUnit()
+            .MapChangeUnit()
+            .MapMoveUnit()
+            .MapArchiveUnit();
         return endpoints;
     }
 }
