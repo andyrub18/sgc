@@ -83,6 +83,8 @@ The first run takes several minutes: it downloads Aspire's orchestrator and dash
 
 This starts PostgreSQL, Keycloak, Mailpit (a local mail catcher), the API and the web app.
 Open the Aspire dashboard link printed in the console, then the web app from there.
+On Linux, the console may warn that the development certificate isn't fully trusted: that concerns command-line tools that use OpenSSL,
+while browsers trust it, so the dashboard opens all the same. If your browser warns about the dashboard's certificate, run `dotnet dev-certs https --trust`.
 
 The web app runs at `http://localhost:3000`, Vite's development server, which needs that port free: Keycloak accepts sign-ins only from there.
 Vite forwards `/api/`, `/bff/`, `/signin-oidc` and `/signout-callback-oidc` to the API, so the browser sees one origin, as it does in production.
