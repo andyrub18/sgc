@@ -5,9 +5,9 @@ contributors and agents implement what it lists, and record anything else under 
 
 | Phase | Spec | Status |
 | --- | --- | --- |
-| 0 Foundations | [00-foundations.md](00-foundations.md) | In progress |
-| 1 Organization and access | *to be written* (`/phase-spec 1`) | Not started |
-| 2 Documents | *to be written* | Not started |
+| 0 Foundations | [00-foundations.md](00-foundations.md) | Done |
+| 1 Organization and access | [01-organization-and-access.md](01-organization-and-access.md) | Ready |
+| 2 Documents | *to be written* (`/phase-spec 2`) | Not started |
 | 3 Approvals | *to be written* | Not started |
 | 4 Distribution (**MVP**) | *to be written* | Not started |
 | 5 Enterprise hardening | *to be written* | Not started |

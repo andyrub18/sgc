@@ -1,0 +1,499 @@
+# Phase 1: Organization and access
+
+- **Status:** Ready (approved by the project owner, 2026-12-12)
+- **Branches:** one per task from `main` (`feat/p1-b2-org-units`), each merged through a pull request ([ADR-0018](../adr/0018-task-branches-merged-continuously.md)).
+- **Implements:** ADR-0007, 0027 and 0028 in full. ADR-0006 as ADR-0027 amends it (who may sign in). ADR-0013 for the identity provider's admin port.
+  It applies ADR-0002, 0004 (`ltree`), 0005, 0010, 0014, 0022 and 0024 to two new modules.
+
+## 1. Goal
+
+The **org chart and scoped roles become real**. A tenant loads its org units, positions and people, gives roles to positions within a scope,
+and invites its users. Phase 0's temporary resolver goes: every permission comes from a role assignment in SGC, and only an invited user can sign in.
+
+After this phase, a later module can ask two questions and trust the answers: *who holds this position?* and *may this user do this on this org unit?*
+
+### Rules the project owner decided (2026-12-12)
+
+- **A position can have several holders at once.** The glossary's "seat" doesn't mean one person.
+- **A user has at most one primary assignment at a time**, and any number of acting ones.
+- **The org chart is imported as three CSV files keyed by code:** units, positions, people. SGC doesn't infer positions from a flat HR list.
+- **Keycloak sends the invitation** ([ADR-0027](../adr/0027-keycloak-sends-the-invitation.md)). SGC sends no email of its own in this phase.
+  For SaaS, an invitation in each tenant's own branding is a requirement: a later ADR meets it, before Phase 5.
+- **Each permission declares its reach, and Tenant Admin is built in** ([ADR-0028](../adr/0028-permission-reach-and-built-in-tenant-admin.md)).
+
+### Rules confirmed with this spec (2026-12-12)
+
+The project owner approved these with the spec. The last column keeps the choice that wasn't taken.
+
+| Rule | Tasks | The choice not taken |
+| --- | --- | --- |
+| Every signed-in user can read the org chart, and find a colleague by name or email (two EveryUser permissions) | B5, D6 | An OrgUnit permission: a tenant could hide units from each other, but every user would need a role to see anything, and later pickers (approvers, readers) need a broad read |
+| An org unit's type is a short label the tenant writes, with the ones it already uses suggested. Nothing depends on it yet | B2, B7 | A fixed list in code (company, division, department, branch, team), translated |
+| Importing the people file sends the invitations at once. Units and positions can be imported earlier, alone | B8, D7, E7 | A "created, not invited yet" status, which ADR-0027 doesn't have: a new ADR (`/adr`) |
+| Deactivating a user leaves their assignments. The tree shows the holder as deactivated, and the confirmation lists their positions | D5, E8 | End them at deactivation: reactivating wouldn't bring them back |
+| In Phase 1 only Tenant Admin and Auditor hold permissions. The four other templates are created empty | C3 | Give one of them the org chart's management |
+| An import raises the same audit facts as the same changes by hand, and one summary fact | B7, B8 | The summary alone, with the files' hashes: a shorter log, but no entry for each unit, position or assignment |
+| A permission's label and description are web messages (`CLAUDE.md` rule 6). The catalog serves names and reach | C1, E9 | Backend resources, served by the API: ADR-0007 says "a catalog with localized labels" and doesn't say where |
+| Groups wait for Phase 3, where the approver rules first use them | §2 | Build them now, before anything uses them |
+
+### Exit demo (script)
+
+The demo files are in `deploy/demo/bank/` (task B8): a fictional bank with 12 org units, 30 positions and 6 people.
+
+1. `dotnet run --project backend/src/Sgc.AppHost`, then sign in as `admin@demo.test`. The sidebar shows **Organization**, **Users**, **Roles** and **Audit**.
+   `GET /bff/user` lists every permission of the catalog. The realm has no `sgc-admin` role: the account is Tenant Admin through a role assignment in SGC.
+2. Organization → Import: choose `units.csv` and `positions-invalid.csv`. The dry run reports one error, with its file, line and column
+   (a position in an unknown unit). The organization page is still empty.
+3. Choose `units.csv` and `positions.csv`. The dry run reports 12 units and 30 positions to create, and no error. Confirm.
+   The tree shows the units. Each unit lists its positions, all marked *vacant*.
+4. Roles → New: create "Responsable d'agence" with the two permissions that manage an org unit's structure and its assignments.
+   Assign it to the **position** "Directrice d'agence, Pétion-Ville", on the unit "Agence de Pétion-Ville" and its sub-units.
+5. Users → Invite: Marie Joseph, `marie.joseph@demo.test`, in Haitian Creole, holding that position. Mailpit receives the invitation, in Creole.
+   Its link opens Keycloak, which verifies the address and takes a password, then links back to SGC. Marie signs in and lands on the dashboard, in Creole.
+6. As Marie: the organization page shows the whole bank. In Pétion-Ville she adds the position "Caissier". In "Agence du Cap-Haïtien" she has no edit action,
+   and the API answers 403 to the same request sent by hand. The sidebar shows neither Users nor Roles.
+7. Turnover. As the administrator: invite Jean Pierre, end Marie's assignment now, and assign Jean to the position. No role is touched.
+   Jean can add a position in Pétion-Ville. Marie's next save there gets 403.
+8. Organization → Import: choose `people.csv`. The dry run reports 6 people to invite and 6 assignments. Confirm.
+   Mailpit receives 6 invitations, and the tree shows the holders.
+9. Users → Marie → Deactivate. In Marie's open tab, the next action sends her back to the landing page, and signing in again is refused with a message.
+   `outsider@demo.test`, an account that exists in Keycloak and was never invited, is refused too, with its own message.
+10. As the administrator, revoke your own Tenant Admin assignment, then deactivate yourself. Both are refused, with a message that says why.
+11. Audit log: the import, the role, the role assignment, the invitations, the assignments and the deactivation are listed with readable labels. **Verify chain** reports ✅.
+    Switch to Haitian Creole, then English: every new screen changes.
+12. CI on the pull request is green. Steps 1 to 11 are the Playwright exit demo (task F2).
+
+## 2. Scope
+
+### In
+
+- The **Organization** module: org units, positions, reporting lines, unit heads, assignments, and the import from CSV files.
+- The **Access** module: the permission catalog's reach, roles, the built-in Tenant Admin, the template roles, role assignments on users and positions,
+  evaluation with a cache, resource checks, and scope filters in SQL.
+- **Identity:** invitations through Keycloak, sign-in for invited users only, deactivation that ends sessions, the users list.
+- **Web:** the organization, import, users and roles pages, in French, Haitian Creole and English.
+- The Phase 0 follow-ups listed below, and the quality gates in §5.
+
+### Out (later phases)
+
+- Resource grants on folders and documents, and the documents' permissions in the template roles (**Phase 2**).
+- **Groups** as principals (**Phase 3**, with the approver rules, their first use).
+  `principal_type` leaves room for them ([ADR-0007](../adr/0007-authorization-scoped-rbac-positions.md)).
+- Delegation, and the approver rules that read reporting lines and unit heads (**Phase 3**, [ADR-0009](../adr/0009-approval-workflow-engine.md)). Phase 1 only stores them.
+- Emails sent by SGC: `IEmailSender`, its SMTP adapter and the Notifications module (**Phase 3**, ADR-0027).
+- The tenant setup wizard and template packs, and an Excel import if a pilot asks for one (**Phase 4**).
+- Creating a tenant and its first administrator outside Development (ADR-0027), and adding new permissions to a production tenant's template roles (ADR-0028):
+  **Phase 4**, before the pilot. Phase 0's follow-up placed the first in Phase 5, and the pilot needs it earlier.
+  Phase 4's spec also decides whether the pilot gets a Keycloak theme early (ADR-0027).
+- SAML, LDAP and SCIM (`ee/`), the Keycloak theme, tenant settings beyond branding (session lifetimes, enabled languages),
+  the SaaS realm ADR, and the operator's recovery when no Tenant Admin can sign in (**Phase 5**).
+- The org chart drawn as a diagram (**after the MVP**, with the process maps of [vision §10](../vision.md#10-scope), when the diagram canvas arrives).
+
+### Phase 0 follow-ups taken by this phase
+
+| Phase 0 follow-up | Task |
+| --- | --- |
+| Invitations: who may sign in | D3, D4 |
+| Deactivating a user: end their sessions | D5 |
+| Access module: permissions every user holds | A1, C5 |
+| Access module: tenant-wide settings need the permission at Tenant scope | A1, C5, C7 |
+| Access module: the roles come from SGC | C5, C7 |
+| Access module: the permissions summary in one pass, and the catalog's labels | C5, E9 |
+| CI's pinned actions | F3 |
+| A seeder's tenant | A2 |
+| File uploads in an API group (was Phase 2: the import is the first upload) | B7 |
+| The shared messages chunk | E1 |
+| A title per page | E2 |
+| The product tour's focus | E2 |
+
+The other follow-ups keep their place in [Phase 0's list](00-foundations.md#8-follow-ups). Each names the phase or the event that takes it.
+
+## 3. Target layout at the end of Phase 1
+
+```text
+backend/src/Modules/Organization/{Sgc.Modules.Organization, Sgc.Modules.Organization.Contracts}   # schema organization
+backend/src/Modules/Access/{Sgc.Modules.Access, Sgc.Modules.Access.Contracts}                     # schema access
+backend/src/Shared/Sgc.Shared.Infrastructure/Csv/                                                 # the CSV reader of both imports
+backend/tests/{Sgc.Modules.Organization.Tests, Sgc.Modules.Access.Tests}
+web/src/features/{organization, users, access}/
+web/src/routes/_main/                 # /organization, /organization/import, /users, /users/$id, /roles, /roles/$id
+web/e2e/phase-1.spec.ts
+deploy/demo/bank/{units, positions, positions-invalid, people}.csv
+deploy/keycloak/sgc-dev-realm.json    # + client sgc-admin-api, fixed user ids, outsider@demo.test, texts in fr, ht and en
+.github/dependabot.yml
+```
+
+### What each module may ask
+
+A module references only other modules' Contracts ([ADR-0002](../adr/0002-modular-monolith-dotnet.md)). The new references:
+
+| Module | Asks | For |
+| --- | --- | --- |
+| Organization | Identity | Users by id and by email: holders' names, the people file |
+| Access | Organization | A user's assignments, the paths of scope units, Organization's authz version |
+| Access | Identity | Whether a principal exists and is active |
+| Identity | Access | Whether a user holds the last Tenant Admin assignment that counts (ADR-0028) |
+| Identity | Organization | The positions shown in the users list |
+| Audit | Organization, Access | Their audit facts, as in Phase 0 |
+
+### Permissions
+
+| Permission | Reach | It allows |
+| --- | --- | --- |
+| `organization.read` | EveryUser | Reading org units, positions and their holders |
+| `organization.structure.manage` | OrgUnit | Creating, changing, moving and archiving org units and positions |
+| `organization.assignments.manage` | OrgUnit | Starting and ending assignments on a unit's positions |
+| `organization.import` | Tenant | Importing the org chart from CSV files |
+| `identity.users.lookup` | EveryUser | Finding a user by name or email, for pickers |
+| `identity.users.read` | Tenant | Listing users with their status |
+| `identity.users.manage` | Tenant | Inviting, sending an invitation again, deactivating, reactivating |
+| `access.roles.read` | Tenant | Reading roles, the catalog and role assignments |
+| `access.roles.manage` | Tenant | Creating, changing and deleting roles |
+| `access.assignments.manage` | Tenant | Giving and revoking role assignments |
+
+Phase 0's five keep their names: `tenancy.branding.read` and `identity.me.manage` are EveryUser,
+`tenancy.branding.manage`, `audit.read` and `audit.verify` are Tenant (ADR-0028).
+
+### Audited actions
+
+| Module | Actions |
+| --- | --- |
+| Organization | `organization.unit.created`, `.changed`, `.moved`, `.archived` · `organization.position.created`, `.changed`, `.archived` · `organization.assignment.started`, `.ended` · `organization.chart.imported` |
+| Access | `access.role.created`, `.changed`, `.deleted` · `access.role_assignment.granted`, `.changed`, `.revoked` |
+| Identity | `identity.user.invited`, `.invitation_resent`, `.deactivated`, `.reactivated` (a first sign-in stays `identity.user.signed_in` with `firstSignIn`) |
+
+## 4. Workstreams and tasks
+
+These hold for every task, and a task only lists what it adds:
+
+- **Tests.** An endpoint has "the standard four": the happy path, 403 without the permission, 404 for another tenant's id, and 400 for an invalid request.
+  An endpoint with an EveryUser permission has 401 without a session in place of the 403. Anything that touches persistence, tenancy,
+  authorization or messaging is an integration test on Postgres.
+- **Audit.** A write raises its audit fact in the same transaction ([ADR-0022](../adr/0022-audit-facts-are-integration-events.md))
+  and adds its line to `AuditFactHandler`. §3 lists the actions.
+- **Tenancy.** A new table has `tenant_id`, the query filter and `EnableTenantRls` ([ADR-0005](../adr/0005-multi-tenancy-shared-database-rls.md)).
+- **Strings.** A task with UI adds its strings to `web/messages/fr.json`, `ht.json` and `en.json`, error codes included.
+  The pull request lists the drafted Haitian Creole under "Creole review needed".
+- **API client.** A task that changes an endpoint commits the API document and `web/src/api/schema.d.ts`.
+- **Realm.** A task that changes `deploy/keycloak/sgc-dev-realm.json` updates `deploy/keycloak/README.md` and `DevRealmTests` with it.
+
+Order of work: A, then B1 to B6, D1, C, D2 to D6, then B7, B8 and D7, then D8. E1 and E2 can start at once, and each page follows its endpoints. F2 comes last.
+Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
+
+### A. Groundwork
+
+- [ ] **A1 The catalog knows each permission's reach** ([ADR-0028](../adr/0028-permission-reach-and-built-in-tenant-admin.md)).
+  `AddPermissions` takes each permission with its reach (`OrgUnit`, `Tenant`, `EveryUser`). No overload goes without one.
+  The catalog serves a permission's reach and module. Phase 0's five permissions get the reaches in §3.
+  - **Done when:** a registration without a reach doesn't compile. Nothing changes yet for a signed-in user: the Phase 0 resolver ignores the reach until C7.
+  - **Tests:** the catalog returns each reach; registering a name twice still throws.
+- [ ] **A2 A development seeder can seed a tenant's data** (Phase 0 follow-up).
+  A seeder names the tenant it seeds and runs inside it, through the internal `TenantContext.Set` that the message middleware uses. It can then save tenant-owned rows
+  and raise integration events. Seeders run in a stated order: Tenancy, Identity, Access.
+  - **Done when:** a test seeder saves a tenant-owned row and its audit fact, and row-level security still hides the row from another tenant.
+  - **Tests:** the above; a seeder that names no tenant still can't save a tenant-owned row.
+- [ ] **A3 The vision's glossary carries this phase's terms.** *Position:* several holders at once. *Assignment:* one primary per user at a time.
+  *Permission:* declares its reach. *Reach:* new term (ADR-0028). *Role assignment:* its scope is the tenant or an org unit. "Last reviewed" is updated.
+  - **Done when:** the pull request calls out the glossary changes, since they become names in code (`.claude/rules/docs.md`).
+
+### B. Organization module ([ADR-0002](../adr/0002-modular-monolith-dotnet.md), [ADR-0004](../adr/0004-postgresql-single-datastore.md))
+
+- [ ] **B1 Scaffold the module** with `/new-module`: both projects, the `organization` schema, its test project, the Host and the migration service,
+  the route group `/api/v1/organization`, and its four permissions with their reach.
+  - **Done when:** the build passes, the first migration applies as `sgc_migrator`, and the architecture tests cover the module.
+- [ ] **B2 Org units.** An `OrgUnit` has a parent, a `path` (`ltree`), a type, a code, a name and a status (`Active`, `Archived`).
+  Endpoints under `/units` create, change, move and archive one, with `organization.structure.manage`.
+  - Path labels come from the units' ids, so a new name or code never rewrites a path. A move rewrites the paths of the whole subtree in one statement.
+  - A code is 1 to 32 letters, digits, `-` or `_`, unique among the tenant's active units whatever the case. The type is a short label (§1).
+  - A tenant may have several top-level units. A move under the unit itself or one of its descendants is refused (409).
+  - Archiving is refused while the unit has an active sub-unit or position (409). Nothing is deleted: later phases point to units.
+  - **Done when:** the four endpoints work and each raises its fact, with before and after for a change and a move.
+  - **Tests:** the standard four; a duplicate code, a cycle and an archive with children get 409; after a move, `path <@` finds the descendants under the new parent.
+- [ ] **B3 Positions.** A `Position` has a unit, a title, a code (unique among active positions), an optional position it reports to, and a status.
+  A unit has at most one head position, one of its own ([ADR-0009](../adr/0009-approval-workflow-engine.md)'s `UnitHead`).
+  Endpoints under `/positions` create, change (title, code, unit, reports-to) and archive one. `PUT /units/{id}/head` sets or clears the head.
+  - A position may report to a position of another unit. A reporting cycle is refused (409).
+  - Archiving is refused while the position has a holder, now or later, or while another position reports to it (409). Archiving a head clears the unit's head.
+  - Nothing reads reporting lines or heads before Phase 3. Phase 1 stores and shows them.
+  - **Done when:** the endpoints work and each raises its fact.
+  - **Tests:** the standard four; a cycle, an archive with a holder and a head from another unit are refused.
+- [ ] **B4 Assignments.** An `Assignment` gives a position to a user, as `Primary` or `Acting`, from a start to an optional end.
+  `POST /positions/{id}/assignments` starts one and `POST /assignments/{id}/end` ends one, with `organization.assignments.manage`.
+  - Start and end are instants (`timestamptz`), and the end is excluded. The start defaults to now. "End now" counts from the next request.
+    The server needs no time zone: the browser turns a chosen day into an instant.
+  - A position may have several holders. A user has at most one primary assignment at a time: a second is refused (409 `organization.assignment.primary_exists`),
+    unless the request says `replacePrimary`, which ends the current one at the new one's start, in the same transaction.
+  - The user exists in the tenant and isn't deactivated. An invited user can be assigned. The task adds the lookups it needs to `IIdentityQueries`.
+  - **Done when:** two requests sent together can't give one user two primary assignments that overlap (a constraint or a lock per user: the test decides).
+  - **Tests:** the standard four; several holders; `replacePrimary`; an ended assignment is no longer current; the race above.
+- [ ] **B5 Reading the org chart.** With `organization.read`:
+  - `GET /units`: the whole tree in one query, each unit with its depth, its head, and its counts of positions and of vacant positions;
+  - `GET /units/{id}`: its positions with their current holders;
+  - `GET /positions`: keyset paging, filtered in SQL by unit (with or without sub-units), by *vacant*, and by a search on title and code that ignores accents;
+  - `GET /positions/{id}`: its holders, current, future and past;
+  - `GET /assignments?userId=`: a user's assignments.
+  - Holders' names come from `IIdentityQueries`, in one call per page. Archived units and positions are left out unless asked for.
+  - **Done when:** no list filters or pages in memory, and a test that counts the SQL commands finds no query per row.
+  - **Tests:** the standard four; another tenant's units never appear; a cursor stays right when a row is added between two pages.
+- [ ] **B6 What other modules ask.** `IOrganizationQueries`, in Contracts: a user's assignments that haven't ended, with their position, unit path and dates;
+  units' paths and names by id; positions by id; several users' current positions in one call; and Organization's **authz version**.
+  That version is a counter per tenant in the `organization` schema. A change that can alter an access decision
+  (an assignment, a unit's path) bumps it in the same transaction as the change.
+  - **Done when:** Access can build a user's effective assignments from these queries alone ([ADR-0007](../adr/0007-authorization-scoped-rbac-positions.md)).
+  - **Tests:** each such change bumps the version, and a rename doesn't; every query stays inside the tenant.
+- [ ] **B7 Import: the CSV reader, units and positions.** `POST /api/v1/organization/import` takes the files `units` and `positions` (either or both)
+  and `dryRun`, with `organization.import`.
+  - The reader is our own code, in `Sgc.Shared.Infrastructure/Csv` (`CLAUDE.md` rule 7): UTF-8 with or without a BOM, `,` or `;` found from the header line,
+    quoted fields, CRLF or LF. A file that isn't UTF-8 is refused with a code whose message says how to save it as "CSV UTF-8".
+  - Columns: `units.csv` has `code`, `name`, `type`, `parent_code`. `positions.csv` has `code`, `title`, `unit_code`, `reports_to_code`, `unit_head`.
+  - A code that exists is updated, and its unit moved if the parent changed. A new code is created. An import archives and deletes nothing.
+  - The report gives, for each file, the rows to create, to update and unchanged, and each error with its file, line, column and a stable code.
+    A dry run saves nothing. A commit with one error saves nothing. A commit is one transaction.
+  - A commit raises the same facts as the same changes made by hand, and one `organization.chart.imported` with the counts and each file's SHA-256 (§1).
+  - This is SGC's first upload (Phase 0 follow-up). The endpoint is multipart, calls `.DisableAntiforgery()` and still requires `X-CSRF: 1` (ADR-0006).
+    `.claude/rules/backend.md` records the convention. A file has at most 5,000 rows and 2 MB.
+  - **Done when:** importing the same files twice changes nothing the second time.
+  - **Tests:** the reader alone (quotes, `;`, BOM, line endings, invalid UTF-8, a missing column, a header twice);
+    the standard four; a dry run saves nothing; an unknown unit, a code twice in a file and a cycle of parents are reported with their line;
+    a post without `X-CSRF` is refused; a file over the limit is refused.
+- [ ] **B8 Import: people, and the demo files.** The same endpoint takes `people`: `email`, `first_name`, `last_name`, `language`, `position_code`, `kind`, `start_date`.
+  - Organization reads the assignments from it. It finds the users by email through `IIdentityQueries` (the task adds that query).
+    In a dry run, an unknown email counts as "to invite".
+    In a commit it is an error (`organization.import.user_not_found`): the wizard invites the people first (D7, E7).
+  - A person may be on several lines. A line whose user already holds the position changes nothing. B4's rules apply.
+  - `deploy/demo/bank/`: `units.csv` (12 units), `positions.csv` (30 positions), `people.csv` (6 people at `@demo.test` addresses) and `positions-invalid.csv` (one bad line).
+    The names are fictional.
+  - **Done when:** a test imports the demo files as the exit demo does, so they can't drift from the code.
+  - **Tests:** the standard four; a second primary in the file is reported with its line; importing the people file twice changes nothing the second time.
+
+### C. Access module ([ADR-0007](../adr/0007-authorization-scoped-rbac-positions.md), [ADR-0028](../adr/0028-permission-reach-and-built-in-tenant-admin.md))
+
+- [ ] **C1 Scaffold the module** with `/new-module`: the `access` schema, its test project, the route group `/api/v1/access`, and its three permissions.
+  `GET /permissions` returns the catalog (name, module, reach) with `access.roles.read`.
+  - **Done when:** the endpoint lists every registered permission, the new modules' included.
+  - **Tests:** the happy path and the 403.
+- [ ] **C2 Roles, and the built-in Tenant Admin.** A `Role` has a name, a description, permissions, an optional template key, and a built-in flag.
+  Endpoints under `/roles` list, read, create, change and delete, with `access.roles.read` and `access.roles.manage`.
+  - A name is unique in the tenant. A permission must be in the catalog, and not an EveryUser one (400).
+  - Tenant Admin has the fixed key `tenant_admin`. It can be renamed. It can't be deleted, and its permissions can't be changed (409).
+    It holds every permission of the catalog by definition: nothing is stored. (ADR-0028 asks for a fixed key and doesn't name it.)
+  - A role with assignments can't be deleted (409).
+  - **Done when:** a permission registered after the role was created is held by Tenant Admin with no migration.
+  - **Tests:** the standard four; the refusals above; the fact of a change carries the permissions before and after.
+- [ ] **C3 A tenant's default roles.** One internal step gives a tenant Tenant Admin and the five templates: Quality Manager, Author, Approver, Reader, Auditor.
+  Each keeps its template key and is an editable copy. Their names are in the tenant's default language, from the backend's own texts in fr, ht and en.
+  - The names are looked up by locale code: the runtime image has no ICU data (Phase 0 follow-up), so nothing here may need a `CultureInfo`.
+  - The step can run again. It adds a template's new permissions to the roles that still carry its key. It removes and renames nothing.
+  - In Phase 1, Auditor holds `audit.read`, `audit.verify`, `access.roles.read` and `identity.users.read`.
+    The other four are created empty and get their permissions with Phase 2's documents (§1).
+  - Access's development seeder runs the step for the demo tenant at each start (A2).
+  - **Done when:** a second run changes nothing, and a run after a template gained a permission adds it to an edited copy without touching the rest.
+  - **Tests:** the above; a role whose key was removed is left alone; the three languages name the same roles.
+- [ ] **C4 Role assignments, and last-admin protection.** A `RoleAssignment` gives a role to a principal (`User` or `Position`), on a scope
+  (the tenant, or an org unit with or without its sub-units), from `valid_from` to an optional `valid_to`.
+  Endpoints under `/role-assignments` list (by role, principal or unit, keyset paging), create, change the end, and revoke,
+  with `access.roles.read` and `access.assignments.manage`.
+  - Revoking ends the assignment now. The row stays, for the history.
+  - The principal and the unit exist (Identity's and Organization's Contracts). Tenant Admin is assigned at Tenant scope only.
+  - When a role assigned on a unit holds Tenant-reach permissions, the response lists them: they give nothing there, and the UI says so (ADR-0028).
+  - **Last-admin protection (ADR-0028):** a tenant keeps at least one Tenant Admin assignment made directly to an active user, with no end.
+    Revoking or end-dating the last one is refused (409 `access.role_assignment.last_admin`). Assignments to positions don't count.
+    `IAccessQueries`, in Contracts, tells Identity whether a user holds that last assignment (D5).
+  - A change bumps Access's authz version, a counter per tenant in the `access` schema, in the same transaction.
+  - **Done when:** two administrators who revoke each other at the same moment leave one of the two assignments.
+  - **Tests:** the standard four; Tenant Admin on a unit is refused; the last-admin refusals; the race above.
+- [ ] **C5 Evaluation.** `AccessPermissionResolver` implements `IPermissionResolver` as ADR-0007 and ADR-0028 set it.
+  - An EveryUser permission is held by every signed-in, active user. A Tenant one needs an active assignment at Tenant scope.
+    An OrgUnit one, at an endpoint, needs one in any scope.
+  - The principals are the user and the positions the user holds now, primary or acting.
+  - A user's effective assignments are cached under `t:{tenant}:authz:{user}:{version}` (ADR-0007).
+    The version joins Access's counter and Organization's, read on each request.
+    This adds `Microsoft.Extensions.Caching.Hybrid` (MIT), which ADR-0007 names: the pull request justifies it and the license gate checks it.
+  - The cache keeps each assignment's dates, and a check compares them with the clock: an assignment that ends gives nothing after its end, with no write.
+  - The resolver also lists a user's permissions in one pass, and `GET /bff/user` uses that list (Phase 0 follow-up).
+  - The task builds and tests the resolver in the Access module. C7 puts it in the Host.
+  - **Done when:** the tests below pass, and `GET /bff/user` costs the same number of SQL commands whatever the catalog's size.
+  - **Tests:** a matrix of the principal (the user, a primary position, an acting position), the scope (tenant, the unit, an ancestor with and without sub-units, a sibling)
+    and the dates (current, ended, not started), under a fake clock; a moved unit, an ended assignment and a revoked role each change the answer on the next request.
+- [ ] **C6 Resource checks and scope filters, applied to Organization.**
+  - A handler calls `IAuthorizationService.AuthorizeAsync(user, resource, permission)` with an org unit's path.
+    The requirement and resource types are shared, and Access registers the handler.
+  - `IAccessQueries` gives the paths where a user holds a permission, for `unit_path <@ ANY(@paths)` in SQL (ADR-0007).
+  - Organization's writes check the unit: its parent for a new unit, both parents for a move, both units for a position that changes unit,
+    the position's unit for an assignment. A top-level unit needs the permission at Tenant scope.
+  - `GET /units` tells, for each unit, whether the user may manage its structure and its assignments, computed in SQL.
+  - A denial on a resource is logged with its reason, and not audited (ADR-0007).
+  - **Done when:** a user with a role on one branch changes that branch and its sub-units, and gets 403 on a sibling.
+  - **Tests:** the above for each write; the flags of `GET /units` match what the writes allow; the denial's log entry.
+- [ ] **C7 Switch over.** The Host registers Access's resolver. `TemporaryPermissionResolver` is deleted, with its tests and the five `PHASE-1` markers in `backend/src`.
+  - The three endpoints marked for Tenant scope (`UpdateBranding`, `ListAuditEntries`, `VerifyChain`) need nothing more: their permissions' reach does it.
+  - The dev realm loses the `sgc-admin` role, and nothing reads the `roles` claim. Access's seeder gives `admin@demo.test` Tenant Admin at Tenant scope (needs D1).
+  - `ApiHost` runs the real Access module: `TestUser.Admin()` holds Tenant Admin through a role assignment, `TestUser.Reader()` has no role. Its `PHASE-1` marker goes.
+  - `.claude/rules/backend.md` describes the reach, the resolver and the resource check. The README's accounts table says what each account can do now.
+    Comments that explain Phase 0's rule by `sgc-admin` are rewritten.
+  - **Done when:** `git grep -P "PHASE-1|TemporaryPermissionResolver|sgc-admin(?!-api)" -- . ':!docs'` finds nothing, and Phase 0's exit demo still passes.
+  - **Tests:** a role with `tenancy.branding.manage` assigned on a unit can't change the branding, and one with `audit.read` on a unit can't read the log;
+    a user with no role gets 403 on every endpoint whose permission isn't EveryUser.
+- [ ] **C8 (stretch) "Why can Jean do this?"** `GET /explain?userId=&permission=&unitId=` lists the role assignments that give it:
+  the role, the principal (the user, or which position) and the scope. It needs `access.roles.read`.
+  - **Tests:** the standard four; one case for each kind of principal.
+
+### D. Users and invitations ([ADR-0027](../adr/0027-keycloak-sends-the-invitation.md), [ADR-0006](../adr/0006-authentication-keycloak-oidc-bff.md))
+
+- [ ] **D1 Development users exist before they sign in.** The dev realm gives `admin@demo.test`, `author@demo.test` and `reader@demo.test` fixed ids,
+  and gains `outsider@demo.test`, which SGC never knows. Identity's seeder creates the three local users, `Active`, keyed by the issuer and those ids (A2).
+  - **Done when:** on an empty database, the administrator's first sign-in finds the seeded user and creates none.
+  - **Tests:** `KeycloakFixture` shows that a realm imported at startup keeps the ids of the file (ADR-0027 left this untested); the seeder run twice changes nothing.
+- [ ] **D2 The identity provider's admin port.** `IIdentityProviderAdmin` in Identity: create a user or find one by email, send the set-up email,
+  enable and disable a user, end a user's sessions. One adapter calls Keycloak's Admin REST API with `HttpClient`, with no package
+  ([ADR-0013](../adr/0013-ports-and-adapters-for-deployment-parity.md)).
+  - The realm gains the client `sgc-admin-api`: confidential, service account only, `fullScopeAllowed` off, the role `manage-users` alone, the client scope `kc-admin-api`.
+  - `IdentityProvider:Admin:ClientSecret` is checked at startup and never logged. The AppHost generates it in development, and the images' smoke test passes one.
+  - A failure of Keycloak becomes an `Error` with a stable code. Keycloak's response body never reaches the client.
+  - **Done when:** each method of the port passes against a real Keycloak with the dev realm.
+  - **Tests:** contract tests with `KeycloakFixture`; the service account gets 403 on clients, roles and the realm; without `kc-admin-api` the Admin API answers 401,
+    so a realm that loses the scope fails a test and not an invitation.
+- [ ] **D3 Invite a user.** `POST /api/v1/users/invitations` takes an email, a first name, a last name and a language (the tenant's default if none),
+  with `identity.users.manage`. It follows ADR-0027's steps.
+  - It creates the Keycloak user, or reuses the one with that email. It saves the local `User` as `Invited` and raises `UserInvited` in the same transaction.
+  - A handler of `UserInvited` asks Keycloak to send the email: `VERIFY_EMAIL` and `UPDATE_PASSWORD`, `client_id=sgc-web`, for `Identity:InvitationLifetime` (7 days by default).
+  - `POST /api/v1/users/{id}/invitation/resend` sends a new link while the user is `Invited`.
+  - Both names are required: Keycloak's set-up stalls without them. The language is one the tenant enables.
+    An email the tenant already has is refused (409 `identity.user.email_taken`).
+  - The realm's `sgc-web` client gets SGC's public origin as its home URL, so Keycloak's last page links back.
+  - **Done when:** if Keycloak fails, nothing is saved; if the save fails after Keycloak created the user, a second try reuses that user.
+  - **Tests:** the standard four, with a fake port; the two failures above; the handler run twice sends again and breaks nothing.
+- [ ] **D4 Only an invited user signs in.** `SignInUser` finds the user by issuer and subject and never creates one.
+  - An `Invited` user becomes `Active` at the first sign-in. A `Deactivated` one is refused, as today.
+    An unknown one is sent to `/?error=identity.user.not_invited`, and the landing page shows its message in fr, ht and en.
+  - `.claude/rules/backend.md` (Authentication) is updated.
+  - **Done when:** `outsider@demo.test` can't sign in, and creates no user.
+  - **Tests:** against a real Keycloak: the outsider is refused, an invited user's first sign-in activates them, and a seeded user signs in.
+- [ ] **D5 Deactivate and reactivate.** `POST /api/v1/users/{id}/deactivate` and `/reactivate`, with `identity.users.manage`.
+  - Deactivating sets the status and raises `UserDeactivated`. Its handler disables the Keycloak user and ends their Keycloak sessions.
+    It withdraws an invitation too: the link stops working (ADR-0027).
+  - The session cookie's validation reads the user's status on each request, by primary key, and ends the session of a user who isn't `Active` (Phase 0 follow-up).
+  - Refused with 409: deactivating oneself, and deactivating the user who holds the last Tenant Admin assignment that counts (`IAccessQueries`, ADR-0028).
+  - Reactivating gives back `Active`, or `Invited` for a user who never signed in, and enables the Keycloak user.
+  - The user's assignments and role assignments stay (§1).
+  - **Done when:** a deactivated user's next request gets 401, on any instance of the Host.
+  - **Tests:** the standard four; the two refusals; the next request of an open session gets 401; reactivating a user who never signed in gives `Invited`.
+- [ ] **D6 The users list, a user, and the lookup.**
+  - `GET /api/v1/users`: keyset paging, a status filter and a search on name and email in SQL, with `identity.users.read`.
+    Each row carries the user's current positions, asked from `IOrganizationQueries` once per page.
+  - `GET /api/v1/users/{id}`: the user, with the last sign-in.
+  - `GET /api/v1/users/lookup?q=`: id, name and email of at most 20 users who aren't deactivated, from 2 characters, with `identity.users.lookup`.
+  - **Done when:** the pickers of E4 work for a user who has no role.
+  - **Tests:** the standard four; the lookup returns no deactivated user and nothing of another tenant.
+- [ ] **D7 Invite the people of a file.** `POST /api/v1/users/invitations/import` takes the `people` file of B8 and `dryRun`, with `identity.users.manage`.
+  It reads `email`, `first_name`, `last_name` and `language`, and ignores the other columns.
+  - A dry run reports the people to invite, those who are users already, and the errors by line. A commit invites each new person as D3 does.
+  - Importing the file sends the invitations at once (§1).
+  - **Done when:** a commit sent again after a failure skips the people already invited, and nobody gets a second email.
+  - **Tests:** the standard four; a bad address and a language the tenant doesn't enable are reported with their line; the retry above.
+- [ ] **D8 The invitation's text, in three languages.** The dev realm gets `localizationTexts` in `fr`, `ht` and `en`: the subject, the text and HTML bodies,
+  the labels of the two actions, and for `ht` the units of the link's lifetime ("7 jou"), which ADR-0027 left untested. `supportedLocales` gains `ht`. No theme file.
+  - **Done when:** an invitee whose language is `ht` gets the email in Haitian Creole, lifetime included. The pull request lists the Creole under "Creole review needed".
+  - **Tests:** the three languages have the same keys; the realm supports the three locales.
+
+### E. Web ([ADR-0012](../adr/0012-frontend-react-spa.md), [docs/UI.md](../UI.md))
+
+Every page works on a phone, in light and dark, and with the keyboard alone. Each task has component tests for what isn't trivial.
+
+- [ ] **E1 Messages by name, and the budget** (Phase 0 follow-up). Every module imports its messages by name and none reads the `m` namespace,
+  so a page loads only the messages it shows. Measure before and after.
+  - **Done when:** the landing page's JavaScript no longer grows with other pages' messages, a check refuses a new use of `m`,
+    and the pull request gives the sizes before and after.
+- [ ] **E2 A title per page, and the tour's focus** (Phase 0 follow-ups). Each route sets its title from a message ("Organisation · SGC").
+  The product tour is built on `Modal`: the focus moves into it and stays there, and Escape closes it.
+  - **Done when:** a test checks each route's title, and the tour passes `Modal`'s keyboard tests.
+- [ ] **E3 Navigation.** `permissions.ts` gets the new names. The sidebar shows Organization to everyone, Users with `identity.users.read`, Roles with `access.roles.read`.
+  The new routes load on demand, and `check-size.mjs` holds each to the budget of 150 KB.
+  - **Done when:** a user with no role sees Dashboard, Organization and Settings, and a forbidden URL typed by hand shows the 403 page.
+- [ ] **E4 Shared pieces**, our own code (`CLAUDE.md` rule 7): a tree view (arrow keys, Home and End, `role="tree"`), a picker with a search as you type
+  (a user, a position, an org unit), and a date and time field.
+  - **Done when:** each has keyboard tests, and the pickers show loading, empty and error states.
+- [ ] **E5 The organization page.** The tree, and for the selected unit its positions with their holders, a *vacant* mark and the head.
+  Create, rename, move and archive a unit. On a phone the tree becomes a drill-down.
+  - An action shows only where `GET /units` allows it. The empty state leads to the import.
+  - **Done when:** steps 3 and 6 of the exit demo work by hand.
+- [ ] **E6 Positions and assignments.** Create, change and archive a position, choose the position it reports to and the unit's head.
+  Assign a user (kind, start, replace the primary assignment) and end an assignment.
+  - The assign dialog says that a holder gets the roles assigned to the position.
+  - **Done when:** each 409 of B3 and B4 shows its own message, and step 7 of the exit demo works by hand.
+- [ ] **E7 The import wizard.** Three steps: the files, with a template to download for each; the dry run's report, with counts by file and a table of errors
+  (file, line, column, message); the result.
+  - With a people file, it asks Identity's dry run too (D7), and says how many invitations will go out before the confirmation.
+    On confirmation it invites first, then commits the org chart (B8).
+  - **Done when:** each import error code has a message in fr, ht and en, and steps 2, 3 and 8 of the exit demo work by hand.
+- [ ] **E8 Users.** The list (status, search). The invite dialog, with an optional position: it then starts the assignment, and says so if that second step fails.
+  A user's page: status, positions, role assignments, send the invitation again, deactivate and reactivate.
+  - The deactivation's confirmation lists the positions the user holds.
+  - **Done when:** steps 5, 9 and 10 of the exit demo work by hand.
+- [ ] **E9 Roles.** The list and the editor. Permissions are grouped by module, each with a label, one line of description and its reach.
+  EveryUser permissions aren't offered. Tenant Admin is read-only, with a sentence that says why.
+  - A permission's label and description are web messages, keyed by its name (§1).
+  - **Done when:** a permission without a label in the three languages fails `typecheck` or a test, and not a user.
+- [ ] **E10 Role assignments.** On a role, a user and a position: the assign dialog and revoke.
+  The dialog takes a user or a position, the tenant or a unit with or without its sub-units, and the dates.
+  - On a unit scope, it names the role's Tenant-reach permissions that will give nothing there (C4).
+  - **Done when:** the last-admin refusal shows its message, and step 4 of the exit demo works by hand.
+- [ ] **E11 The audit log names the new actions.** `actionLabels` covers §3's actions, and the detail view shows their before and after.
+  - **Done when:** no action raised by this phase shows as a code.
+- [ ] **E12 (stretch) The explainer.** From a user's page: choose a permission and a unit, and read which role assignments give it (C8).
+
+### F. Quality gates, CI and docs
+
+- [ ] **F1 The guardrails cover the new modules.** Module boundaries, the RLS coverage of every `tenant_id` table,
+  endpoint authorization (a permission on every endpoint), audit facts handled, and error codes with their messages. Extend any list that is written by hand.
+  - **Done when:** each guardrail fails when a deliberate fault is put in a new module, checked once and noted in the pull request.
+- [ ] **F2 The exit demo in a browser.** `web/e2e/phase-1.spec.ts` plays steps 1 to 11 against the AppHost.
+  It reads the invitations through Mailpit's API and completes Keycloak's set-up page.
+  Phase 0's spec stays and passes with the new accounts. CI's Exit demo job runs both.
+  - **Done when:** it passes in CI on a new runner. It can also run twice on one stack: it invites new addresses each time and accepts an import that changes nothing.
+- [ ] **F3 Dependabot for the pins** (Phase 0 follow-up). `.github/dependabot.yml` covers `github-actions` and `docker`, weekly. NuGet and npm stay pinned by hand.
+  - **Done when:** Dependabot opens its first pull requests, and `ci` runs on them.
+- [ ] **F4 Docs.** The README's development accounts (what each can do, `outsider@demo.test`, the demo files, invitations in Mailpit),
+  `CLAUDE.md` (the layout and the commands that changed), `.claude/rules/backend.md` and `web.md`, and `docs/phases/README.md`.
+  - **Done when:** a new clone runs the exit demo by hand from the README alone.
+
+## 5. Definition of done
+
+- [ ] The exit demo (§1) runs from a fresh clone following only the README, and as `web/e2e/phase-1.spec.ts` in CI.
+- [ ] `dotnet build -warnaserror`, `dotnet format --verify-no-changes` and `dotnet test` pass. Web check, typecheck, test, build, size and licenses pass. CI is green.
+- [ ] Every endpoint has a permission, and every permission a reach. `TemporaryPermissionResolver`, the `PHASE-1` markers and the `sgc-admin` realm role are gone.
+- [ ] The tenant isolation and RLS coverage tests cover every new table. Each new resource has its cross-tenant 404 test.
+- [ ] Every action in §3's table is audited and has a label in the audit log.
+- [ ] Every new string exists in FR, HT and EN, the realm's email texts included. Each pull request listed its drafted Haitian Creole.
+- [ ] Each new package is justified in its pull request and passes the license gate. One is expected: `Microsoft.Extensions.Caching.Hybrid`.
+- [ ] No secret is in the repo. The `sgc-admin-api` client's secret is generated, like the `sgc-web` one.
+- [ ] `docs/phases/README.md` marks Phase 1 *Done*. The Follow-ups below are triaged into the Phase 2 spec.
+
+## 6. Risks and mitigations
+
+| Risk | Mitigation |
+| --- | --- |
+| The cache serves rights that a change elsewhere just removed (another module, another instance) | Each module bumps its counter in the transaction of its change, and each request reads both (B6, C4, C5). Tests for a move, an ended assignment and a revoked role |
+| An assignment ends by its date, and no write tells the cache | The cache keeps the dates and each check compares them with the clock. Test under a fake clock (C5) |
+| Whoever manages a position's assignments gives its roles, even a role at Tenant scope | The permission is checked on the position's unit (C6). The dialog says what a holder gets (E6). Every assignment is audited |
+| `access.roles.manage` and `access.assignments.manage` amount to Tenant Admin | Both are Tenant reach and in no template but Tenant Admin. The role editor's description says so (E9) |
+| After C7 and D4 nobody can sign in on a development machine | The seeders create the users and the administrator's assignment (D1, C7). A test signs in on an empty database. The README says how to reset the volumes |
+| A Keycloak upgrade changes the Admin API again, as 26.8 did with the audience check | Contract tests against the pinned image (D2). The version changes only in a pull request that runs them |
+| Inviting several hundred people is slow or stops halfway: one Keycloak call each | The dry run comes first, and a commit can be sent again (D7). Measure with 500 people before the pilot |
+| A large import raises thousands of audit facts at once | 5,000 rows per file at most (B7). Measure the audit log catching up; if it lags, an ADR decides on a batched fact |
+| A CSV saved by Excel in French: semicolons, Windows-1252 | The reader finds the separator. A file that isn't UTF-8 is refused with the fix in the message. Templates to download (B7, E7) |
+| The dashboard's JavaScript is at 126 KB of 150 KB | E1 first. New pages load on demand, each under the budget (E3) |
+| Unreviewed Haitian Creole, in the first email an invitee reads | Each pull request lists it. Open question 2 |
+| Scope creep into documents, groups and notifications | The Out list in §2. Ideas go to Follow-ups |
+
+## 7. Open questions
+
+1. **The product's name.** Nothing is decided, and `Sgc` stays in code for the whole phase.
+   Decide before the Phase 2 spec ([vision §14](../vision.md#14-open-questions), question 2), since a rename gets dearer with each module.
+2. **Who reviews the Haitian Creole?** ([vision §14](../vision.md#14-open-questions), question 5.)
+   This phase adds the invitation email, which a new user reads before anything else, and some 200 strings (an estimate).
+3. **No ADR is waiting.** ADR-0027 and ADR-0028 cover the phase's two decisions.
+
+## 8. Follow-ups
+
+Items discovered during Phase 1 that belong to later phases.
