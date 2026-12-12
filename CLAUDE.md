@@ -87,6 +87,8 @@ docs/      vision, adr, phases, archive
 ## Agent tooling in this repo
 
 - **Path-scoped rules** in `.claude/rules/`: `backend.md` (loads for `backend/**`), `web.md` (`web/**`), `docs.md` (`docs/**`).
+- **Format hook** (`.claude/settings.json`, `.claude/hooks/format-edited-file.mjs`): after each Edit or Write, Biome formats a file under `web/`
+  and sorts its imports (without lint fixes), and `dotnet format whitespace` formats a `.cs` file. `npm run check` and `dotnet format` still run before a commit.
 - **Skills:**
   - `/adr`: draft a new ADR
   - `/phase-spec`: write the next phase spec

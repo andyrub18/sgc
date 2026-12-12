@@ -52,5 +52,20 @@
       "Read(**/*.pfx)",
       "Read(~/.microsoft/usersecrets/**)"
     ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|MultiEdit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/format-edited-file.mjs\"",
+            "timeout": 60,
+            "statusMessage": "Formatting the edited file"
+          }
+        ]
+      }
+    ]
   }
 }
