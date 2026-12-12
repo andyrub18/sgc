@@ -98,7 +98,13 @@ export default function ProductTour({ open, onClose, can }: ProductTourProps) {
 
 	return (
 		<div className="fixed inset-0 z-2000 bg-black/88 flex items-center justify-center">
-			<div className="bg-surf border border-border rounded-[20px] p-[30px_34px] max-w-107.5 w-[90vw] shadow-[0_40px_100px_rgba(0,0,0,.5)]">
+			{/* A modal dialog named by its step's title, for assistive technologies. */}
+			<div
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="tour-title"
+				className="bg-surf border border-border rounded-[20px] p-[30px_34px] max-w-107.5 w-[90vw] shadow-[0_40px_100px_rgba(0,0,0,.5)]"
+			>
 				{/* Progress dots */}
 				<div className="flex justify-between items-center mb-6">
 					<div className="flex gap-1">
@@ -140,7 +146,10 @@ export default function ProductTour({ open, onClose, can }: ProductTourProps) {
 					})}
 				</div>
 
-				<div className="text-[19px] font-black text-text-col mb-2.5 tracking-tight">
+				<div
+					id="tour-title"
+					className="text-[19px] font-black text-text-col mb-2.5 tracking-tight"
+				>
 					{s.title()}
 				</div>
 				<div className="text-[13px] text-muted leading-[1.7] mb-6">
