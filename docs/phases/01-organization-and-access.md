@@ -196,7 +196,7 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   *Done: the migration service runs no messaging, so a seeder of a tenant's data (`IDevelopmentTenantSeeder`) runs in the Host,
   while it starts in Development, as `sgc_app`, inside the tenant `Tenancy:DefaultTenantSlug` names (project owner, 2026-12-12).
   The demo tenant itself stays the migration service's. `.claude/rules/backend.md` (Migrations, Development data) has the rules.*
-- [ ] **A3 The vision's glossary carries this phase's terms.** *Position:* several holders at once. *Assignment:* one primary per user at a time.
+- [x] **A3 The vision's glossary carries this phase's terms.** *Position:* several holders at once. *Assignment:* one primary per user at a time.
   *Permission:* declares its reach. *Reach:* new term (ADR-0028). *Role assignment:* its scope is the tenant or an org unit. "Last reviewed" is updated.
   - **Done when:** the pull request calls out the glossary changes, since they become names in code (`.claude/rules/docs.md`).
 
@@ -501,3 +501,7 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
 ## 8. Follow-ups
 
 Items discovered during Phase 1 that belong to later phases.
+
+- **V2, periodic review: who is notified when the owner position has several holders.** A position can have several holders at once (§1),
+  and [vision §8.4](../vision.md#84-periodic-review) says "the owner position's holder is notified". Decide with the review cycles
+  whether that means every current holder or the primary ones only (found with A3).
