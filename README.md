@@ -117,9 +117,9 @@ Keycloak listens on `http://localhost:8180`.
 
 | Task | Command |
 | --- | --- |
-| Build the backend | `dotnet build backend/Sgc.slnx` |
-| Test the backend (needs Docker) | `dotnet test backend/Sgc.slnx` |
-| Format the backend | `dotnet format backend/Sgc.slnx` |
+| Build the backend | `dotnet build` (at the root, where `Sgc.slnx` is) |
+| Test the backend (needs Docker) | `dotnet test` |
+| Format the backend | `dotnet format` |
 | Lint and format the web app | `npm run check` (in `web/`) |
 | Test, type-check, build the web app | `npm test`, `npm run typecheck`, `npm run build` (in `web/`) |
 | Check the web app's bundle budget | `npm run size` (in `web/`, after a build) |
@@ -143,7 +143,8 @@ The `ci` check, which `main` requires, passes when every job that ran passed.
 ## Repository layout
 
 ```text
-backend/   .NET solution: host, modules, shared kernel, tests
+Sgc.slnx   the .NET solution; its projects are in backend/
+backend/   .NET projects: host, modules, shared kernel, tests
 web/       React single-page app; messages/ holds the French, Haitian Creole and English strings
 deploy/    Keycloak realm, PostgreSQL init scripts, the images' smoke test, license waivers, later Compose and Helm
 Dockerfile the container images: sgc (the Host, with the web app) and sgc-migrations

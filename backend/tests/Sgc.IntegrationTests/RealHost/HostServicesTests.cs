@@ -55,12 +55,13 @@ public sealed class HostServicesTests(RolesDatabase roles) : IClassFixture<Roles
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
-            if (File.Exists(Path.Combine(directory.FullName, "Sgc.slnx")))
+            // The backend folder: the only one that holds Directory.Packages.props. The solution file is at the repository root (ADR-0029).
+            if (File.Exists(Path.Combine(directory.FullName, "Directory.Packages.props")))
             {
                 return Path.Combine(directory.FullName, "artifacts", "openapi", "v1.json");
             }
         }
 
-        throw new InvalidOperationException($"Sgc.slnx not found above {AppContext.BaseDirectory}.");
+        throw new InvalidOperationException($"Directory.Packages.props not found above {AppContext.BaseDirectory}.");
     }
 }

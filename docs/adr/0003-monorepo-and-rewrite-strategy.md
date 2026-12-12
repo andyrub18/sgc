@@ -1,7 +1,8 @@
 # ADR-0003: Monorepo layout and rewrite strategy
 
-- **Status:** Accepted, amended by [ADR-0017](0017-dotnet-sdk-pin-and-tools-at-repository-root.md) (`global.json` and the tool manifest move to the root)
-  and [ADR-0018](0018-task-branches-merged-continuously.md) (one branch and pull request per task instead of one branch per phase)
+- **Status:** Accepted, amended by [ADR-0017](0017-dotnet-sdk-pin-and-tools-at-repository-root.md) (`global.json` and the tool manifest move to the root),
+  [ADR-0018](0018-task-branches-merged-continuously.md) (one branch and pull request per task instead of one branch per phase)
+  and [ADR-0029](0029-solution-file-at-the-repository-root.md) (`Sgc.slnx` moves to the root)
 - **Date:** 2026-12-06
 - **Related:** [ADR-0002](0002-modular-monolith-dotnet.md), [ADR-0012](0012-frontend-react-spa.md), [Phase 0](../phases/00-foundations.md)
 

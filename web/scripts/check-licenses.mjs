@@ -203,7 +203,7 @@ export function nugetPackages(lockFiles, nuspecOf) {
 		const nuspec = nuspecOf(pkg.name, pkg.version);
 		if (nuspec === undefined) {
 			throw new Error(
-				`${pkg.name} ${pkg.version} isn't in the NuGet cache: run \`dotnet restore backend/Sgc.slnx\` first.`,
+				`${pkg.name} ${pkg.version} isn't in the NuGet cache: run \`dotnet restore\` at the repository root first.`,
 			);
 		}
 		return { ...pkg, ...nuspecLicense(nuspec) };

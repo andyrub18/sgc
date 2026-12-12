@@ -59,14 +59,15 @@ jobs:
           printf '%s\n' "$files"
           touches() { if printf '%s\n' "$files" | grep -qE "$1"; then echo true; else echo false; fi; }
           # The integration tests read the Keycloak realm and the Postgres roles in deploy/. The build treats .editorconfig's rules as errors.
+          # The solution file is at the root (ADR-0029): it lists the projects the backend job builds and the AppHost runs.
           # Both check their packages' licenses with web/scripts/check-licenses.mjs against deploy/license-waivers.json (I7).
           # Its tests compare the projects it counts as shipped with the Dockerfile's.
-          echo "backend=$(touches '^(backend/|deploy/|global\.json$|\.editorconfig$|\.config/dotnet-tools\.json$|web/scripts/check-licenses\.mjs$|\.github/workflows/)')" >> "$GITHUB_OUTPUT"
+          echo "backend=$(touches '^(backend/|deploy/|Sgc\.slnx$|global\.json$|\.editorconfig$|\.config/dotnet-tools\.json$|web/scripts/check-licenses\.mjs$|\.github/workflows/)')" >> "$GITHUB_OUTPUT"
           echo "web=$(touches '^(web/|deploy/license-waivers\.json$|Dockerfile$|\.github/workflows/)')" >> "$GITHUB_OUTPUT"
           # The image holds both, and its smoke test starts Postgres with deploy/postgres/init. Its build reads the files .dockerignore lets in.
           echo "container=$(touches '^(backend/|web/|deploy/|global\.json$|\.editorconfig$|LICENSE$|Dockerfile$|\.dockerignore$|\.github/workflows/)')" >> "$GITHUB_OUTPUT"
           # The exit demo runs the whole local stack: the AppHost, the Keycloak realm and the Postgres roles of deploy/, and Vite.
-          echo "e2e=$(touches '^(backend/|web/|deploy/|global\.json$|\.editorconfig$|\.config/dotnet-tools\.json$|\.github/workflows/)')" >> "$GITHUB_OUTPUT"
+          echo "e2e=$(touches '^(backend/|web/|deploy/|Sgc\.slnx$|global\.json$|\.editorconfig$|\.config/dotnet-tools\.json$|\.github/workflows/)')" >> "$GITHUB_OUTPUT"
 
   backend:
     name: Backend
@@ -87,17 +88,17 @@ jobs:
       # The AppHost builds with the pinned Aspire CLI.
       - run: dotnet tool restore
       # Locked mode: Directory.Build.props turns it on when CI is true, as GitHub sets it.
-      - run: dotnet restore backend/Sgc.slnx
+      - run: dotnet restore Sgc.slnx
       # The license gate (ADR-0015, ADR-0026) reads each restored package's .nuspec from the NuGet cache. Node only runs the script.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
       - run: node web/scripts/check-licenses.mjs nuget
       # Warnings are errors (Directory.Build.props). Building the Host also writes backend/artifacts/openapi/v1.json (see API drift).
-      - run: dotnet build backend/Sgc.slnx --no-restore
-      - run: dotnet format backend/Sgc.slnx --verify-no-changes --no-restore
+      - run: dotnet build Sgc.slnx --no-restore
+      - run: dotnet format Sgc.slnx --verify-no-changes --no-restore
       # The integration tests start their containers with Testcontainers, through the runner's Docker.
-      - run: dotnet test backend/Sgc.slnx --no-build
+      - run: dotnet test Sgc.slnx --no-build
 
   web:
     name: Web
