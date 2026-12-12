@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "size": "node scripts/check-size.mjs",
+    "licenses": "node scripts/check-licenses.mjs npm",
     "api:gen": "openapi-typescript ../backend/artifacts/openapi/v1.json --output src/api/schema.d.ts"
   },
   "dependencies": {
