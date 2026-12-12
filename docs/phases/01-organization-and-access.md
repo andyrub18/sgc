@@ -202,7 +202,7 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
 
 ### B. Organization module ([ADR-0002](../adr/0002-modular-monolith-dotnet.md), [ADR-0004](../adr/0004-postgresql-single-datastore.md))
 
-- [ ] **B1 Scaffold the module** with `/new-module`: both projects, the `organization` schema, its test project, the Host and the migration service,
+- [x] **B1 Scaffold the module** with `/new-module`: both projects, the `organization` schema, its test project, the Host and the migration service,
   the route group `/api/v1/organization`, and its four permissions with their reach.
   - **Done when:** the build passes, the first migration applies as `sgc_migrator`, and the architecture tests cover the module.
 - [ ] **B2 Org units.** An `OrgUnit` has a parent, a `path` (`ltree`), a type, a code, a name and a status (`Active`, `Archived`).

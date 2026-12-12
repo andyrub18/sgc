@@ -29,6 +29,10 @@
     <Project Path="backend/src/Modules/Identity/Sgc.Modules.Identity.Contracts/Sgc.Modules.Identity.Contracts.csproj" />
     <Project Path="backend/src/Modules/Identity/Sgc.Modules.Identity/Sgc.Modules.Identity.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Organization/">
+    <Project Path="backend/src/Modules/Organization/Sgc.Modules.Organization.Contracts/Sgc.Modules.Organization.Contracts.csproj" />
+    <Project Path="backend/src/Modules/Organization/Sgc.Modules.Organization/Sgc.Modules.Organization.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Tenancy/">
     <Project Path="backend/src/Modules/Tenancy/Sgc.Modules.Tenancy.Contracts/Sgc.Modules.Tenancy.Contracts.csproj" />
     <Project Path="backend/src/Modules/Tenancy/Sgc.Modules.Tenancy/Sgc.Modules.Tenancy.csproj" />
@@ -42,6 +46,7 @@
     <Project Path="backend/tests/Sgc.IntegrationTests/Sgc.IntegrationTests.csproj" />
     <Project Path="backend/tests/Sgc.Modules.Audit.Tests/Sgc.Modules.Audit.Tests.csproj" />
     <Project Path="backend/tests/Sgc.Modules.Identity.Tests/Sgc.Modules.Identity.Tests.csproj" />
+    <Project Path="backend/tests/Sgc.Modules.Organization.Tests/Sgc.Modules.Organization.Tests.csproj" />
     <Project Path="backend/tests/Sgc.Modules.Tenancy.Tests/Sgc.Modules.Tenancy.Tests.csproj" />
     <Project Path="backend/tests/Sgc.Shared.Tests/Sgc.Shared.Tests.csproj" />
   </Folder>

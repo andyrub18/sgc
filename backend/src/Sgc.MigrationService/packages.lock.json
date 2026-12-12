@@ -348,6 +348,20 @@
           "Sgc.Shared.Kernel": "[1.0.0, )"
         }
       },
+      "sgc.modules.organization": {
+        "type": "Project",
+        "dependencies": {
+          "Sgc.Modules.Organization.Contracts": "[1.0.0, )",
+          "Sgc.Shared.Infrastructure": "[1.0.0, )",
+          "Sgc.Shared.Kernel": "[1.0.0, )"
+        }
+      },
+      "sgc.modules.organization.contracts": {
+        "type": "Project",
+        "dependencies": {
+          "Sgc.Shared.Kernel": "[1.0.0, )"
+        }
+      },
       "sgc.modules.tenancy": {
         "type": "Project",
         "dependencies": {

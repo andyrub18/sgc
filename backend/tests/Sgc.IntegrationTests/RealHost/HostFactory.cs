@@ -122,8 +122,8 @@ internal sealed class HostFactory : WebApplicationFactory<Program>
     }
 
     // Each module's Add<Name>Persistence, which the migration service calls (H2), for every module the Host uses: a module added to the Host
-    // is migrated here too, so the schema checks see its tables.
-    private static List<MethodInfo> ModulePersistence()
+    // is migrated here too, so the schema checks see its tables (SchemaSecurityTests).
+    internal static List<MethodInfo> ModulePersistence()
     {
         const string prefix = "Sgc.Modules.";
         var modules = typeof(Program).Assembly.GetReferencedAssemblies()

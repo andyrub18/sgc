@@ -1,5 +1,8 @@
+using System.Reflection;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Sgc.IntegrationTests.RealHost;
 using Sgc.Shared.Infrastructure.Persistence;
 
@@ -11,7 +14,9 @@ namespace Sgc.IntegrationTests.Persistence;
 /// <item>every table with a <c>tenant_id</c> forces row-level security, with the <c>tenant_isolation</c> policy as <c>EnableTenantRls</c> writes it
 /// and no other permissive one, since Postgres grants a row that any permissive policy allows;</item>
 /// <item>nothing runs with <c>sgc_migrator</c>'s rights, which bypass row-level security: no view without <c>security_invoker</c>,
-/// no materialized view that <c>sgc_app</c> can read, no <c>SECURITY DEFINER</c> function of <c>sgc_migrator</c>'s.</item>
+/// no materialized view that <c>sgc_app</c> can read, no <c>SECURITY DEFINER</c> function of <c>sgc_migrator</c>'s;</item>
+/// <item>every module the Host uses has its migrations applied in its own schema, which <c>sgc_migrator</c> owns,
+/// and <c>sgc_app</c> uses the schema but never touches its migrations history (Phase 1 task B1).</item>
 /// </list>
 /// </summary>
 public sealed class SchemaSecurityTests(RolesDatabase roles) : IClassFixture<RolesDatabase>
@@ -27,6 +32,8 @@ public sealed class SchemaSecurityTests(RolesDatabase roles) : IClassFixture<Rol
 
     // The tenant_isolation predicate, for the canaries that change it.
     private const string Isolation = "tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid";
+
+    private const string Migrator = "sgc_migrator"; // deploy/postgres/init/01-roles.sql
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -51,6 +58,48 @@ public sealed class SchemaSecurityTests(RolesDatabase roles) : IClassFixture<Rol
         var database = await PrepareAsync();
 
         Assert.Empty(await MigratorRightsAsync(database));
+    }
+
+    // DatabaseMigrationTests shows what the migration service does with test modules; this checks that every real one went through it.
+    // A module added to the Host is checked with no edit: its schema comes from its own Add<Name>Persistence.
+    [Fact]
+    public async Task EveryModule_HasItsMigrationsApplied_InASchemaOfTheMigrators_WhoseHistoryTheAppRoleCantTouch()
+    {
+        var database = await PrepareAsync();
+
+        var schemas = new List<string>();
+        foreach (var addPersistence in HostFactory.ModulePersistence())
+        {
+            var services = new ServiceCollection();
+            addPersistence.Invoke(null, [services, new ConfigurationBuilder().Build()]);
+            var schema = Assert.Single(services.Select(service => service.ImplementationInstance).OfType<IModuleMigration>()).Schema;
+            schemas.Add(schema);
+
+            // The schema is an identifier that AddModuleDbContext checked, never input.
+            Assert.Equal(
+                [(schema, Migrator, true, false)],
+                await PostgresFixture.QueryAsync(
+                    database.Superuser,
+                    $"""
+                    SELECT nspname,
+                           pg_get_userbyid(nspowner),
+                           has_schema_privilege('{DatabaseRoles.AppRole}', oid, 'USAGE'),
+                           has_table_privilege('{DatabaseRoles.AppRole}', '{schema}.__ef_migrations_history', 'SELECT, INSERT, UPDATE, DELETE')
+                    FROM pg_namespace
+                    WHERE nspname = '{schema}'
+                    """,
+                    reader => (reader.GetString(0), reader.GetString(1), reader.GetBoolean(2), reader.GetBoolean(3)),
+                    Ct));
+            Assert.Equal(
+                MigrationIds(addPersistence.DeclaringType!.Assembly),
+                await PostgresFixture.QueryAsync(
+                    database.Superuser,
+                    $"""SELECT migration_id FROM {schema}.__ef_migrations_history ORDER BY migration_id COLLATE "C" """,
+                    reader => reader.GetString(0),
+                    Ct));
+        }
+
+        Assert.Contains("organization", schemas); // the loop would pass vacuously if it found no module
     }
 
     // Each check reports what it forbids, so that a mistake in its SQL can't make it pass for good, and allows what EnableTenantRls writes.
@@ -129,6 +178,10 @@ public sealed class SchemaSecurityTests(RolesDatabase roles) : IClassFixture<Rol
             Ct);
         return database;
     }
+
+    // A module has one DbContext (ModuleBoundaryTests), so every migration in its assembly is its context's: EF Core applies them in ordinal order.
+    private static List<string> MigrationIds(Assembly module) =>
+        [.. module.GetTypes().Select(type => type.GetCustomAttribute<MigrationAttribute>()?.Id).OfType<string>().Order(StringComparer.Ordinal)];
 
     // The SQL that EnableTenantRls adds to a migration.
     private static string EnableTenantRlsSql(string schema, string table)
