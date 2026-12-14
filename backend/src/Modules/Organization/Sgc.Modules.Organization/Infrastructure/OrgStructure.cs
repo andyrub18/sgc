@@ -128,7 +128,8 @@ internal static class OrgStructure
 
     /// <summary>
     /// Rewrites the paths of the subtree at <paramref name="from"/>, the unit itself included, so that it hangs at <paramref name="to"/>:
-    /// one statement, whatever the subtree's size. Run it in the transaction that saves the move.
+    /// one statement, whatever the subtree's size. Run it in the transaction that saves the move: saving the unit's own new path bumps the authz version
+    /// (<see cref="AuthzVersioning"/>), which this statement doesn't.
     /// </summary>
     /// <param name="db">The module's context.</param>
     /// <param name="tenant">The tenant, matched as well as row-level security matches it: the statement bypasses EF Core's query filter.</param>

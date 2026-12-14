@@ -25,6 +25,8 @@ namespace Sgc.Modules.Organization.Infrastructure.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "ltree");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.HasSequence("authz_version_seq");
+
             modelBuilder.Entity("Sgc.Modules.Organization.Domain.Assignment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -186,6 +188,23 @@ namespace Sgc.Modules.Organization.Infrastructure.Migrations
                         .HasDatabaseName("ix_positions_tenant_id_title_id");
 
                     b.ToTable("positions", "organization");
+                });
+
+            modelBuilder.Entity("Sgc.Modules.Organization.Infrastructure.AuthzVersion", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("TenantId")
+                        .HasName("pk_authz_versions");
+
+                    b.ToTable("authz_versions", "organization");
                 });
 
             modelBuilder.Entity("Wolverine.EntityFrameworkCore.Internals.IncomingMessage", b =>

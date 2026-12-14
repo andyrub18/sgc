@@ -231,6 +231,12 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
 - Concurrency: `builder.HasXminConcurrencyToken()` on aggregates that have concurrent writers (a shadow property, no column).
   The handler catches `DbUpdateConcurrencyException` and returns a Conflict from `<Name>Errors`, `<module>.<resource>.concurrent_change`
   (409, as `tenancy.branding.concurrent_change`), and nothing is saved.
+- An authz version (ADR-0007) is a value per tenant in the schema of a module whose data access decisions read (Organization, B6; Access, C4),
+  under which Access caches a user's effective assignments. Each bump takes a new value from a sequence, never `+ 1`: a value rolled back
+  is never used again, so a cache filled inside an uncommitted change is never read after its rollback.
+  A save that can alter an access decision bumps it in its transaction: `OrganizationDbContext.SaveChangesAsync` does that from its tracked changes
+  (`AuthzVersioning`), and refuses such a save outside a transaction, so a new write path can't forget it. A statement that changes such data
+  outside the change tracker, such as a subtree's paths, runs in the transaction of a save that bumps it, or calls `BumpAuthzVersionAsync` itself.
 - A tree is an `ltree` path (ADR-0004), as Organization's org units (B2):
   - the path is a domain value object (`OrgUnitPath`) whose labels are the ids from the top, so a rename never rewrites it;
   - Infrastructure stores it with a converter to Npgsql's `LTree`, with a GiST index. EF Core first discovers the value object's type as an entity,

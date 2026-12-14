@@ -265,12 +265,19 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   - **Done when:** no list filters or pages in memory, and a test that counts the SQL commands finds no query per row.
     Each read runs the same statements for a few rows as for many: the tenant's resolution, at most two of Organization's, one of Identity's.
   - **Tests:** the standard four; another tenant's units never appear; a cursor stays right when a row is added between two pages.
-- [ ] **B6 What other modules ask.** `IOrganizationQueries`, in Contracts: a user's assignments that haven't ended, with their position, unit path and dates;
+- [x] **B6 What other modules ask.** `IOrganizationQueries`, in Contracts: a user's assignments that haven't ended, with their position, unit path and dates;
   units' paths and names by id; positions by id; several users' current positions in one call; and Organization's **authz version**.
   That version is a counter per tenant in the `organization` schema. A change that can alter an access decision
   (an assignment, a unit's path) bumps it in the same transaction as the change.
   - **Done when:** Access can build a user's effective assignments from these queries alone ([ADR-0007](../adr/0007-authorization-scoped-rbac-positions.md)).
   - **Tests:** each such change bumps the version, and a rename doesn't; every query stays inside the tenant.
+
+  *Done: the changes that bump the version are an assignment started, ended or withdrawn, a unit moved, and a position moved to another unit,
+  which changes its holders' unit path. Names, codes, statuses, heads and reporting lines don't. `OrganizationDbContext` bumps it when it saves
+  one of these changes, in the save's transaction, and refuses such a save outside a transaction, so the import (B7, B8) gets it with no code
+  of its own. Each bump takes a value from a sequence rather than adding 1, so a version rolled back is never used again: the values grow, with gaps.
+  A user's open assignments name things by id only, so the version covers every value in them; a withdrawn assignment is left out.
+  Paths cross the module boundary as `ltree` text.*
 - [ ] **B7 Import: the CSV reader, units and positions.** `POST /api/v1/organization/import` takes the files `units` and `positions` (either or both)
   and `dryRun`, with `organization.import`.
   - The reader is our own code, in `Sgc.Shared.Infrastructure/Csv` (`CLAUDE.md` rule 7): UTF-8 with or without a BOM, `,` or `;` found from the header line,
