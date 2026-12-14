@@ -130,6 +130,7 @@ public static partial class ApiExtensions
     /// <list type="bullet">
     /// <item>every <c>/api</c> endpoint is in a <see cref="MapApiGroup"/> group, so it requires <c>X-CSRF</c>;</item>
     /// <item>every endpoint whose argument has request validators runs them;</item>
+    /// <item>every endpoint that can answer a validation problem declares it, so the document gives its 400 the <c>errors</c> member;</item>
     /// <item>no endpoint reads a <see cref="TenantId"/> from the request: the tenant comes from <c>ITenantContext</c> (ADR-0005);</item>
     /// <item>every permission that an endpoint requires is in the <see cref="PermissionCatalog"/> (ADR-0007, D5).</item>
     /// </list>
@@ -201,6 +202,8 @@ public static partial class ApiExtensions
             .. FindApiEndpointsWithoutCsrf(endpoints).Select(endpoint => $"{endpoint} is an /api endpoint outside MapApiGroup, so it accepts requests without X-CSRF."),
             .. RequestValidationExtensions.FindUnvalidatedEndpoints(endpoints, app.Services)
                 .Select(endpoint => $"{endpoint} has request validators that never run: map it in MapApiGroup, or add WithRequestValidation()."),
+            .. RequestValidationExtensions.FindEndpointsWithoutValidationProblem(endpoints, app.Services)
+                .Select(endpoint => $"{endpoint} can answer a validation problem but doesn't declare it: add ProducesValidationProblem()."),
             .. FindOperationsReadingTheTenantId(operations)
                 .Select(operation => $"{operation} reads a tenant id from the request: the tenant comes from ITenantContext (ADR-0005)."),
             .. PermissionAuthorization.FindUncataloguedPermissions(endpoints, app.Services.GetService<PermissionCatalog>() ?? PermissionCatalog.Empty)

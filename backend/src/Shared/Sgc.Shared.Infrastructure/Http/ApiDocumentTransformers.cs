@@ -80,7 +80,10 @@ internal static class ApiDocumentTransformers
             // oneOf of null and the component.
             if (IsId(type))
             {
-                schema.Type = JsonSchemaType.String;
+                // A nullable member with a default value is the exception: ASP.NET Core describes it inline, with its own schema, so that one says null too.
+                schema.Type = Nullable.GetUnderlyingType(type) is not null && context.JsonPropertyInfo?.AssociatedParameter is { HasDefaultValue: true }
+                    ? JsonSchemaType.String | JsonSchemaType.Null
+                    : JsonSchemaType.String;
                 schema.Format = "uuid";
                 schema.Properties?.Clear();
                 schema.Required?.Clear();

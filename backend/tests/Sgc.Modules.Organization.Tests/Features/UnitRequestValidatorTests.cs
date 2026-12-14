@@ -98,7 +98,7 @@ public sealed class UnitRequestValidatorTests
     private static Dictionary<string, string> Validate(string code, string name, string type, OrgUnitId? parentId = null)
     {
         var errors = new ValidationErrors();
-        new CreateUnitRequestValidator().Validate(new CreateUnitRequest(parentId, code, name, type), errors);
+        new CreateUnitRequestValidator().Validate(new CreateUnitRequest(code, name, type, parentId), errors);
         return errors.Codes.ToDictionary();
     }
 }

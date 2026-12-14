@@ -82,8 +82,8 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
     Never map an `/api` endpoint outside such a group.
   - Strongly-typed ids bind from routes and query strings, and are UUID strings in JSON (also in collections and as dictionary keys) and in the OpenAPI document.
     Ids are read in either case (RFC 9562) and always written in lowercase. An id given in another form (empty, without hyphens, with braces or spaces)
-    is a 400 (`http.bad_request`). An id property that a body leaves out isn't read: it keeps
-    the empty id, so the validator checks it with `errors.Required(nameof(request.OwnerId), request.OwnerId)`.
+    is a 400 (`http.bad_request`). A top-level id property that a body leaves out gets `validation.required` (see Request validation).
+    A nested one, or one with a default, keeps the empty id: the validator checks it with `errors.Required(nameof(request.OwnerId), request.OwnerId)`.
     A new id type implements `IParsable<TSelf>` through `StronglyTypedId.Parse`/`TryParse`, like `TenantId`.
   - A `TenantId` is never bound from a request (ADR-0005): not from a route, a query string, a header or a body. Read it from `ITenantContext`.
   - In JSON, enums are written and read as their camelCase names (`OrgUnitStatus.Active` is `"active"`), and the document lists the names.
@@ -95,10 +95,11 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
     The Scalar API reference is at `/scalar/v1` in Development, with its telemetry, AI chat and MCP integration off. Each build of the Host writes the document to
     `backend/artifacts/openapi/v1.json`, which the web client is generated from: commit it with the regenerated client.
     The Host writes it with `--write-openapi-document <path>` and exits without starting, so it maps every endpoint before `TryWriteApiDocumentAsync`.
-    That build also fails when an endpoint breaks one of four rules: an `/api` endpoint outside `MapApiGroup`, request validators that never run,
-    a `TenantId` bound from the request, or a permission outside the catalog (D5).
+    That build also fails when an endpoint breaks one of five rules: an `/api` endpoint outside `MapApiGroup`, request validators that never run,
+    a validation problem it doesn't declare, a `TenantId` bound from the request, or a permission outside the catalog (D5).
 - Every endpoint: `.RequirePermission(<Module>Permissions.X)`, `.WithName(...)`, `.Produces<T>()`, `.ProducesProblem(...)`,
-  and `.ProducesValidationProblem()` when its request has a validator.
+  and `.ProducesValidationProblem()` when its request has a validator or a JSON body with a required member (see Request validation):
+  the Host's build refuses one that can answer `validation.failed` without declaring it.
   Resource-level checks go in the handler through `IAuthorizationService` with the resource.
   - `RequirePermission` (Shared.Infrastructure, `Security`; D4) is authorization metadata, checked before the endpoint's filters: no session gives 401,
     and a missing permission 403 `authorization.permission_missing`, before the CSRF and validation filters. Put it on a group to cover its endpoints.
@@ -154,6 +155,16 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
     and custom checks such as a color's contrast through `Add(field, code)`. Rules that need stored state (uniqueness, lifecycle) live in the domain and return a `Result`.
   - A failure is a 400 problem with the code `validation.failed`, whose `errors` map each camelCase field to one code.
     Codes carry no arguments: the web form's zod schema already knows the limits.
+  - Before the validators, `.WithRequestValidation()` refuses a JSON body that leaves out a required member, with `validation.required` on each one,
+    in the same problem as the validators' errors (owner's decision, 2026-12-14). A member is required when its constructor parameter has no default value,
+    which is what the OpenAPI document lists as `required` (`HostServicesTests` checks that they agree). A member sent as `null` is present:
+    so `{}` never stands for `null` where `null` means something (`POST /units/{id}/move` to the top, `PUT /units/{id}/head` to clear).
+    - Give an optional member a default, last in the record: `CreateUnitRequest(string Code, …, OrgUnitId? ParentId = null)`.
+    - Only the body's top-level members are checked. In a nested object, check what's needed in the validator, and don't give a nested
+      nullable member a meaning for `null` (Phase 1 spec, Follow-ups).
+    - Take the body as a parameter of its own: the build fails on a JSON body it can't find among the handler's parameters (inside `[AsParameters]`).
+    - Such an endpoint reads its body twice, so it keeps it in memory, never on disk, up to `RequestValidationExtensions.MaxBodyLength` (1 MiB):
+      a longer body gets 413. A feature that needs longer bodies raises it, and adds the 413's messages if users can meet it.
   - Put `Length` before `Matches`, so that oversized text never reaches the pattern. A null argument, such as an optional body that wasn't sent, isn't validated.
 - Lists: the contract F4 set (`GET /api/v1/audit/entries`, `ListAuditEntries`), for every list endpoint.
   - Keyset paging, never `OFFSET`. The request takes `pageSize` (1–100, with a default per list: 50 for the audit log) and an opaque `cursor`.

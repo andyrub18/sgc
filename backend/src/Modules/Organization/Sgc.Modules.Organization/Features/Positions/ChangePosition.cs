@@ -106,8 +106,8 @@ internal static class ChangePosition
 /// <param name="Code">1 to 32 letters, digits, <c>-</c> or <c>_</c>, kept as typed. No other active position of the tenant may have it, whatever the case.</param>
 /// <param name="Title">1 to 150 characters on one line, once the spaces around it are removed. It's stored trimmed.</param>
 /// <param name="ReportsToId">
-/// The position it reports to, in any unit, or <see langword="null"/> (or left out) for none. Not the position itself, one that reports to it
-/// directly or not, or an archived position.
+/// The position it reports to, in any unit, or <see langword="null"/> for none. Required, as every value the request replaces: a body that leaves
+/// it out is refused. Not the position itself, one that reports to it directly or not, or an archived position.
 /// </param>
 internal sealed record ChangePositionRequest(OrgUnitId UnitId, string Code, string Title, PositionId? ReportsToId);
 

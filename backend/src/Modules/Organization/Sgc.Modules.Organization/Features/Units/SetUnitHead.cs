@@ -26,7 +26,7 @@ internal static class SetUnitHead
         units.MapPut("/{id}/head", HandleAsync)
             .RequirePermission(OrganizationPermissions.StructureManage)
             .WithName("SetOrgUnitHead")
-            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
@@ -83,5 +83,8 @@ internal static class SetUnitHead
 }
 
 /// <summary>The unit's head.</summary>
-/// <param name="PositionId">One of the unit's own active positions, or <see langword="null"/> to clear the head.</param>
+/// <param name="PositionId">
+/// One of the unit's own active positions, or <see langword="null"/> to clear the head. Required: a body that leaves it out is refused,
+/// so that <c>{}</c> never clears a head.
+/// </param>
 internal sealed record SetUnitHeadRequest(PositionId? PositionId);

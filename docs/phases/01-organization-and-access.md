@@ -520,11 +520,10 @@ Items discovered during Phase 1 that belong to later phases.
   from about 55 levels (32-character labels, Postgres 18): creating or moving a unit that deep is a 500. Real org charts are far shallower,
   but a hand-made chain or B7's import could reach it. Once the owner sets a limit, create and move refuse past it with a 409,
   a move checking its subtree's deepest unit under the structure lock (found with B2).
-- **Decide: request properties that are required.** A body that leaves out a nullable property binds it as `null`, so it takes the meaning of `null`:
-  `POST /units/{id}/move` with `{}` moves the unit to the top, and `PUT /units/{id}/head` with `{}` clears the head, though the OpenAPI document marks
-  both properties required. Decide whether a missing property is a 400 (`validation.required`) across the API, before the web forms of task E rely on it
-  (found with B3).
-- **Decide: composite foreign keys with `tenant_id`.** `org_units.parent_id`, `org_units.head_position_id`, `positions.unit_id` and `positions.reports_to_id`
-  reference `id` alone, and Postgres checks a foreign key without row-level security, so only the handlers, which load each row through the query filter,
-  keep a reference inside its tenant. `(tenant_id, x) → (tenant_id, id)` would make the database refuse it. That's a rule for every module: an ADR
-  if the owner wants it (found with B3).
+- **Done (2026-12-14): request properties that are required.** A body that left out a nullable property bound it as `null`, so `{}` moved a unit
+  to the top or cleared a head. The owner decided that a missing required property is a 400: `.WithRequestValidation()` now gives it
+  `validation.required`, with the other fields' errors, for the members the OpenAPI document lists as required (`.claude/rules/backend.md`;
+  found with B3).
+- **Decide with the first nested request body: its required members.** `.WithRequestValidation()` checks only a body's top-level members,
+  and no request has a nested object yet. In one, a missing nullable member would still read as `null`, and a missing id as the empty id,
+  though the document lists them as required. Extend the check to nested objects, or keep their rules in the validator (found with the fix above).

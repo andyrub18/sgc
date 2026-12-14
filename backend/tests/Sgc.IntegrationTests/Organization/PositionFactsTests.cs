@@ -35,7 +35,7 @@ public sealed class PositionFactsTests(RolesDatabase roles) : IClassFixture<Role
             director = PositionId.From(await SendAsync(host, admin, HttpMethod.Post, Positions, new { unitId = branch.Value, code = "DIR", title = "Directeur" }));
             cashier = PositionId.From(
                 await SendAsync(host, admin, HttpMethod.Post, Positions, new { unitId = branch.Value, code = "CAI", title = "Caissier", reportsToId = director.Value }));
-            await SendAsync(host, admin, HttpMethod.Put, $"{Positions}/{cashier}", new { unitId = otherBranch.Value, code = "CAI-CAP", title = "Caissière" });
+            await SendAsync(host, admin, HttpMethod.Put, $"{Positions}/{cashier}", new { unitId = otherBranch.Value, code = "CAI-CAP", title = "Caissière", reportsToId = (Guid?)null });
             await SendAsync(host, admin, HttpMethod.Post, $"{Positions}/{cashier}/archive", body: null);
         });
 
@@ -87,7 +87,7 @@ public sealed class PositionFactsTests(RolesDatabase roles) : IClassFixture<Role
             await SendAsync(host, admin, HttpMethod.Put, $"{Units}/{branch}/head", new { positionId = director.Value });
             await SendAsync(host, admin, HttpMethod.Post, $"{Positions}/{director}/archive", body: null);
             await SendAsync(host, admin, HttpMethod.Put, $"{Units}/{branch}/head", new { positionId = deputy.Value });
-            await SendAsync(host, admin, HttpMethod.Put, $"{Positions}/{deputy}", new { unitId = otherBranch.Value, code = "ADJ", title = "Poste ADJ" });
+            await SendAsync(host, admin, HttpMethod.Put, $"{Positions}/{deputy}", new { unitId = otherBranch.Value, code = "ADJ", title = "Poste ADJ", reportsToId = (Guid?)null });
         });
 
         var entries = (await host.AuditEntriesAsync()).OrderBy(entry => entry.OccurredAt).Skip(before).ToList();

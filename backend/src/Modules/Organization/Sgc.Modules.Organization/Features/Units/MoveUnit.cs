@@ -28,7 +28,7 @@ internal static class MoveUnit
         units.MapPost("/{id}/move", HandleAsync)
             .RequirePermission(OrganizationPermissions.StructureManage)
             .WithName("MoveOrgUnit")
-            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
@@ -95,5 +95,6 @@ internal static class MoveUnit
 /// <summary>Where to move the org unit.</summary>
 /// <param name="ParentId">
 /// The unit to move it under, or <see langword="null"/> to make it a top-level unit. Not the unit itself or one of its sub-units, and not an archived unit.
+/// Required: a body that leaves it out is refused, so that <c>{}</c> never moves a unit to the top.
 /// </param>
 internal sealed record MoveUnitRequest(OrgUnitId? ParentId);

@@ -114,6 +114,111 @@ public sealed class RequestValidationTests
         Assert.Equal(1, handled);
     }
 
+    // A member whose constructor parameter has no default is required, as the OpenAPI document says, even when null is a valid value.
+    [Fact]
+    public async Task ARequiredMemberTheBodyLeavesOut_GetsTheRequiredCode_TogetherWithTheValidatorsErrors()
+    {
+        var handled = 0;
+        await using var api = await StartAsync(() => handled++);
+
+        var response = await api.Client.PostAsJsonAsync("/api/place", new { priority = 9 }, Ct);
+        var problem = await TestApi.ReadProblemAsync(response, StatusCodes.Status400BadRequest);
+
+        Assert.Equal(ValidationCodes.Failed, problem.GetProperty("code").GetString());
+        Assert.Equal([("parent", ValidationCodes.Required), ("priority", ValidationCodes.Range)], FieldCodes(problem));
+        Assert.Equal(0, handled);
+    }
+
+    [Theory]
+    [InlineData("""{ "parent": null, "priority": 3 }""")]
+    [InlineData("""{ "PARENT": "dg", "Priority": 3 }""")]
+    [InlineData("""{ "parent": "dg", "priority": 3, "note": null }""")]
+    public async Task ARequiredMemberSentAsNull_InAnyCase_OrAMemberWithADefaultLeftOut_ReachesTheHandler(string json)
+    {
+        var handled = 0;
+        await using var api = await StartAsync(() => handled++);
+        using var body = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+
+        var response = await api.Client.PostAsync("/api/place", body, Ct);
+
+        Assert.Equal(StatusCodes.Status204NoContent, (int)response.StatusCode);
+        Assert.Equal(1, handled);
+    }
+
+    [Fact]
+    public async Task ARequiredMemberTheBodyLeavesOut_IsRefused_OnAnEndpointWithoutAValidator()
+    {
+        var handled = 0;
+        await using var api = await StartAsync(() => handled++);
+
+        var response = await api.Client.PostAsJsonAsync("/api/note", new { }, Ct);
+        var problem = await TestApi.ReadProblemAsync(response, StatusCodes.Status400BadRequest);
+
+        Assert.Equal([("text", ValidationCodes.Required)], FieldCodes(problem));
+        Assert.Equal(0, handled);
+    }
+
+    // Binding reads the body in its charset, and the check reads it the same way.
+    [Theory]
+    [InlineData("""{ "parent": null, "priority": 3 }""", StatusCodes.Status204NoContent)]
+    [InlineData("""{ "priority": 3 }""", StatusCodes.Status400BadRequest)]
+    public async Task ABodyInUtf16_IsCheckedAsItWasBound(string json, int status)
+    {
+        await using var api = await StartAsync(() => { });
+        using var body = new StringContent(json, System.Text.Encoding.Unicode, "application/json");
+
+        var response = await api.Client.PostAsync("/api/place", body, Ct);
+
+        Assert.Equal(status, (int)response.StatusCode);
+    }
+
+    // Kept in memory to be read twice, never on disk: a longer body is refused before the handler.
+    [Fact]
+    public async Task ABodyLongerThanTheLimit_IsRefusedWith413()
+    {
+        var handled = 0;
+        await using var api = await StartAsync(() => handled++);
+        var json = $$"""{ "parent": "{{new string('p', RequestValidationExtensions.MaxBodyLength)}}", "priority": 3 }""";
+        using var body = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+
+        var response = await api.Client.PostAsync("/api/place", body, Ct);
+
+        var problem = await TestApi.ReadProblemAsync(response, StatusCodes.Status413RequestEntityTooLarge);
+        Assert.StartsWith("http.", problem.GetProperty("code").GetString(), StringComparison.Ordinal);
+        Assert.Equal(0, handled);
+    }
+
+    // Binding skips an unknown member without decoding its name, which the check can't do: it answers as binding does for a body it can't read.
+    [Fact]
+    public async Task ABodyWithAnUnknownMemberWhoseNameIsntUtf8_GetsBadRequest_NotAServerError()
+    {
+        var handled = 0;
+        await using var api = await StartAsync(() => handled++);
+        byte[] json = [.. "{ \"parent\": null, \"priority\": 3, \""u8, 0xFF, 0xFE, .. "\": 1 }"u8];
+        using var body = new ByteArrayContent(json);
+        body.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+
+        var response = await api.Client.PostAsync("/api/place", body, Ct);
+
+        var problem = await TestApi.ReadProblemAsync(response, StatusCodes.Status400BadRequest);
+        Assert.Equal("http.bad_request", problem.GetProperty("code").GetString());
+        Assert.Equal(0, handled);
+    }
+
+    [Fact]
+    public async Task FindEndpointsWithoutValidationProblem_ReportsAnEndpointWithARequiredMemberOrAValidatorThatDoesntDeclareIt()
+    {
+        await using var api = await StartAsync(() => { });
+
+        var undeclared = RequestValidationExtensions.FindEndpointsWithoutValidationProblem(
+            api.Services.GetRequiredService<EndpointDataSource>().Endpoints, api.Services).ToList();
+
+        Assert.Contains("HTTP: POST /api/note", undeclared);
+        Assert.Contains("HTTP: POST /api/rename", undeclared);
+        Assert.DoesNotContain("HTTP: POST /api/declared", undeclared);
+        Assert.DoesNotContain("HTTP: POST /outside", undeclared);
+    }
+
     [Fact]
     public void AddRequestValidators_RegistersEachValidatorOnce()
     {
@@ -159,6 +264,12 @@ public sealed class RequestValidationTests
                 handle();
                 return TypedResults.NoContent();
             });
+            api.MapPost("/place", (PlaceRequest request) =>
+            {
+                handle();
+                return TypedResults.NoContent();
+            });
+            api.MapPost("/declared", (PlaceRequest request) => TypedResults.NoContent()).ProducesValidationProblem();
             api.MapPost("/rename-optional", (RenameRequest? request = null) =>
             {
                 handle();
@@ -174,6 +285,9 @@ public sealed class RequestValidationTests
 
     internal sealed record NoteRequest(string? Text);
 
+    // A null parent is valid, so only the body says whether the client left it out. A note may be left out.
+    internal sealed record PlaceRequest(string? Parent, int Priority, string? Note = null);
+
     internal sealed record PageQuery(int Size);
 
     internal readonly record struct Rating(int Stars);
@@ -181,6 +295,11 @@ public sealed class RequestValidationTests
     internal sealed class PageQueryValidator : IRequestValidator<PageQuery>
     {
         public void Validate(PageQuery request, ValidationErrors errors) => errors.Range(nameof(request.Size), request.Size, 1, 100);
+    }
+
+    internal sealed class PlaceRequestValidator : IRequestValidator<PlaceRequest>
+    {
+        public void Validate(PlaceRequest request, ValidationErrors errors) => errors.Range(nameof(request.Priority), request.Priority, 1, 5);
     }
 
     internal sealed class RatingValidator : IRequestValidator<Rating>

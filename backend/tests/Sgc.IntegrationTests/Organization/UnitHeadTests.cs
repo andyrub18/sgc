@@ -89,10 +89,10 @@ public sealed class UnitHeadTests(RolesDatabase roles) : IClassFixture<RolesData
         await SucceedsAsync(host, HttpMethod.Put, Head(otherBranch), new { positionId = otherDirector.Value });
 
         // A change that keeps the unit keeps the head.
-        await SucceedsAsync(host, HttpMethod.Put, $"{Positions}/{director}", new { unitId = branch.Value, code = "DIR", title = "Directeur d'agence" });
+        await SucceedsAsync(host, HttpMethod.Put, $"{Positions}/{director}", new { unitId = branch.Value, code = "DIR", title = "Directeur d'agence", reportsToId = (Guid?)null });
         Assert.Equal(director, await StoredHeadAsync(host, branch));
 
-        await SucceedsAsync(host, HttpMethod.Put, $"{Positions}/{director}", new { unitId = otherBranch.Value, code = "DIR", title = "Directeur d'agence" });
+        await SucceedsAsync(host, HttpMethod.Put, $"{Positions}/{director}", new { unitId = otherBranch.Value, code = "DIR", title = "Directeur d'agence", reportsToId = (Guid?)null });
 
         Assert.Null(await StoredHeadAsync(host, branch));
         Assert.Equal(otherDirector, await StoredHeadAsync(host, otherBranch));
@@ -135,6 +135,23 @@ public sealed class UnitHeadTests(RolesDatabase roles) : IClassFixture<RolesData
         Assert.Equal("csrf.header_missing", (await ReadProblemAsync(withoutCsrf, 403)).GetProperty("code").GetString());
         Assert.Equal("http.bad_request", (await ReadProblemAsync(badId, 400)).GetProperty("code").GetString());
         Assert.Null(await StoredHeadAsync(host, branch));
+    }
+
+    // A null position clears the head, so a body that leaves the position out is refused rather than read as null.
+    [Fact]
+    public async Task ABodyThatLeavesThePositionOut_Gets400_AndTheHeadStays()
+    {
+        await using var host = await ApiHost.StartAsync(roles);
+        var branch = await UnitAsync(host, "PV");
+        var director = await PositionAsync(host, branch, "DIR");
+        await SucceedsAsync(host, HttpMethod.Put, Head(branch), new { positionId = director.Value });
+
+        using var missing = await host.SendAsync(HttpMethod.Put, Head(branch), TestUser.Admin(), new { });
+
+        var problem = await ReadProblemAsync(missing, 400);
+        Assert.Equal("validation.failed", problem.GetProperty("code").GetString());
+        Assert.Equal("validation.required", Assert.Single(problem.GetProperty("errors").GetProperty("positionId").EnumerateArray()).GetString());
+        Assert.Equal(director, await StoredHeadAsync(host, branch));
     }
 
     private static string Head(OrgUnitId unit) => $"{Units}/{unit}/head";
