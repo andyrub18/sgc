@@ -20,4 +20,12 @@ public interface IIdentityQueries
     /// <param name="userId">The user.</param>
     /// <param name="ct">Cancels the query.</param>
     Task<string?> FindDisplayNameAsync(UserId userId, CancellationToken ct);
+
+    /// <summary>
+    /// <paramref name="userId"/> in the current tenant, with their name and whether they're deactivated, or <see langword="null"/> when the tenant
+    /// has no such user: they never existed, or they're another tenant's. Organization asks it before it gives a user a position (Phase 1 task B4).
+    /// </summary>
+    /// <param name="userId">The user.</param>
+    /// <param name="ct">Cancels the query.</param>
+    Task<UserSummary?> FindUserAsync(UserId userId, CancellationToken ct);
 }

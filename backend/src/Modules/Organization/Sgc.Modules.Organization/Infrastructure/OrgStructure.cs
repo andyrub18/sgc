@@ -7,7 +7,7 @@ namespace Sgc.Modules.Organization.Infrastructure;
 
 /// <summary>
 /// What the writes to a tenant's org structure need beyond EF Core's tracking: the structure lock, the stored state the rules read,
-/// and the statements that move a subtree and follow a reporting line (Phase 1 tasks B2 and B3).
+/// and the statements that move a subtree and follow a reporting line (Phase 1 tasks B2 to B4).
 /// </summary>
 internal static class OrgStructure
 {
@@ -15,8 +15,9 @@ internal static class OrgStructure
     /// Takes the tenant's structure lock until the transaction ends. Every write to the structure takes it first, before it reads anything,
     /// so that no two of them interleave: two moves that are each fine alone would make a cycle, a unit created under a parent that is moving
     /// would keep the parent's old path, and a unit archived while a sub-unit is created under it would keep an active child.
-    /// Org chart writes are rare, so serializing them per tenant costs little. Positions and unit heads (B3) take it too, and so will
-    /// assignments (B4) and the import (B7): two reporting lines changed at once could loop, and a head could move away from its unit.
+    /// Org chart writes are rare, so serializing them per tenant costs little. Positions and unit heads (B3) take it too, and so do
+    /// assignments (B4), and so will the import (B7): two reporting lines changed at once could loop, a head could move away from its unit,
+    /// two primary assignments of one user could overlap, and a position could be archived while a user is given it.
     /// </summary>
     /// <remarks>It needs a transaction (<c>Database.BeginTransactionAsync</c>): Postgres releases the lock when the transaction ends.</remarks>
     public static async Task LockAsync(this OrganizationDbContext db, TenantId tenant, CancellationToken ct)
@@ -72,6 +73,32 @@ internal static class OrgStructure
     /// <summary>Whether an active position reports to <paramref name="position"/> (B3).</summary>
     public static Task<bool> HasActiveReportAsync(this OrganizationDbContext db, PositionId position, CancellationToken ct) =>
         db.Positions.AnyAsync(report => report.ReportsToId == position && report.Status == PositionStatus.Active, ct);
+
+    /// <summary>
+    /// Whether a user holds <paramref name="position"/> now or later: an assignment that hasn't ended by <paramref name="now"/>
+    /// and wasn't withdrawn (B4).
+    /// </summary>
+    public static Task<bool> HasHolderAsync(this OrganizationDbContext db, PositionId position, DateTimeOffset now, CancellationToken ct) =>
+        db.Assignments.AnyAsync(
+            assignment => assignment.PositionId == position
+                && (assignment.EndsAt == null || (assignment.EndsAt > now && assignment.EndsAt > assignment.StartsAt)),
+            ct);
+
+    /// <summary>
+    /// <paramref name="user"/>'s assignments that haven't ended by <paramref name="since"/>, tracked, each with its position and unit:
+    /// those a new assignment from <paramref name="since"/> may overlap (B4). A user has few, so the query reads them all.
+    /// </summary>
+    public static async Task<IReadOnlyCollection<HeldPosition>> HeldPositionsAsync(
+        this OrganizationDbContext db, UserId user, DateTimeOffset since, CancellationToken ct)
+    {
+        var held = await (
+            from assignment in db.Assignments
+            where assignment.UserId == user && (assignment.EndsAt == null || assignment.EndsAt > since)
+            join position in db.Positions on assignment.PositionId equals position.Id
+            join unit in db.OrgUnits on position.UnitId equals unit.Id
+            select new { assignment, position, unit }).ToListAsync(ct);
+        return [.. held.Select(row => new HeldPosition(row.assignment, row.position, row.unit))];
+    }
 
     /// <summary>
     /// <paramref name="start"/> and every position above it, by following the reporting lines up: what a position that would report to

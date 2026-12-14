@@ -226,14 +226,24 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   - Nothing reads reporting lines or heads before Phase 3. Phase 1 stores and shows them.
   - **Done when:** the endpoints work and each raises its fact.
   - **Tests:** the standard four; a cycle, an archive with an active report and a head from another unit are refused (B4 tests the archive with a holder).
-- [ ] **B4 Assignments.** An `Assignment` gives a position to a user, as `Primary` or `Acting`, from a start to an optional end.
+- [x] **B4 Assignments.** An `Assignment` gives a position to a user, as `Primary` or `Acting`, from a start to an optional end.
   `POST /positions/{id}/assignments` starts one and `POST /assignments/{id}/end` ends one, with `organization.assignments.manage`.
   - Start and end are instants (`timestamptz`), and the end is excluded. The start defaults to now. "End now" counts from the next request.
-    The server needs no time zone: the browser turns a chosen day into an instant.
+    The server needs no time zone: the browser turns a chosen day into an instant. An instant in a body needs its offset (400 otherwise).
+  - Either date may be in the past or the future, the end after the start (owner's decision, 2026-12-14): recording a departure late, or the import's start dates.
+  - Ending takes an optional instant, now by default, and only brings the end closer. One that hasn't started yet is withdrawn: it ends at its start.
+    One that has ended gets 409 (owner's decision, 2026-12-14).
+  - A user holds a position once at a time, whatever the kinds: another assignment to it is refused (409 `organization.assignment.already_holder`;
+    owner's decision, 2026-12-14).
   - A position may have several holders. A user has at most one primary assignment at a time: a second is refused (409 `organization.assignment.primary_exists`),
     unless the request says `replacePrimary`, which ends the current one at the new one's start, in the same transaction.
   - The user exists in the tenant and isn't deactivated. An invited user can be assigned. The task adds the lookups it needs to `IIdentityQueries`.
+  - Its facts name the holder as they did then: the subject reads "name · position title", and the data holds the user's id and name.
+    The name passes through the outbox and is hashed in the log, as an actor's name is (owner's decision, 2026-12-14).
   - **Done when:** two requests sent together can't give one user two primary assignments that overlap (a constraint or a lock per user: the test decides).
+    The tenant's structure lock decides it: a constraint on periods would need `btree_gist`, an extension ADR-0004 doesn't list, and the test fails
+    without the lock. Two deferred exclusion constraints back it where no extension is needed: among assignments with no end,
+    one primary per user, and one per user and position.
   - Archiving a position is refused while it has a holder, now or later (409): B3 left that part of its archive rule to this task.
   - **Tests:** the standard four; several holders; `replacePrimary`; an ended assignment is no longer current; the race above;
     archiving a position with a current or future holder is refused.
@@ -527,3 +537,6 @@ Items discovered during Phase 1 that belong to later phases.
 - **Decide with the first nested request body: its required members.** `.WithRequestValidation()` checks only a body's top-level members,
   and no request has a nested object yet. In one, a missing nullable member would still read as `null`, and a missing id as the empty id,
   though the document lists them as required. Extend the check to nested objects, or keep their rules in the validator (found with the fix above).
+- **B5: serve the `Location` of a new assignment.** `POST /positions/{id}/assignments` answers 201 with `Location: /api/v1/organization/assignments/{id}`,
+  as B3's writes point to `GET /positions/{id}`. B5 lists only `GET /assignments?userId=`: add `GET /assignments/{id}` there, or point the header
+  elsewhere (found with B4).

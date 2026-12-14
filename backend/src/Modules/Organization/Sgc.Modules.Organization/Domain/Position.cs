@@ -5,7 +5,7 @@ using Sgc.Shared.Kernel;
 namespace Sgc.Modules.Organization.Domain;
 
 /// <summary>
-/// A seat in an org unit (docs/vision.md), such as "Credit Analyst, Branch Pétion-Ville". Several users may hold it at once (task B4);
+/// A seat in an org unit (docs/vision.md), such as "Credit Analyst, Branch Pétion-Ville". Several users may hold it at once (<see cref="Assignment"/>);
 /// with no current holder, it's vacant. It may report to a position of any unit. Phase 1 task B3.
 /// </summary>
 /// <remarks>
@@ -188,15 +188,17 @@ internal sealed class Position : AggregateRoot, ITenantOwned
     }
 
     /// <summary>
-    /// Archives the position and raises <see cref="PositionArchived"/>. Its code is free again; the position itself stays.
+    /// Archives a position that nobody holds, now or later, and that no active position reports to, and raises <see cref="PositionArchived"/>.
+    /// Its code is free again; the position itself stays.
     /// An archived head stops being its unit's head: the unit's head is cleared, which raises <see cref="OrgUnitHeadChanged"/>.
     /// </summary>
     /// <param name="unit">The position's unit, which the event names, and whose head it may be.</param>
+    /// <param name="hasHolder">Whether a user holds the position now or later: an assignment that hasn't ended and wasn't withdrawn (B4).</param>
     /// <param name="hasActiveReport">Whether an active position reports to this one.</param>
     /// <param name="archivedBy">The user who archives it.</param>
     /// <param name="archivedAt">When they archive it.</param>
     /// <exception cref="ArgumentException"><paramref name="unit"/> isn't the position's.</exception>
-    public Result Archive(OrgUnit unit, bool hasActiveReport, UserId archivedBy, DateTimeOffset archivedAt)
+    public Result Archive(OrgUnit unit, bool hasHolder, bool hasActiveReport, UserId archivedBy, DateTimeOffset archivedAt)
     {
         ArgumentNullException.ThrowIfNull(unit);
         if (unit.Id != UnitId)
@@ -209,7 +211,11 @@ internal sealed class Position : AggregateRoot, ITenantOwned
             return OrganizationErrors.PositionArchived;
         }
 
-        // Task B4 adds the position's holders, now or later, to what keeps it from being archived.
+        if (hasHolder)
+        {
+            return OrganizationErrors.PositionHasHolders;
+        }
+
         if (hasActiveReport)
         {
             return OrganizationErrors.PositionHasReports;

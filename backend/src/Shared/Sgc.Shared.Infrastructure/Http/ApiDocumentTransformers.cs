@@ -100,6 +100,13 @@ internal static class ApiDocumentTransformers
                 }
             }
 
+            // Instants are ISO 8601 strings with their offset (InstantJsonConverter). Its custom converter leaves ASP.NET Core with the format alone.
+            if ((Nullable.GetUnderlyingType(type) ?? type) == typeof(DateTimeOffset))
+            {
+                schema.Type = type == typeof(DateTimeOffset) ? JsonSchemaType.String : JsonSchemaType.String | JsonSchemaType.Null;
+                schema.Format = "date-time";
+            }
+
             // A free-form JSON object, such as an audit entry's data (F4): any member, of any type. Without additionalProperties the document says
             // only "object", which the web client's generator reads as an object without members.
             if (type == typeof(JsonObject))

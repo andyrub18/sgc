@@ -55,4 +55,12 @@ public static class AuditFactHandler
     /// <summary>Appends <c>organization.position.archived</c>.</summary>
     public static Task HandleAsync(PositionArchived message, IServiceProvider services, CancellationToken ct) =>
         services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
+
+    /// <summary>Appends <c>organization.assignment.started</c>.</summary>
+    public static Task HandleAsync(AssignmentStarted message, IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
+
+    /// <summary>Appends <c>organization.assignment.ended</c>.</summary>
+    public static Task HandleAsync(AssignmentEnded message, IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
 }

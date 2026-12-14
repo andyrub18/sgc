@@ -53,9 +53,9 @@ internal static class OrganizationErrors
     /// <summary>A position can't be created in an archived unit, or moved to one.</summary>
     public static readonly Error PositionUnitArchived = Error.Conflict("organization.position.unit_archived", "The org unit is archived.");
 
-    /// <summary>An archived position can't be changed, archived again, or made a unit's head (Phase 1 has no restore).</summary>
+    /// <summary>An archived position can't be changed, archived again, made a unit's head or given a holder (Phase 1 has no restore).</summary>
     public static readonly Error PositionArchived =
-        Error.Conflict("organization.position.archived", "The position is archived, so it can't be changed or be a unit's head.");
+        Error.Conflict("organization.position.archived", "The position is archived, so it can't be changed, be a unit's head or be given a holder.");
 
     /// <summary>A position can't report to an archived one.</summary>
     public static readonly Error ReportsToArchived =
@@ -68,4 +68,38 @@ internal static class OrganizationErrors
     /// <summary>A position that an active position reports to can't be archived: the reporting line would point to an archived position.</summary>
     public static readonly Error PositionHasReports =
         Error.Conflict("organization.position.has_reports", "An active position reports to this one. Change its reporting line first.");
+
+    /// <summary>A position that a user holds, now or later, can't be archived: the assignment would give an archived position (B4).</summary>
+    public static readonly Error PositionHasHolders =
+        Error.Conflict("organization.position.has_holders", "A user holds the position, now or later. End their assignments first.");
+
+    /// <summary>The tenant has no assignment with this id: it never existed, or it's another tenant's.</summary>
+    public static readonly Error AssignmentNotFound = Error.NotFound("organization.assignment.not_found", "The assignment doesn't exist.");
+
+    /// <summary>The tenant has no user with this id: they never existed, or they're another tenant's, which must look the same.</summary>
+    public static readonly Error AssignmentUserNotFound = Error.NotFound("organization.assignment.user_not_found", "The user doesn't exist.");
+
+    /// <summary>A deactivated user can't be given a position. An invited one can (Phase 1 task B4).</summary>
+    public static readonly Error AssignmentUserDeactivated =
+        Error.Conflict("organization.assignment.user_deactivated", "The user is deactivated, so they can't be given a position.");
+
+    /// <summary>A user has at most one primary assignment at a time (docs/vision.md), unless the new one replaces the current one.</summary>
+    public static readonly Error PrimaryExists = Error.Conflict(
+        "organization.assignment.primary_exists",
+        "The user has another primary assignment during this period. Replace it, or make this one acting.");
+
+    /// <summary>A user holds a position once at a time, whatever the kinds (owner's decision, 2026-12-14).</summary>
+    public static readonly Error AlreadyHolder =
+        Error.Conflict("organization.assignment.already_holder", "The user already holds this position during this period.");
+
+    /// <summary>An assignment ends after it starts: its end is excluded, so an end at its start would give the position for no time at all.</summary>
+    public static readonly Error EndNotAfterStart =
+        Error.Invalid("organization.assignment.end_not_after_start", "The assignment's end must come after its start.");
+
+    /// <summary>An assignment that has ended, or was withdrawn, can't be ended again.</summary>
+    public static readonly Error AssignmentEnded = Error.Conflict("organization.assignment.ended", "The assignment has already ended.");
+
+    /// <summary>Ending only brings an assignment's end closer: a later end could overlap another assignment (owner's decision, 2026-12-14).</summary>
+    public static readonly Error EndAfterCurrent =
+        Error.Conflict("organization.assignment.end_after_current", "The assignment already ends earlier. Ending can only bring its end closer.");
 }

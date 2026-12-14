@@ -82,6 +82,39 @@ const messages = new Map<string, () => string>([
 		"organization.position.has_reports",
 		m.err_organization_position_has_reports,
 	],
+	[
+		"organization.position.has_holders",
+		m.err_organization_position_has_holders,
+	],
+	[
+		"organization.assignment.not_found",
+		m.err_organization_assignment_not_found,
+	],
+	[
+		"organization.assignment.user_not_found",
+		m.err_organization_assignment_user_not_found,
+	],
+	[
+		"organization.assignment.user_deactivated",
+		m.err_organization_assignment_user_deactivated,
+	],
+	[
+		"organization.assignment.primary_exists",
+		m.err_organization_assignment_primary_exists,
+	],
+	[
+		"organization.assignment.already_holder",
+		m.err_organization_assignment_already_holder,
+	],
+	[
+		"organization.assignment.end_not_after_start",
+		m.err_organization_assignment_end_not_after_start,
+	],
+	["organization.assignment.ended", m.err_organization_assignment_ended],
+	[
+		"organization.assignment.end_after_current",
+		m.err_organization_assignment_end_after_current,
+	],
 ]);
 
 /** The codes that have their own message. */

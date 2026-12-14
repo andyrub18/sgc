@@ -89,6 +89,9 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
   - In JSON, enums are written and read as their camelCase names (`OrgUnitStatus.Active` is `"active"`), and the document lists the names.
     A number or an unknown name in a body is a 400 (`http.bad_request`). An enum bound from a route or a query string goes through `Enum.TryParse`,
     which takes numbers and any case: bind it as a string and check it in the validator.
+  - In JSON, an instant (`DateTimeOffset`) is ISO 8601 with its offset (`InstantJsonConverter`): a date alone or a time without an offset is a 400
+    (`http.bad_request`), since System.Text.Json would read it in the server's time zone. The server has none of its own: the browser turns a day into an instant.
+    The document types instants as `date-time` strings.
   - JSON reads numbers only as JSON numbers, not as strings, so the document types integers as `integer`. It nests up to 72 levels:
     an audit entry's details may be 64 deep, and a list wraps them in three more (F4).
   - The OpenAPI document is served at `/openapi/v1.json` in every environment except Production, where it would lay out the whole API; integrations use a sandbox.
@@ -209,7 +212,8 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
 - One `internal sealed class <Name>DbContext : ModuleDbContext` per module (architecture test), registered with `AddModuleDbContext<T>(configuration, schema)`.
   Its constructor takes `(DbContextOptions<T> options, ITenantContext tenantContext)` and passes both to the base.
   That gives the module schema, snake_case names, `uuid` ids, `timestamptz` instants, application-generated keys (plain `Guid` keys too)
-  and `<schema>.__ef_migrations_history`. Instants are `DateTimeOffset`.
+  and `<schema>.__ef_migrations_history`. Instants are `DateTimeOffset`. Npgsql writes one only with a zero offset, and Postgres keeps microseconds:
+  an aggregate that keeps an instant from a request turns it to UTC and cuts it to the microsecond (`Assignment.Instant`), so it returns what is stored.
 - Entity configuration goes in `IEntityTypeConfiguration<T>` classes, or in the `ConfigureModel` override. `OnModelCreating` is sealed.
 - Tenancy (ADR-0005) is automatic. Every `ITenantOwned` entity gets the named `"tenant"` query filter, and its `TenantId` becomes a concurrency token
   (UPDATE and DELETE also match the original tenant). Every connection EF Core opens gets `app.tenant_id` for row-level security.

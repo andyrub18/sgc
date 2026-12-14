@@ -15,7 +15,8 @@ using Sgc.Shared.Infrastructure.Tenancy;
 namespace Sgc.Modules.Organization.Features.Positions;
 
 /// <summary>
-/// <c>POST /api/v1/organization/positions/{id}/archive</c>: archives a position that no active position reports to (Phase 1 task B3).
+/// <c>POST /api/v1/organization/positions/{id}/archive</c>: archives a position that nobody holds, now or later (task B4),
+/// and that no active position reports to (Phase 1 task B3).
 /// Nothing is deleted: assignments and later phases point to positions. It publishes <c>PositionArchived</c>, which the audit log records.
 /// An archived head stops being its unit's head, which publishes <c>OrgUnitHeadChanged</c> too.
 /// </summary>
@@ -56,8 +57,10 @@ internal static class ArchivePosition
         }
 
         var unit = await db.OrgUnits.SingleAsync(candidate => candidate.Id == position.UnitId, ct);
+        var now = clock.GetUtcNow();
+        var hasHolder = await db.HasHolderAsync(id, now, ct);
         var hasActiveReport = await db.HasActiveReportAsync(id, ct);
-        if (position.Archive(unit, hasActiveReport, userId, clock.GetUtcNow()).Error is { } error)
+        if (position.Archive(unit, hasHolder, hasActiveReport, userId, now).Error is { } error)
         {
             return error.ToProblem();
         }
