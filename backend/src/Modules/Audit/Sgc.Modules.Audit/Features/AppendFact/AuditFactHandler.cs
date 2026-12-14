@@ -39,4 +39,20 @@ public static class AuditFactHandler
     /// <summary>Appends <c>organization.unit.archived</c>.</summary>
     public static Task HandleAsync(OrgUnitArchived message, IServiceProvider services, CancellationToken ct) =>
         services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
+
+    /// <summary>Appends <c>organization.unit.head_changed</c>.</summary>
+    public static Task HandleAsync(OrgUnitHeadChanged message, IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
+
+    /// <summary>Appends <c>organization.position.created</c>.</summary>
+    public static Task HandleAsync(PositionCreated message, IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
+
+    /// <summary>Appends <c>organization.position.changed</c>.</summary>
+    public static Task HandleAsync(PositionChanged message, IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
+
+    /// <summary>Appends <c>organization.position.archived</c>.</summary>
+    public static Task HandleAsync(PositionArchived message, IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
 }

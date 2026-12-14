@@ -37,6 +37,10 @@ namespace Sgc.Modules.Organization.Infrastructure.Migrations
                         .HasColumnType("character varying(32)")
                         .HasColumnName("code");
 
+                    b.Property<Guid?>("HeadPositionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("head_position_id");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -71,6 +75,9 @@ namespace Sgc.Modules.Organization.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_org_units");
 
+                    b.HasIndex("HeadPositionId")
+                        .HasDatabaseName("ix_org_units_head_position_id");
+
                     b.HasIndex("ParentId")
                         .HasDatabaseName("ix_org_units_parent_id");
 
@@ -80,6 +87,54 @@ namespace Sgc.Modules.Organization.Infrastructure.Migrations
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Path"), "gist");
 
                     b.ToTable("org_units", "organization");
+                });
+
+            modelBuilder.Entity("Sgc.Modules.Organization.Domain.Position", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("code");
+
+                    b.Property<Guid?>("ReportsToId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reports_to_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("title");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("unit_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_positions");
+
+                    b.HasIndex("ReportsToId")
+                        .HasDatabaseName("ix_positions_reports_to_id");
+
+                    b.HasIndex("UnitId")
+                        .HasDatabaseName("ix_positions_unit_id");
+
+                    b.ToTable("positions", "organization");
                 });
 
             modelBuilder.Entity("Wolverine.EntityFrameworkCore.Internals.IncomingMessage", b =>
@@ -180,11 +235,33 @@ namespace Sgc.Modules.Organization.Infrastructure.Migrations
 
             modelBuilder.Entity("Sgc.Modules.Organization.Domain.OrgUnit", b =>
                 {
+                    b.HasOne("Sgc.Modules.Organization.Domain.Position", null)
+                        .WithMany()
+                        .HasForeignKey("HeadPositionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_org_units_positions_head_position_id");
+
                     b.HasOne("Sgc.Modules.Organization.Domain.OrgUnit", null)
                         .WithMany()
                         .HasForeignKey("ParentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_org_units_org_units_parent_id");
+                });
+
+            modelBuilder.Entity("Sgc.Modules.Organization.Domain.Position", b =>
+                {
+                    b.HasOne("Sgc.Modules.Organization.Domain.Position", null)
+                        .WithMany()
+                        .HasForeignKey("ReportsToId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_positions_positions_reports_to_id");
+
+                    b.HasOne("Sgc.Modules.Organization.Domain.OrgUnit", null)
+                        .WithMany()
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_positions_org_units_unit_id");
                 });
 #pragma warning restore 612, 618
         }

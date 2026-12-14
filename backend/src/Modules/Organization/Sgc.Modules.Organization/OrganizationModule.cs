@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Sgc.Modules.Organization.Contracts;
+using Sgc.Modules.Organization.Features.Positions;
 using Sgc.Modules.Organization.Features.Units;
 using Sgc.Modules.Organization.Infrastructure;
 using Sgc.Shared.Infrastructure.Http;
@@ -40,7 +41,8 @@ public static class OrganizationModule
         services.AddModuleDbContext<OrganizationDbContext>(configuration, OrganizationDbContext.Schema);
 
     /// <summary>
-    /// Maps the module's HTTP endpoints, under <c>/api/v1/organization</c>: the org units' writes, <c>/units</c> (task B2).
+    /// Maps the module's HTTP endpoints, under <c>/api/v1/organization</c>: the org units' writes, <c>/units</c> (task B2),
+    /// and the positions' writes and unit heads, <c>/positions</c> and <c>/units/{id}/head</c> (B3).
     /// </summary>
     public static IEndpointRouteBuilder MapOrganizationEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -49,7 +51,12 @@ public static class OrganizationModule
             .MapCreateUnit()
             .MapChangeUnit()
             .MapMoveUnit()
-            .MapArchiveUnit();
+            .MapArchiveUnit()
+            .MapSetUnitHead();
+        organization.MapGroup("/positions")
+            .MapCreatePosition()
+            .MapChangePosition()
+            .MapArchivePosition();
         return endpoints;
     }
 }

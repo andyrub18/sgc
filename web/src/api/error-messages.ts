@@ -54,6 +54,34 @@ const messages = new Map<string, () => string>([
 		m.err_organization_unit_move_into_own_subtree,
 	],
 	["organization.unit.not_empty", m.err_organization_unit_not_empty],
+	["organization.unit.has_positions", m.err_organization_unit_has_positions],
+	[
+		"organization.unit.head_outside_unit",
+		m.err_organization_unit_head_outside_unit,
+	],
+	["organization.position.not_found", m.err_organization_position_not_found],
+	[
+		"organization.position.reports_to_not_found",
+		m.err_organization_position_reports_to_not_found,
+	],
+	["organization.position.code_taken", m.err_organization_position_code_taken],
+	[
+		"organization.position.unit_archived",
+		m.err_organization_position_unit_archived,
+	],
+	["organization.position.archived", m.err_organization_position_archived],
+	[
+		"organization.position.reports_to_archived",
+		m.err_organization_position_reports_to_archived,
+	],
+	[
+		"organization.position.reporting_cycle",
+		m.err_organization_position_reporting_cycle,
+	],
+	[
+		"organization.position.has_reports",
+		m.err_organization_position_has_reports,
+	],
 ]);
 
 /** The codes that have their own message. */

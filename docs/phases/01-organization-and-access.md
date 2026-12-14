@@ -158,7 +158,7 @@ Phase 0's five keep their names: `tenancy.branding.read` and `identity.me.manage
 
 | Module | Actions |
 | --- | --- |
-| Organization | `organization.unit.created`, `.changed`, `.moved`, `.archived` · `organization.position.created`, `.changed`, `.archived` · `organization.assignment.started`, `.ended` · `organization.chart.imported` |
+| Organization | `organization.unit.created`, `.changed`, `.moved`, `.archived`, `.head_changed` · `organization.position.created`, `.changed`, `.archived` · `organization.assignment.started`, `.ended` · `organization.chart.imported` |
 | Access | `access.role.created`, `.changed`, `.deleted` · `access.role_assignment.granted`, `.changed`, `.revoked` |
 | Identity | `identity.user.invited`, `.invitation_resent`, `.deactivated`, `.reactivated` (a first sign-in stays `identity.user.signed_in` with `firstSignIn`) |
 
@@ -211,17 +211,21 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   - A code is 1 to 32 letters, digits, `-` or `_`, unique among the tenant's active units whatever the case. The type is a short label (§1).
   - A tenant may have several top-level units. A move under the unit itself or one of its descendants is refused (409).
   - Archiving is refused while the unit has an active sub-unit or position (409). Nothing is deleted: later phases point to units.
-    B2 checks the sub-units; B3 adds positions to the check.
+    B2 checks the sub-units; B3 added positions to the check.
   - **Done when:** the four endpoints work and each raises its fact, with before and after for a change and a move.
   - **Tests:** the standard four; a duplicate code, a cycle and an archive with children get 409; after a move, `path <@` finds the descendants under the new parent.
-- [ ] **B3 Positions.** A `Position` has a unit, a title, a code (unique among active positions), an optional position it reports to, and a status.
+- [x] **B3 Positions.** A `Position` has a unit, a title, a code (unique among active positions), an optional position it reports to, and a status.
   A unit has at most one head position, one of its own ([ADR-0009](../adr/0009-approval-workflow-engine.md)'s `UnitHead`).
   Endpoints under `/positions` create, change (title, code, unit, reports-to) and archive one. `PUT /units/{id}/head` sets or clears the head.
   - A position may report to a position of another unit. A reporting cycle is refused (409).
   - Archiving is refused while the position has a holder, now or later, or while another position reports to it (409). Archiving a head clears the unit's head.
+    B3 checks the reports; B4 adds the holders to the check.
+  - Moving a head position to another unit clears its old unit's head too (owner's decision, 2026-12-14).
+  - Setting or clearing a head, by `PUT /units/{id}/head`, by archiving the head or by moving it away, raises `organization.unit.head_changed`
+    with the head before and after (owner's decision, 2026-12-14).
   - Nothing reads reporting lines or heads before Phase 3. Phase 1 stores and shows them.
   - **Done when:** the endpoints work and each raises its fact.
-  - **Tests:** the standard four; a cycle, an archive with a holder and a head from another unit are refused.
+  - **Tests:** the standard four; a cycle, an archive with an active report and a head from another unit are refused (B4 tests the archive with a holder).
 - [ ] **B4 Assignments.** An `Assignment` gives a position to a user, as `Primary` or `Acting`, from a start to an optional end.
   `POST /positions/{id}/assignments` starts one and `POST /assignments/{id}/end` ends one, with `organization.assignments.manage`.
   - Start and end are instants (`timestamptz`), and the end is excluded. The start defaults to now. "End now" counts from the next request.
@@ -230,7 +234,9 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
     unless the request says `replacePrimary`, which ends the current one at the new one's start, in the same transaction.
   - The user exists in the tenant and isn't deactivated. An invited user can be assigned. The task adds the lookups it needs to `IIdentityQueries`.
   - **Done when:** two requests sent together can't give one user two primary assignments that overlap (a constraint or a lock per user: the test decides).
-  - **Tests:** the standard four; several holders; `replacePrimary`; an ended assignment is no longer current; the race above.
+  - Archiving a position is refused while it has a holder, now or later (409): B3 left that part of its archive rule to this task.
+  - **Tests:** the standard four; several holders; `replacePrimary`; an ended assignment is no longer current; the race above;
+    archiving a position with a current or future holder is refused.
 - [ ] **B5 Reading the org chart.** With `organization.read`:
   - `GET /units`: the whole tree in one query, each unit with its depth, its head, and its counts of positions and of vacant positions;
   - `GET /units/{id}`: its positions with their current holders;
@@ -509,8 +515,16 @@ Items discovered during Phase 1 that belong to later phases.
 - **Fix: regular expressions that end with `$` accept a final line break.** In .NET, `$` also matches before a final `\n`, so `"#1d4ed8\n"`
   passes `AccentColorRule.IsWellFormed`: `PUT /api/v1/tenant/branding` then fails with a 500 when the 8 characters reach the `varchar(7)` column,
   instead of a 400. The same pattern is in `Tenant`'s slug, `ListAuditEntries`' instant and cursor, `Error.IsValidCode`, the permission names,
-  the schema names and the API group names. Anchor them with `\z`, as `OrgUnit.IsValidCode` does, in a `fix/` branch (found with B2).
+  the schema names and the API group names. Anchor them with `\z`, as `OrgTextRules.IsValidCode` does, in a `fix/` branch (found with B2).
 - **Decide: a maximum depth for the org tree.** Nothing limits it, and the GiST index on `org_units.path` fails with `stack depth limit exceeded`
   from about 55 levels (32-character labels, Postgres 18): creating or moving a unit that deep is a 500. Real org charts are far shallower,
   but a hand-made chain or B7's import could reach it. Once the owner sets a limit, create and move refuse past it with a 409,
   a move checking its subtree's deepest unit under the structure lock (found with B2).
+- **Decide: request properties that are required.** A body that leaves out a nullable property binds it as `null`, so it takes the meaning of `null`:
+  `POST /units/{id}/move` with `{}` moves the unit to the top, and `PUT /units/{id}/head` with `{}` clears the head, though the OpenAPI document marks
+  both properties required. Decide whether a missing property is a 400 (`validation.required`) across the API, before the web forms of task E rely on it
+  (found with B3).
+- **Decide: composite foreign keys with `tenant_id`.** `org_units.parent_id`, `org_units.head_position_id`, `positions.unit_id` and `positions.reports_to_id`
+  reference `id` alone, and Postgres checks a foreign key without row-level security, so only the handlers, which load each row through the query filter,
+  keep a reference inside its tenant. `(tenant_id, x) → (tenant_id, id)` would make the database refuse it. That's a rule for every module: an ADR
+  if the owner wants it (found with B3).

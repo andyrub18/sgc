@@ -273,7 +273,7 @@ public sealed class OrgUnitTests
     {
         var unit = Fresh(Created(null, "PAIE", "Paie", "Service"));
 
-        Assert.True(unit.Archive(hasActiveSubUnit: false, _admin, _at).IsSuccess);
+        Assert.True(unit.Archive(hasActiveSubUnit: false, hasActivePosition: false, _admin, _at).IsSuccess);
 
         Assert.Equal(OrgUnitStatus.Archived, unit.Status);
         var archived = Assert.IsType<OrgUnitArchived>(Assert.Single(Events(unit)));
@@ -285,7 +285,7 @@ public sealed class OrgUnitTests
     {
         var unit = Fresh(Created(null, "RH", "Capital humain", "Direction"));
 
-        Assert.Equal(OrganizationErrors.UnitNotEmpty, unit.Archive(hasActiveSubUnit: true, _admin, _at).Error);
+        Assert.Equal(OrganizationErrors.UnitNotEmpty, unit.Archive(hasActiveSubUnit: true, hasActivePosition: false, _admin, _at).Error);
         Assert.Equal(OrgUnitStatus.Active, unit.Status);
         Assert.Empty(Events(unit));
     }
@@ -295,8 +295,107 @@ public sealed class OrgUnitTests
     {
         var unit = Fresh(Archived(Created(null, "PAIE", "Paie", "Service")));
 
-        Assert.Equal(OrganizationErrors.UnitArchived, unit.Archive(hasActiveSubUnit: false, _admin, _at).Error);
+        Assert.Equal(OrganizationErrors.UnitArchived, unit.Archive(hasActiveSubUnit: false, hasActivePosition: false, _admin, _at).Error);
         Assert.Empty(Events(unit));
+    }
+
+    [Fact]
+    public void Archive_WithAnActivePosition_ReturnsUnitHasPositions()
+    {
+        var unit = Fresh(Created(null, "PV", "Agence de Pétion-Ville", "Agence"));
+
+        Assert.Equal(
+            OrganizationErrors.UnitHasPositions, unit.Archive(hasActiveSubUnit: false, hasActivePosition: true, _admin, _at).Error);
+        Assert.Equal(OrgUnitStatus.Active, unit.Status);
+        Assert.Empty(Events(unit));
+    }
+
+    // Head
+
+    [Fact]
+    public void SetHead_ToOneOfItsPositions_MakesItTheHead_AndRaisesTheHeadBeforeAndAfter()
+    {
+        var unit = Fresh(Created(null, "PV", "Agence de Pétion-Ville", "Agence"));
+        var director = PositionIn(unit, "DIR-PV", "Directrice d'agence");
+
+        Assert.True(unit.SetHead(director, null, _admin, _at).IsSuccess);
+
+        Assert.Equal(director.Id, unit.HeadPositionId);
+        var changed = Assert.IsType<OrgUnitHeadChanged>(Assert.Single(Events(unit)));
+        Assert.Equal(
+            new OrgUnitHeadChanged(unit.Id, "Agence de Pétion-Ville", null, director.Reference(), _admin, _at) { FactId = changed.FactId }, changed);
+    }
+
+    [Fact]
+    public void SetHead_ToAnotherPosition_ReplacesTheHead_AndToNothing_ClearsIt()
+    {
+        var unit = Created(null, "PV", "Agence de Pétion-Ville", "Agence");
+        var director = PositionIn(unit, "DIR-PV", "Directrice d'agence");
+        var deputy = PositionIn(unit, "ADJ-PV", "Directeur adjoint");
+        Assert.True(unit.SetHead(director, null, _admin, _at).IsSuccess);
+        Fresh(unit);
+
+        Assert.True(unit.SetHead(deputy, director.Reference(), _admin, _at).IsSuccess);
+        Assert.True(unit.SetHead(null, deputy.Reference(), _admin, _at).IsSuccess);
+
+        Assert.Null(unit.HeadPositionId);
+        Assert.Equal(
+            [(director.Reference(), deputy.Reference()), (deputy.Reference(), null)],
+            Events(unit).Cast<OrgUnitHeadChanged>().Select(changed => (changed.Before, changed.After)));
+    }
+
+    [Fact]
+    public void SetHead_ToTheCurrentHead_ChangesNothing_AndRaisesNothing()
+    {
+        var unit = Created(null, "PV", "Agence de Pétion-Ville", "Agence");
+        var director = PositionIn(unit, "DIR-PV", "Directrice d'agence");
+        Assert.True(unit.SetHead(director, null, _admin, _at).IsSuccess);
+        var headless = Fresh(Created(null, "CAP", "Agence du Cap-Haïtien", "Agence"));
+        Fresh(unit);
+
+        Assert.True(unit.SetHead(director, director.Reference(), _admin, _at).IsSuccess);
+        Assert.True(headless.SetHead(null, null, _admin, _at).IsSuccess);
+
+        Assert.Empty(Events(unit));
+        Assert.Empty(Events(headless));
+    }
+
+    [Fact]
+    public void SetHead_ToAPositionOfAnotherUnit_ReturnsHeadOutsideUnit()
+    {
+        var unit = Fresh(Created(null, "PV", "Agence de Pétion-Ville", "Agence"));
+        var other = Created(null, "CAP", "Agence du Cap-Haïtien", "Agence");
+
+        Assert.Equal(OrganizationErrors.HeadOutsideUnit, unit.SetHead(PositionIn(other, "DIR-CAP", "Directeur"), null, _admin, _at).Error);
+        Assert.Null(unit.HeadPositionId);
+        Assert.Empty(Events(unit));
+    }
+
+    [Fact]
+    public void SetHead_ToAnArchivedPosition_ReturnsPositionArchived()
+    {
+        var unit = Fresh(Created(null, "PV", "Agence de Pétion-Ville", "Agence"));
+        var old = PositionIn(unit, "OLD", "Ancien poste");
+        Assert.True(old.Archive(unit, hasActiveReport: false, _admin, _at).IsSuccess);
+
+        Assert.Equal(OrganizationErrors.PositionArchived, unit.SetHead(old, null, _admin, _at).Error);
+    }
+
+    [Fact]
+    public void SetHead_OfAnArchivedUnit_ReturnsUnitArchived()
+    {
+        var unit = Fresh(Archived(Created(null, "OLD", "Ancienne agence", "Agence")));
+
+        Assert.Equal(OrganizationErrors.UnitArchived, unit.SetHead(null, null, _admin, _at).Error);
+    }
+
+    [Fact]
+    public void SetHead_GivenAnotherPositionAsTheCurrentHead_Throws()
+    {
+        var unit = Created(null, "PV", "Agence de Pétion-Ville", "Agence");
+        var director = PositionIn(unit, "DIR-PV", "Directrice d'agence");
+
+        Assert.Throws<ArgumentException>(() => unit.SetHead(null, director.Reference(), _admin, _at));
     }
 
     // Codes
@@ -311,17 +410,20 @@ public sealed class OrgUnitTests
     [InlineData("D G", false)]
     [InlineData("ÉCOLE", false)]
     [InlineData("DG\n", false)]
-    public void IsValidCode_TakesOneTo32AsciiLettersDigitsHyphensOrUnderscores(string? code, bool valid)
+    public void IsValidCode_TakesOneTo32AsciiLettersDigitsHyphensOrUnderscores_ForUnitsAndPositions(string? code, bool valid)
     {
-        Assert.Equal(valid, OrgUnit.IsValidCode(code));
+        Assert.Equal(valid, OrgTextRules.IsValidCode(code));
     }
 
     private OrgUnit Created(OrgUnit? parent, string code, string name, string type) =>
         OrgUnit.Create(parent, code, name, type, codeTaken: false, _admin, _at).Value;
 
+    private Position PositionIn(OrgUnit unit, string code, string title) =>
+        Position.Create(unit, code, title, null, codeTaken: false, _admin, _at).Value;
+
     private OrgUnit Archived(OrgUnit unit)
     {
-        Assert.True(unit.Archive(hasActiveSubUnit: false, _admin, _at).IsSuccess);
+        Assert.True(unit.Archive(hasActiveSubUnit: false, hasActivePosition: false, _admin, _at).IsSuccess);
         return unit;
     }
 

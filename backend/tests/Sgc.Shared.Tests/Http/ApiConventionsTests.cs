@@ -273,6 +273,21 @@ public sealed class ApiConventionsTests
     }
 
     [Fact]
+    public async Task OpenApiDocument_DescribesAnIdWhoseFirstUseIsNullable_AsAUuidString_AndTheNullableUseAsNullOrTheId()
+    {
+        // Every use of an id type shares its component, so the first one met, here a nullable property, must not make it nullable everywhere.
+        var document = await DocumentAsync();
+        var schemas = document["components"]!["schemas"]!;
+
+        Assert.Equal(JsonValueKind.String, schemas["LinkId"]!["type"]!.GetValueKind());
+        Assert.Equal(("string", "uuid"), ((string?)schemas["LinkId"]!["type"], (string?)schemas["LinkId"]!["format"]));
+        var link = schemas["Linked"]!["properties"]!["link"]!["oneOf"]!.AsArray();
+        Assert.Equal(["null", null], link.Select(option => (string?)option!["type"]));
+        Assert.Equal("#/components/schemas/LinkId", (string?)link[1]!["$ref"]);
+        Assert.Equal("#/components/schemas/LinkId", (string?)schemas["Linked"]!["properties"]!["id"]!["$ref"]);
+    }
+
+    [Fact]
     public async Task OpenApiDocument_DescribesCollectionsOfIds()
     {
         var document = await DocumentAsync();
@@ -534,6 +549,7 @@ public sealed class ApiConventionsTests
         things.MapPost("/bundle", (Bundle bundle) => TypedResults.Ok(bundle)).WithName("EchoBundle");
         things.MapGet("/note", () => TypedResults.Ok(new Note([]))).WithName("GetNote");
         things.MapPost("/sized", (Sized sized) => TypedResults.Ok(sized)).WithName("EchoSized");
+        things.MapPost("/linked", (Linked linked) => TypedResults.Ok(linked)).WithName("EchoLinked");
 
         app.MapGet("/outside", () => "outside").WithName("Outside");
     }
@@ -547,6 +563,9 @@ public sealed class ApiConventionsTests
     internal sealed record Note(JsonObject Data);
 
     internal sealed record Sized(ThingSize Size);
+
+    // LinkId's first use is nullable.
+    internal sealed record Linked(LinkId? Link, LinkId Id);
 
     internal enum ThingSize
     {
@@ -572,6 +591,19 @@ public sealed class ApiConventionsTests
         public static ThingId Parse(string s, IFormatProvider? provider) => StronglyTypedId.Parse<ThingId>(s);
 
         public static bool TryParse(string? s, IFormatProvider? provider, out ThingId result) => StronglyTypedId.TryParse(s, out result);
+
+        public override string ToString() => Value.ToString();
+    }
+
+    internal readonly record struct LinkId(Guid Value) : IStronglyTypedId<LinkId>
+    {
+        public static LinkId New() => new(Guid.CreateVersion7());
+
+        public static LinkId From(Guid value) => new(value);
+
+        public static LinkId Parse(string s, IFormatProvider? provider) => StronglyTypedId.Parse<LinkId>(s);
+
+        public static bool TryParse(string? s, IFormatProvider? provider, out LinkId result) => StronglyTypedId.TryParse(s, out result);
 
         public override string ToString() => Value.ToString();
     }

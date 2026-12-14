@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Sgc.Modules.Organization.Contracts;
 using Sgc.Modules.Organization.Contracts.Events;
 using Sgc.Shared.Kernel;
@@ -17,9 +16,9 @@ namespace Sgc.Modules.Organization.Domain;
 /// </para>
 /// <para>A change or a move that changes nothing raises nothing, so importing the same files twice changes nothing (B7).</para>
 /// </remarks>
-internal sealed partial class OrgUnit : AggregateRoot, ITenantOwned
+internal sealed class OrgUnit : AggregateRoot, ITenantOwned
 {
-    public const int CodeMaxLength = 32;
+    public const int CodeMaxLength = OrgTextRules.CodeMaxLength;
 
     public const int NameMaxLength = 150;
 
@@ -54,6 +53,12 @@ internal sealed partial class OrgUnit : AggregateRoot, ITenantOwned
     public string Type { get; private set; } = null!;
 
     public OrgUnitStatus Status { get; private set; }
+
+    /// <summary>
+    /// The unit's head: one of its own active positions, or <see langword="null"/> (task B3). Approval workflows route to it from Phase 3
+    /// (ADR-0009's <c>UnitHead</c>); Phase 1 stores and shows it.
+    /// </summary>
+    public PositionId? HeadPositionId { get; private set; }
 
     /// <summary>Creates an active unit under <paramref name="parent"/>, or at the top, and raises <see cref="OrgUnitCreated"/>.</summary>
     /// <param name="parent">The unit to create it under, or <see langword="null"/> for a top-level unit.</param>
@@ -171,11 +176,15 @@ internal sealed partial class OrgUnit : AggregateRoot, ITenantOwned
         return Result.Success();
     }
 
-    /// <summary>Archives the unit and raises <see cref="OrgUnitArchived"/>. Its code is free again; the unit itself stays.</summary>
+    /// <summary>
+    /// Archives the unit and raises <see cref="OrgUnitArchived"/>. Its code is free again; the unit itself stays.
+    /// An archived unit has no head: its positions, the head among them, are archived before it.
+    /// </summary>
     /// <param name="hasActiveSubUnit">Whether an active unit has this one as its parent.</param>
+    /// <param name="hasActivePosition">Whether an active position is in this unit (B3).</param>
     /// <param name="archivedBy">The user who archives it.</param>
     /// <param name="archivedAt">When they archive it.</param>
-    public Result Archive(bool hasActiveSubUnit, UserId archivedBy, DateTimeOffset archivedAt)
+    public Result Archive(bool hasActiveSubUnit, bool hasActivePosition, UserId archivedBy, DateTimeOffset archivedAt)
     {
         if (Status == OrgUnitStatus.Archived)
         {
@@ -187,47 +196,64 @@ internal sealed partial class OrgUnit : AggregateRoot, ITenantOwned
             return OrganizationErrors.UnitNotEmpty;
         }
 
+        if (hasActivePosition)
+        {
+            return OrganizationErrors.UnitHasPositions;
+        }
+
         Status = OrgUnitStatus.Archived;
         Raise(new OrgUnitArchived(Id, Code, Name, archivedBy, archivedAt));
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Makes <paramref name="head"/> the unit's head, or clears the head, and raises <see cref="OrgUnitHeadChanged"/> with the head before and after.
+    /// Setting the current head again changes nothing and raises nothing. A position archived or moved to another unit stops being its head:
+    /// the handler clears it with this method, in the same transaction.
+    /// </summary>
+    /// <param name="head">One of the unit's own active positions, or <see langword="null"/> to clear the head.</param>
+    /// <param name="currentHead">The current head as the event names it, or <see langword="null"/> when there's none.</param>
+    /// <param name="changedBy">The user whose request changes it.</param>
+    /// <param name="changedAt">When it changes.</param>
+    /// <exception cref="ArgumentException"><paramref name="currentHead"/> isn't the unit's head.</exception>
+    public Result SetHead(Position? head, PositionReference? currentHead, UserId changedBy, DateTimeOffset changedAt)
+    {
+        if (currentHead?.Id != HeadPositionId)
+        {
+            throw new ArgumentException($"{currentHead?.Id.ToString() ?? "No position"} isn't the head of {Id}.", nameof(currentHead));
+        }
+
+        if (Status == OrgUnitStatus.Archived)
+        {
+            return OrganizationErrors.UnitArchived;
+        }
+
+        if (head?.Id == HeadPositionId)
+        {
+            return Result.Success();
+        }
+
+        if (head is not null && head.UnitId != Id)
+        {
+            return OrganizationErrors.HeadOutsideUnit;
+        }
+
+        if (head is { Status: PositionStatus.Archived })
+        {
+            return OrganizationErrors.PositionArchived;
+        }
+
+        HeadPositionId = head?.Id;
+        Raise(new OrgUnitHeadChanged(Id, Name, currentHead, head?.Reference(), changedBy, changedAt));
         return Result.Success();
     }
 
     /// <summary>The unit as an event names it, with its code and name now.</summary>
     public OrgUnitReference Reference() => new(Id, Code, Name);
 
-    /// <summary>Whether <paramref name="code"/> is 1 to 32 letters, digits, <c>-</c> or <c>_</c>. Letters are ASCII, so comparing codes without case is exact.</summary>
-    public static bool IsValidCode(string? code) => code is not null && CodeFormat().IsMatch(code);
-
-    /// <summary>
-    /// Whether <paramref name="text"/> has a control character (Unicode category Cc: NUL, tab, line breaks…).
-    /// A name or a type is one line of text, and Postgres can't store a NUL.
-    /// </summary>
-    public static bool HasControlCharacter(string text) => text.Any(char.IsControl);
-
-    private static OrgUnitDetails ValidDetails(string code, string name, string type)
-    {
-        if (!IsValidCode(code))
-        {
-            throw new ArgumentException($"'{code}' isn't a code: use 1 to {CodeMaxLength} letters, digits, '-' or '_'.", nameof(code));
-        }
-
-        return new OrgUnitDetails(code, ValidLine(name, NameMaxLength, nameof(name)), ValidLine(type, TypeMaxLength, nameof(type)));
-    }
-
-    private static string ValidLine(string text, int maxLength, string parameter)
-    {
-        ArgumentNullException.ThrowIfNull(text, parameter);
-
-        var trimmed = text.Trim();
-        if (trimmed.Length is 0 || trimmed.Length > maxLength || HasControlCharacter(trimmed))
-        {
-            throw new ArgumentException($"A {parameter} has 1 to {maxLength} characters on one line, not counting spaces around it.", parameter);
-        }
-
-        return trimmed;
-    }
-
-    // \z, not $: $ also matches before a final line break, so "DG\n" would pass.
-    [GeneratedRegex(@"^[A-Za-z0-9_-]{1,32}\z", RegexOptions.CultureInvariant)]
-    private static partial Regex CodeFormat();
+    private static OrgUnitDetails ValidDetails(string code, string name, string type) =>
+        new(
+            OrgTextRules.ValidCode(code, nameof(code)),
+            OrgTextRules.ValidLine(name, NameMaxLength, nameof(name)),
+            OrgTextRules.ValidLine(type, TypeMaxLength, nameof(type)));
 }
