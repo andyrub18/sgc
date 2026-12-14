@@ -51,7 +51,7 @@ public sealed class PositionsTests(RolesDatabase roles) : IClassFixture<RolesDat
             HttpMethod.Put, $"{Positions}/{cashier}", TestUser.Admin(),
             new { unitId = otherBranch.Value, code = "CAI-CAP", title = "Caissière principale", reportsToId = director.Value });
         using var cleared = await host.SendAsync(
-            HttpMethod.Put, $"{Positions}/{cashier}", TestUser.Admin(), new { unitId = otherBranch.Value, code = "CAI-CAP", title = "Caissière principale" });
+            HttpMethod.Put, $"{Positions}/{cashier}", TestUser.Admin(), new { unitId = otherBranch.Value, code = "CAI-CAP", title = "Caissière principale", reportsToId = (Guid?)null });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal((otherBranch, "CAI-CAP", "Caissière principale", director, "active"), Fields(await ReadJsonAsync(response)));
@@ -132,7 +132,7 @@ public sealed class PositionsTests(RolesDatabase roles) : IClassFixture<RolesDat
 
         var before = await StoredAsync(host);
 
-        using var change = await host.SendAsync(HttpMethod.Put, $"{Positions}/{old}", TestUser.Admin(), new { unitId = branch.Value, code = "OLD2", title = "Ancien" });
+        using var change = await host.SendAsync(HttpMethod.Put, $"{Positions}/{old}", TestUser.Admin(), new { unitId = branch.Value, code = "OLD2", title = "Ancien", reportsToId = (Guid?)null });
         using var archiveAgain = await host.SendAsync(HttpMethod.Post, $"{Positions}/{old}/archive", TestUser.Admin());
         using var createReporting = await host.SendAsync(
             HttpMethod.Post, Positions, TestUser.Admin(), new { unitId = branch.Value, code = "NEW", title = "Nouveau", reportsToId = old.Value });
@@ -159,7 +159,7 @@ public sealed class PositionsTests(RolesDatabase roles) : IClassFixture<RolesDat
         }
 
         using var create = await host.SendAsync(HttpMethod.Post, Positions, TestUser.Admin(), new { unitId = old.Value, code = "NEW", title = "Nouveau" });
-        using var move = await host.SendAsync(HttpMethod.Put, $"{Positions}/{cashier}", TestUser.Admin(), new { unitId = old.Value, code = "CAI", title = "Poste CAI" });
+        using var move = await host.SendAsync(HttpMethod.Put, $"{Positions}/{cashier}", TestUser.Admin(), new { unitId = old.Value, code = "CAI", title = "Poste CAI", reportsToId = (Guid?)null });
 
         Assert.Equal("organization.position.unit_archived", (await ReadProblemAsync(create, 409)).GetProperty("code").GetString());
         Assert.Equal("organization.position.unit_archived", (await ReadProblemAsync(move, 409)).GetProperty("code").GetString());
@@ -192,9 +192,9 @@ public sealed class PositionsTests(RolesDatabase roles) : IClassFixture<RolesDat
         var teller = await PositionAsync(host, branch, "GUI");
 
         using var create = await host.SendAsync(HttpMethod.Post, Positions, TestUser.Admin(), new { unitId = branch.Value, code = "cai", title = "Doublon" });
-        using var change = await host.SendAsync(HttpMethod.Put, $"{Positions}/{teller}", TestUser.Admin(), new { unitId = branch.Value, code = "Cai", title = "Guichetier" });
-        using var ownCase = await host.SendAsync(HttpMethod.Put, $"{Positions}/{cashier}", TestUser.Admin(), new { unitId = branch.Value, code = "Cai", title = "Caissier" });
-        using var unitsCode = await host.SendAsync(HttpMethod.Post, Positions, TestUser.Admin(), new { unitId = branch.Value, code = "PV", title = "Poste PV" });
+        using var change = await host.SendAsync(HttpMethod.Put, $"{Positions}/{teller}", TestUser.Admin(), new { unitId = branch.Value, code = "Cai", title = "Guichetier", reportsToId = (Guid?)null });
+        using var ownCase = await host.SendAsync(HttpMethod.Put, $"{Positions}/{cashier}", TestUser.Admin(), new { unitId = branch.Value, code = "Cai", title = "Caissier", reportsToId = (Guid?)null });
+        using var unitsCode = await host.SendAsync(HttpMethod.Post, Positions, TestUser.Admin(), new { unitId = branch.Value, code = "PV", title = "Poste PV", reportsToId = (Guid?)null });
 
         Assert.Equal("organization.position.code_taken", (await ReadProblemAsync(create, 409)).GetProperty("code").GetString());
         Assert.Equal("organization.position.code_taken", (await ReadProblemAsync(change, 409)).GetProperty("code").GetString());
@@ -246,10 +246,10 @@ public sealed class PositionsTests(RolesDatabase roles) : IClassFixture<RolesDat
         var acmePosition = await PositionAsync(acme, acmeUnit, "CAI");
         var before = await StoredAsync(demo);
 
-        using var change = await acme.SendAsync(HttpMethod.Put, $"{Positions}/{demoPosition}", TestUser.Admin(), new { unitId = acmeUnit.Value, code = "X", title = "X" });
+        using var change = await acme.SendAsync(HttpMethod.Put, $"{Positions}/{demoPosition}", TestUser.Admin(), new { unitId = acmeUnit.Value, code = "X", title = "X", reportsToId = (Guid?)null });
         using var archive = await acme.SendAsync(HttpMethod.Post, $"{Positions}/{demoPosition}/archive", TestUser.Admin());
         using var createIn = await acme.SendAsync(HttpMethod.Post, Positions, TestUser.Admin(), new { unitId = demoUnit.Value, code = "X", title = "X" });
-        using var moveTo = await acme.SendAsync(HttpMethod.Put, $"{Positions}/{acmePosition}", TestUser.Admin(), new { unitId = demoUnit.Value, code = "CAI", title = "X" });
+        using var moveTo = await acme.SendAsync(HttpMethod.Put, $"{Positions}/{acmePosition}", TestUser.Admin(), new { unitId = demoUnit.Value, code = "CAI", title = "X", reportsToId = (Guid?)null });
         using var reportTo = await acme.SendAsync(
             HttpMethod.Put, $"{Positions}/{acmePosition}", TestUser.Admin(), new { unitId = acmeUnit.Value, code = "CAI", title = "X", reportsToId = demoPosition.Value });
 
@@ -281,7 +281,9 @@ public sealed class PositionsTests(RolesDatabase roles) : IClassFixture<RolesDat
         Assert.Equal(
             [("code", "validation.required"), ("title", "validation.required"), ("unitId", "validation.required")],
             FieldCodes(await ReadProblemAsync(missing, 400)));
-        Assert.Equal([("code", "validation.format"), ("title", "validation.length")], FieldCodes(await ReadProblemAsync(invalid, 400)));
+        Assert.Equal(
+            [("code", "validation.format"), ("reportsToId", "validation.required"), ("title", "validation.length")],
+            FieldCodes(await ReadProblemAsync(invalid, 400)));
         Assert.Equal("http.bad_request", (await ReadProblemAsync(badId, 400)).GetProperty("code").GetString());
         Assert.Equal("http.bad_request", (await ReadProblemAsync(badReportsTo, 400)).GetProperty("code").GetString());
         Assert.Equal(before, await StoredAsync(host));
@@ -333,7 +335,7 @@ public sealed class PositionsTests(RolesDatabase roles) : IClassFixture<RolesDat
     private static IEnumerable<(HttpMethod Method, string Path, object? Body)> Writes(OrgUnitId unit, PositionId position) =>
     [
         (HttpMethod.Post, Positions, new { unitId = unit.Value, code = "NEW", title = "Nouveau" }),
-        (HttpMethod.Put, $"{Positions}/{position}", new { unitId = unit.Value, code = "CAI2", title = "Caissier" }),
+        (HttpMethod.Put, $"{Positions}/{position}", new { unitId = unit.Value, code = "CAI2", title = "Caissier", reportsToId = (Guid?)null }),
         (HttpMethod.Post, $"{Positions}/{position}/archive", null),
     ];
 

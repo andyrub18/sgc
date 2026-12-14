@@ -3,14 +3,19 @@ using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Sgc.IntegrationTests.Persistence;
 using Sgc.Modules.Identity.Infrastructure;
+using Sgc.Shared.Infrastructure.Validation;
 
 namespace Sgc.IntegrationTests.RealHost;
 
-/// <summary>What the real Host sets up as it starts (task I2): Data Protection (C8, ADR-0020) and the OpenAPI document it serves (C6).</summary>
+/// <summary>
+/// What the real Host sets up as it starts (task I2): Data Protection (C8, ADR-0020), and the OpenAPI document it serves (C6),
+/// whose required members the request validation enforces.
+/// </summary>
 public sealed class HostServicesTests(RolesDatabase roles) : IClassFixture<RolesDatabase>
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -49,6 +54,53 @@ public sealed class HostServicesTests(RolesDatabase roles) : IClassFixture<Roles
             JsonNode.DeepEquals(written, served),
             "The served /openapi/v1.json differs from backend/artifacts/openapi/v1.json, which the build writes: the document depends on the environment "
             + "or on what the Host maps outside --write-openapi-document. Map every endpoint and configure the document the same way in each.");
+    }
+
+    // The request validation refuses a JSON body that leaves out a required top-level member (WithRequestValidation): exactly the members the
+    // document lists as required for it, so a client generated from the document meets no such rule that the document doesn't state, and the
+    // document states none that the API ignores. Nested objects' members aren't checked (Phase 1 spec, Follow-ups).
+    [Fact]
+    public async Task EveryJsonBody_RequiresTheMembersThatTheServedDocumentListsAsRequired()
+    {
+        await using var host = await HostFactory.StartAsync(roles);
+        using var response = await host.SendAsync(HttpMethod.Get, "/openapi/v1.json", user: null, csrf: false);
+        var document = JsonNode.Parse(await response.Content.ReadAsStringAsync(Ct))!;
+
+        var bodies = (
+            from endpoint in host.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            let body = endpoint.Metadata.GetMetadata<RequestValidationExtensions.RequestBody>()
+            where body is not null
+            select (Endpoint: endpoint, Body: body)).ToList();
+
+        // A group's MapPost("/") ends its pattern with a slash, which the document's paths don't have.
+        static (string Method, string Route) OperationOf(RouteEndpoint endpoint) =>
+            (Assert.Single(endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods).ToLowerInvariant(), "/" + endpoint.RoutePattern.RawText!.Trim('/'));
+
+        // Every JSON body the document describes is one that the validation checks.
+        var checkedOperations = bodies.Select(entry => OperationOf(entry.Endpoint)).ToHashSet();
+        var jsonOperations =
+            from path in document["paths"]!.AsObject()
+            from operation in path.Value!.AsObject()
+            where operation.Value?["requestBody"]?["content"]?["application/json"] is not null
+            select (Method: operation.Key, Route: path.Key);
+        Assert.All(jsonOperations, operation => Assert.Contains(operation, checkedOperations));
+
+        Assert.NotEmpty(bodies);
+        Assert.All(bodies, entry =>
+        {
+            var (method, route) = OperationOf(entry.Endpoint);
+            var schema = document["paths"]![route]![method]!["requestBody"]!["content"]!["application/json"]!["schema"]!;
+            if ((string?)schema["$ref"] is { } reference)
+            {
+                schema = document["components"]!["schemas"]![reference["#/components/schemas/".Length..]]!;
+            }
+
+            var listed = schema["required"]?.AsArray().Select(member => (string?)member).Order(StringComparer.Ordinal) ?? Enumerable.Empty<string?>();
+            Assert.True(
+                listed.SequenceEqual(entry.Body.RequiredMembers.Order(StringComparer.Ordinal)),
+                $"{method.ToUpperInvariant()} {route} ({entry.Body.Type.Name}): the document requires [{string.Join(", ", listed)}], "
+                + $"the validation [{string.Join(", ", entry.Body.RequiredMembers)}].");
+        });
     }
 
     private static string WrittenDocumentPath()

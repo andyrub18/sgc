@@ -287,6 +287,7 @@ public sealed class OrgUnitsTests(RolesDatabase roles) : IClassFixture<RolesData
     {
         await using var host = await ApiHost.StartAsync(roles);
         var hr = await CreateAsync(host, null, "RH");
+        var payroll = await CreateAsync(host, hr, "PAIE");
         var before = await StoredAsync(host);
 
         using var missing = await host.SendAsync(HttpMethod.Post, Units, TestUser.Admin(), new { });
@@ -294,6 +295,9 @@ public sealed class OrgUnitsTests(RolesDatabase roles) : IClassFixture<RolesData
         using var change = await host.SendAsync(HttpMethod.Put, $"{Units}/{hr}", TestUser.Admin(), new { code = "RH\n", name = " ", type = "Direction" });
         using var badId = await host.SendAsync(HttpMethod.Post, $"{Units}/not-an-id/archive", TestUser.Admin());
         using var badParent = await host.SendAsync(HttpMethod.Post, $"{Units}/{hr}/move", TestUser.Admin(), new { parentId = "00000000-0000-0000-0000-000000000000" });
+
+        // A null parent moves the unit to the top, so a body that leaves the parent out is refused rather than read as null.
+        using var noParent = await host.SendAsync(HttpMethod.Post, $"{Units}/{payroll}/move", TestUser.Admin(), new { });
 
         Assert.Equal(
             [("code", "validation.required"), ("name", "validation.required"), ("type", "validation.required")],
@@ -304,6 +308,7 @@ public sealed class OrgUnitsTests(RolesDatabase roles) : IClassFixture<RolesData
         Assert.Equal([("code", "validation.format"), ("name", "validation.required")], FieldCodes(await ReadProblemAsync(change, 400)));
         Assert.Equal("http.bad_request", (await ReadProblemAsync(badId, 400)).GetProperty("code").GetString());
         Assert.Equal("http.bad_request", (await ReadProblemAsync(badParent, 400)).GetProperty("code").GetString());
+        Assert.Equal([("parentId", "validation.required")], FieldCodes(await ReadProblemAsync(noParent, 400)));
         Assert.Equal(before, await StoredAsync(host));
     }
 

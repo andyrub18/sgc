@@ -48,7 +48,8 @@ public sealed class ValidationErrors
         !Has(field) && string.IsNullOrWhiteSpace(value) ? Add(field, ValidationCodes.Required) : this;
 
     /// <summary>
-    /// <see cref="ValidationCodes.Required"/> when <paramref name="value"/> is the empty id: what a request body gets for an id property it doesn't send.
+    /// <see cref="ValidationCodes.Required"/> when <paramref name="value"/> is the empty id: what a request body gets for an id property
+    /// it doesn't send in a nested object, or one with a default (a top-level one gets the code from <c>WithRequestValidation</c>).
     /// </summary>
     public ValidationErrors Required<TId>(string field, TId value)
         where TId : struct, IStronglyTypedId<TId> =>

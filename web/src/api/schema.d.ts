@@ -294,13 +294,15 @@ export interface components {
             unitId: components["schemas"]["OrgUnitId"];
             code: string;
             title: string;
-            reportsToId: null | components["schemas"]["PositionId"];
+            /** Format: uuid */
+            reportsToId?: null | string;
         };
         CreateUnitRequest: {
-            parentId: null | components["schemas"]["OrgUnitId"];
             code: string;
             name: string;
             type: string;
+            /** Format: uuid */
+            parentId?: null | string;
         };
         CurrentTenantResponse: {
             displayName: string;
@@ -801,7 +803,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
             /** @description Unauthorized */
@@ -939,7 +941,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
             /** @description Unauthorized */

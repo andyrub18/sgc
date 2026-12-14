@@ -163,7 +163,7 @@ public sealed class ApiConventionsTests
         Assert.Equal(0, handled);
     }
 
-    // JSON never reads an id property that the body leaves out: it keeps the empty id, which the validator's Required catches.
+    // A required member that the body leaves out gets the required code (WithRequestValidation), an id like any other.
     [Fact]
     public async Task RequiredId_GivesAnIdThatTheBodyLeftOut_TheRequiredCode()
     {
@@ -285,6 +285,19 @@ public sealed class ApiConventionsTests
         Assert.Equal(["null", null], link.Select(option => (string?)option!["type"]));
         Assert.Equal("#/components/schemas/LinkId", (string?)link[1]!["$ref"]);
         Assert.Equal("#/components/schemas/LinkId", (string?)schemas["Linked"]!["properties"]!["id"]!["$ref"]);
+    }
+
+    // A member with a default value is described inline rather than through the id's component, and may be null or left out.
+    [Fact]
+    public async Task OpenApiDocument_DescribesAnOptionalNullableId_InlineAsNullOrAUuidString()
+    {
+        var document = await DocumentAsync();
+        var linked = document["components"]!["schemas"]!["Linked"]!;
+
+        var optional = linked["properties"]!["optional"]!;
+        Assert.Equal(["null", "string"], optional["type"]!.AsArray().Select(type => (string?)type).Order(StringComparer.Ordinal));
+        Assert.Equal("uuid", (string?)optional["format"]);
+        Assert.DoesNotContain("optional", linked["required"]!.AsArray().Select(member => (string?)member));
     }
 
     [Fact]
@@ -428,7 +441,10 @@ public sealed class ApiConventionsTests
         }
         finally
         {
-            Directory.Delete(directory, recursive: true);
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
         }
     }
 
@@ -546,10 +562,10 @@ public sealed class ApiConventionsTests
             return TypedResults.Ok(new Thing(thing.Owner, thing.Name!));
         }).WithName("AddThing").ProducesValidationProblem();
         things.MapGet("/many", (ThingId[] ids) => TypedResults.Ok(ids)).WithName("ListThings");
-        things.MapPost("/bundle", (Bundle bundle) => TypedResults.Ok(bundle)).WithName("EchoBundle");
+        things.MapPost("/bundle", (Bundle bundle) => TypedResults.Ok(bundle)).WithName("EchoBundle").ProducesValidationProblem();
         things.MapGet("/note", () => TypedResults.Ok(new Note([]))).WithName("GetNote");
-        things.MapPost("/sized", (Sized sized) => TypedResults.Ok(sized)).WithName("EchoSized");
-        things.MapPost("/linked", (Linked linked) => TypedResults.Ok(linked)).WithName("EchoLinked");
+        things.MapPost("/sized", (Sized sized) => TypedResults.Ok(sized)).WithName("EchoSized").ProducesValidationProblem();
+        things.MapPost("/linked", (Linked linked) => TypedResults.Ok(linked)).WithName("EchoLinked").ProducesValidationProblem();
 
         app.MapGet("/outside", () => "outside").WithName("Outside");
     }
@@ -564,8 +580,8 @@ public sealed class ApiConventionsTests
 
     internal sealed record Sized(ThingSize Size);
 
-    // LinkId's first use is nullable.
-    internal sealed record Linked(LinkId? Link, LinkId Id);
+    // LinkId's first use is nullable. The last member may be left out.
+    internal sealed record Linked(LinkId? Link, LinkId Id, LinkId? Optional = null);
 
     internal enum ThingSize
     {
