@@ -247,14 +247,23 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   - Archiving a position is refused while it has a holder, now or later (409): B3 left that part of its archive rule to this task.
   - **Tests:** the standard four; several holders; `replacePrimary`; an ended assignment is no longer current; the race above;
     archiving a position with a current or future holder is refused.
-- [ ] **B5 Reading the org chart.** With `organization.read`:
+- [x] **B5 Reading the org chart.** With `organization.read`:
   - `GET /units`: the whole tree in one query, each unit with its depth, its head, and its counts of positions and of vacant positions;
   - `GET /units/{id}`: its positions with their current holders;
   - `GET /positions`: keyset paging, filtered in SQL by unit (with or without sub-units), by *vacant*, and by a search on title and code that ignores accents;
   - `GET /positions/{id}`: its holders, current, future and past;
   - `GET /assignments?userId=`: a user's assignments.
-  - Holders' names come from `IIdentityQueries`, in one call per page. Archived units and positions are left out unless asked for.
+  - Holders' names come from `IIdentityQueries`, in one call per page. Archived units and positions are left out unless asked for (`includeArchived=true`).
+  - A position is vacant when it's active and has no current holder: one whose holders all start later, or have all left, is vacant.
+    The tree sorts units by name, each naming its parent; `GET /positions` sorts by title, then id.
+  - A withdrawn assignment isn't listed among a position's holders or a user's assignments: the user never held the position, and the audit log
+    keeps it. `GET /assignments/{id}` still returns it, with the state `withdrawn` (owner's decision, 2026-12-14).
+  - `GET /assignments?userId=` lists every assignment of the user, current, future and past, the latest start first, each with its state,
+    with keyset paging as every list (owner's decision, 2026-12-14). That includes the past assignments of positions archived since:
+    they're the user's history, and only a position without a holder, now or later, can be archived (B4).
+  - `GET /assignments/{id}` serves the `Location` of a new assignment (B4; owner's decision, 2026-12-14).
   - **Done when:** no list filters or pages in memory, and a test that counts the SQL commands finds no query per row.
+    Each read runs the same statements for a few rows as for many: the tenant's resolution, at most two of Organization's, one of Identity's.
   - **Tests:** the standard four; another tenant's units never appear; a cursor stays right when a row is added between two pages.
 - [ ] **B6 What other modules ask.** `IOrganizationQueries`, in Contracts: a user's assignments that haven't ended, with their position, unit path and dates;
   units' paths and names by id; positions by id; several users' current positions in one call; and Organization's **authz version**.
@@ -537,6 +546,10 @@ Items discovered during Phase 1 that belong to later phases.
 - **Decide with the first nested request body: its required members.** `.WithRequestValidation()` checks only a body's top-level members,
   and no request has a nested object yet. In one, a missing nullable member would still read as `null`, and a missing id as the empty id,
   though the document lists them as required. Extend the check to nested objects, or keep their rules in the validator (found with the fix above).
-- **B5: serve the `Location` of a new assignment.** `POST /positions/{id}/assignments` answers 201 with `Location: /api/v1/organization/assignments/{id}`,
-  as B3's writes point to `GET /positions/{id}`. B5 lists only `GET /assignments?userId=`: add `GET /assignments/{id}` there, or point the header
-  elsewhere (found with B4).
+- **Decide when a tenant is large enough: an index for the positions' search.** `GET /positions` finds a part of a title or a code with
+  `unaccent(…) ILIKE '%…%'`, which no B-tree serves: Postgres reads the tenant's positions in title order (`ix_positions_tenant_id_title_id`)
+  and stops once the page is full. That's fine for a few thousand positions. Past that, a trigram index (`pg_trgm`, already installed) on an
+  immutable wrapper of `unaccent` would serve it, as a migration of its own (found with B5).
+- **Fix: a NUL in a query string is a 500.** Postgres refuses a NUL in a text parameter, so `GET /api/v1/audit/entries?action=%00` fails
+  with a 500 instead of a 400: `ListAuditEntries`' validator checks the action's length only. B5's lists refuse control characters in their
+  search and cursor (`validation.format`); do the same for the audit log's action filter, in a `fix/` branch (found with B5).

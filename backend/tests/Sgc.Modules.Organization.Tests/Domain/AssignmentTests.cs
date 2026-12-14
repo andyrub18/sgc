@@ -291,6 +291,26 @@ public sealed class AssignmentTests
         Assert.Throws<ArgumentException>(() => assignment.End(_cashier, otherUnit, "Marie", null, _admin, _now));
     }
 
+    // State (B5)
+
+    [Theory]
+    [InlineData(-60, null, "Current")]
+    [InlineData(0, null, "Current")]
+    [InlineData(-60, 1, "Current")]
+    [InlineData(1, null, "Future")]
+    [InlineData(1, 60, "Future")]
+    [InlineData(-60, 0, "Past")]
+    [InlineData(-60, -1, "Past")]
+    [InlineData(-60, -60, "Withdrawn")]
+    [InlineData(60, 60, "Withdrawn")]
+    [InlineData(0, 0, "Withdrawn")]
+    public void StateAt_IsWhereTheAssignmentStands_TheEndExcluded(int startsInMinutes, int? endsInMinutes, string expected)
+    {
+        var endsAt = endsInMinutes is { } minutes ? _now.AddMinutes(minutes) : (DateTimeOffset?)null;
+
+        Assert.Equal(Enum.Parse<AssignmentState>(expected), Assignment.StateAt(_now.AddMinutes(startsInMinutes), endsAt, _now));
+    }
+
     private Result<Assignment> Start(
         Position position,
         AssignmentKind kind,

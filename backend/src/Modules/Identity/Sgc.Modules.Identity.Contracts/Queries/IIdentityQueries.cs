@@ -28,4 +28,12 @@ public interface IIdentityQueries
     /// <param name="userId">The user.</param>
     /// <param name="ct">Cancels the query.</param>
     Task<UserSummary?> FindUserAsync(UserId userId, CancellationToken ct);
+
+    /// <summary>
+    /// Those of <paramref name="userIds"/> that the current tenant has, by id, in one query: an id the tenant doesn't have is left out.
+    /// Organization asks it once for a page of holders, rather than once per holder (Phase 1 task B5). No ids, no query.
+    /// </summary>
+    /// <param name="userIds">The users. An id given twice counts once.</param>
+    /// <param name="ct">Cancels the query.</param>
+    Task<IReadOnlyDictionary<UserId, UserSummary>> FindUsersAsync(IReadOnlyCollection<UserId> userIds, CancellationToken ct);
 }

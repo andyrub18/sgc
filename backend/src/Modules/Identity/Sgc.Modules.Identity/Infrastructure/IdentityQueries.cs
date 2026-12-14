@@ -21,4 +21,19 @@ internal sealed class IdentityQueries(IdentityDbContext db) : IIdentityQueries
             .Where(user => user.Id == userId)
             .Select(user => new UserSummary(user.Id, user.DisplayName, user.Status == UserStatus.Deactivated))
             .FirstOrDefaultAsync(ct);
+
+    public async Task<IReadOnlyDictionary<UserId, UserSummary>> FindUsersAsync(IReadOnlyCollection<UserId> userIds, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(userIds);
+        if (userIds.Count == 0)
+        {
+            return new Dictionary<UserId, UserSummary>();
+        }
+
+        UserId[] ids = [.. userIds.Distinct()];
+        return await db.Users.AsNoTracking()
+            .Where(user => ids.Contains(user.Id))
+            .Select(user => new UserSummary(user.Id, user.DisplayName, user.Status == UserStatus.Deactivated))
+            .ToDictionaryAsync(user => user.Id, ct);
+    }
 }

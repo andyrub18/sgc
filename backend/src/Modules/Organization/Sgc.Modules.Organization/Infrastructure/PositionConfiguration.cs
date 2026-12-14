@@ -22,6 +22,9 @@ internal sealed class PositionConfiguration : IEntityTypeConfiguration<Position>
         builder.HasOne<OrgUnit>().WithMany().HasForeignKey(position => position.UnitId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Position>().WithMany().HasForeignKey(position => position.ReportsToId).OnDelete(DeleteBehavior.Restrict);
 
+        // The list of positions (B5) reads a tenant's positions by title, then id, a page at a time: the index gives them in that order.
+        builder.HasIndex(position => new { position.TenantId, position.Title, position.Id });
+
         builder.Property(position => position.Code).HasMaxLength(Position.CodeMaxLength);
         builder.Property(position => position.Title).HasMaxLength(Position.TitleMaxLength);
         builder.Property(position => position.Status).HasConversion<string>();
