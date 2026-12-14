@@ -24,7 +24,7 @@ internal static class MoveUnit
     public static RouteGroupBuilder MapMoveUnit(this RouteGroupBuilder units)
     {
         // Task C6 checks the permission on both parents, and at Tenant scope for a move to the top.
-        // Task B6: a move changes paths, so it bumps Organization's authz version.
+        // A move changes paths, so saving it bumps Organization's authz version (OrganizationDbContext, task B6).
         units.MapPost("/{id}/move", HandleAsync)
             .RequirePermission(OrganizationPermissions.StructureManage)
             .WithName("MoveOrgUnit")

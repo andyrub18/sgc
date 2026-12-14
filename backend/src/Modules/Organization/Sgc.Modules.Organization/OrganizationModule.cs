@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Sgc.Modules.Organization.Contracts;
+using Sgc.Modules.Organization.Contracts.Queries;
 using Sgc.Modules.Organization.Features.Assignments;
 using Sgc.Modules.Organization.Features.Positions;
 using Sgc.Modules.Organization.Features.Units;
@@ -23,7 +24,7 @@ public static class OrganizationModule
 {
     /// <summary>
     /// Registers the module's services, its persistence included, its permissions in the catalog with the reach of Phase 1 §3 (ADR-0007, ADR-0028),
-    /// its request validators and its message handler adapters.
+    /// <see cref="IOrganizationQueries"/> for the other modules (task B6), its request validators and its message handler adapters.
     /// </summary>
     public static IServiceCollection AddOrganizationModule(this IServiceCollection services, IConfiguration configuration) =>
         services
@@ -31,6 +32,7 @@ public static class OrganizationModule
             .AddPermissions(PermissionReach.EveryUser, OrganizationPermissions.Read)
             .AddPermissions(PermissionReach.OrgUnit, OrganizationPermissions.StructureManage, OrganizationPermissions.AssignmentsManage)
             .AddPermissions(PermissionReach.Tenant, OrganizationPermissions.Import)
+            .AddScoped<IOrganizationQueries, OrganizationQueries>()
             .AddRequestValidators(typeof(OrganizationModule).Assembly)
             .AddMessageHandlers(typeof(OrganizationModule).Assembly);
 
