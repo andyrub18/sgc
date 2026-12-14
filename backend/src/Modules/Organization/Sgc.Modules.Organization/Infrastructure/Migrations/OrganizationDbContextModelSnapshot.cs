@@ -25,6 +25,54 @@ namespace Sgc.Modules.Organization.Infrastructure.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "ltree");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Sgc.Modules.Organization.Domain.Assignment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("EndsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ends_at");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid>("PositionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("position_id");
+
+                    b.Property<DateTimeOffset>("StartsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("starts_at");
+
+                    b.Property<Guid>("TenantId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_assignments");
+
+                    b.HasIndex("PositionId")
+                        .HasDatabaseName("ix_assignments_position_id");
+
+                    b.HasIndex("TenantId", "UserId")
+                        .HasDatabaseName("ix_assignments_tenant_id_user_id");
+
+                    b.ToTable("assignments", "organization", t =>
+                        {
+                            t.HasCheckConstraint("ck_assignments_ends_after_start", "ends_at IS NULL OR ends_at >= starts_at");
+                        });
+                });
+
             modelBuilder.Entity("Sgc.Modules.Organization.Domain.OrgUnit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -231,6 +279,16 @@ namespace Sgc.Modules.Organization.Infrastructure.Migrations
                         });
 
                     b.HasAnnotation("Sgc:Global", true);
+                });
+
+            modelBuilder.Entity("Sgc.Modules.Organization.Domain.Assignment", b =>
+                {
+                    b.HasOne("Sgc.Modules.Organization.Domain.Position", null)
+                        .WithMany()
+                        .HasForeignKey("PositionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_assignments_positions_position_id");
                 });
 
             modelBuilder.Entity("Sgc.Modules.Organization.Domain.OrgUnit", b =>

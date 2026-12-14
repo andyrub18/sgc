@@ -376,7 +376,7 @@ public sealed class OrgUnitTests
     {
         var unit = Fresh(Created(null, "PV", "Agence de Pétion-Ville", "Agence"));
         var old = PositionIn(unit, "OLD", "Ancien poste");
-        Assert.True(old.Archive(unit, hasActiveReport: false, _admin, _at).IsSuccess);
+        Assert.True(old.Archive(unit, hasHolder: false, hasActiveReport: false, _admin, _at).IsSuccess);
 
         Assert.Equal(OrganizationErrors.PositionArchived, unit.SetHead(old, null, _admin, _at).Error);
     }

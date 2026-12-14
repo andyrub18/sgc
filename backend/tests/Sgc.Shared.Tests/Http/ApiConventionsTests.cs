@@ -245,6 +245,55 @@ public sealed class ApiConventionsTests
     }
 
     [Fact]
+    public async Task Instants_InJson_AreReadWithTheirOffset_AndWrittenWithIt()
+    {
+        await using var api = await StartAsync();
+        using var body = new StringContent(
+            """{ "at": "2026-12-14T09:30:00.123456-05:00", "until": "2026-12-15T00:00:00Z" }""", Encoding.UTF8, "application/json");
+        using var withoutUntil = new StringContent("""{ "at": "2026-12-14T09:30:00+01:00", "until": null }""", Encoding.UTF8, "application/json");
+
+        var response = await SendAsync(api, HttpMethod.Post, "/api/v1/things/scheduled", body);
+        var withoutUntilResponse = await SendAsync(api, HttpMethod.Post, "/api/v1/things/scheduled", withoutUntil);
+
+        Assert.Equal(StatusCodes.Status200OK, (int)response.StatusCode);
+        Assert.Equal("""{"at":"2026-12-14T09:30:00.123456-05:00","until":"2026-12-15T00:00:00+00:00"}""", await response.Content.ReadAsStringAsync(Ct));
+        Assert.Equal(StatusCodes.Status200OK, (int)withoutUntilResponse.StatusCode);
+        Assert.Equal("""{"at":"2026-12-14T09:30:00+01:00","until":null}""", await withoutUntilResponse.Content.ReadAsStringAsync(Ct));
+    }
+
+    // Without its offset, an instant would be read in the server's time zone (Phase 1 task B4).
+    [Theory]
+    [InlineData("\"2026-12-14\"")]
+    [InlineData("\"2026-12-14T09:30:00\"")]
+    [InlineData("\"2026-12-14T09:30:00.5\"")]
+    [InlineData("\"2026-02-30T09:30:00Z\"")]
+    [InlineData("\"2026-12-14 09:30:00Z\"")]
+    [InlineData("\"-05:00\"")]
+    [InlineData("\"\"")]
+    [InlineData("1765722600")]
+    [InlineData("null")]
+    public async Task Instants_InJson_RefuseADateAlone_ATimeWithoutAnOffset_AndAnythingButAnInstant(string at)
+    {
+        await using var api = await StartAsync();
+        using var body = new StringContent($$"""{ "at": {{at}} }""", Encoding.UTF8, "application/json");
+
+        var response = await SendAsync(api, HttpMethod.Post, "/api/v1/things/scheduled", body);
+
+        var problem = await TestApi.ReadProblemAsync(response, StatusCodes.Status400BadRequest);
+        Assert.Equal("http.bad_request", problem.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task OpenApiDocument_DescribesInstantsAsDateTimeStrings()
+    {
+        var document = await DocumentAsync();
+
+        var scheduled = document["components"]!["schemas"]!["Scheduled"]!["properties"]!;
+        Assert.Equal("""{"type":"string","format":"date-time"}""", scheduled["at"]!.ToJsonString());
+        Assert.Equal("""{"type":["null","string"],"format":"date-time"}""", scheduled["until"]!.ToJsonString());
+    }
+
+    [Fact]
     public async Task OpenApiDocument_ListsAnEnumsCamelCaseNames()
     {
         var document = await DocumentAsync();
@@ -566,6 +615,7 @@ public sealed class ApiConventionsTests
         things.MapGet("/note", () => TypedResults.Ok(new Note([]))).WithName("GetNote");
         things.MapPost("/sized", (Sized sized) => TypedResults.Ok(sized)).WithName("EchoSized").ProducesValidationProblem();
         things.MapPost("/linked", (Linked linked) => TypedResults.Ok(linked)).WithName("EchoLinked").ProducesValidationProblem();
+        things.MapPost("/scheduled", (Scheduled scheduled) => TypedResults.Ok(scheduled)).WithName("EchoScheduled").ProducesValidationProblem();
 
         app.MapGet("/outside", () => "outside").WithName("Outside");
     }
@@ -582,6 +632,8 @@ public sealed class ApiConventionsTests
 
     // LinkId's first use is nullable. The last member may be left out.
     internal sealed record Linked(LinkId? Link, LinkId Id, LinkId? Optional = null);
+
+    internal sealed record Scheduled(DateTimeOffset At, DateTimeOffset? Until = null);
 
     internal enum ThingSize
     {

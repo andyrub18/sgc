@@ -53,6 +53,12 @@ public sealed class IntegrationEventSerializationTests
             UserId.New(),
             At),
         new PositionArchived(PositionId.New(), new OrgUnitReference(OrgUnitId.New(), "PV", "Agence de Pétion-Ville"), "CAI-PV", "Caissier", UserId.New(), At),
+        new AssignmentStarted(
+            AssignmentId.New(), new PositionReference(PositionId.New(), "CAI-PV", "Caissier"), new OrgUnitReference(OrgUnitId.New(), "PV", "Agence de Pétion-Ville"),
+            UserId.New(), "Marie-Ange Pierre-Louis", AssignmentKind.Acting, At.AddDays(-3), At.AddMonths(2), UserId.New(), At),
+        new AssignmentEnded(
+            AssignmentId.New(), new PositionReference(PositionId.New(), "CAI-PV", "Caissier"), new OrgUnitReference(OrgUnitId.New(), "PV", "Agence de Pétion-Ville"),
+            UserId.New(), "Marie-Ange Pierre-Louis", AssignmentKind.Primary, At.AddYears(-2), At.AddMonths(2), At, AssignmentId.New(), UserId.New(), At),
     ];
 
     [Theory]

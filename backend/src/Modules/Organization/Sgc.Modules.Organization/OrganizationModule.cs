@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Sgc.Modules.Organization.Contracts;
+using Sgc.Modules.Organization.Features.Assignments;
 using Sgc.Modules.Organization.Features.Positions;
 using Sgc.Modules.Organization.Features.Units;
 using Sgc.Modules.Organization.Infrastructure;
@@ -42,7 +43,8 @@ public static class OrganizationModule
 
     /// <summary>
     /// Maps the module's HTTP endpoints, under <c>/api/v1/organization</c>: the org units' writes, <c>/units</c> (task B2),
-    /// and the positions' writes and unit heads, <c>/positions</c> and <c>/units/{id}/head</c> (B3).
+    /// the positions' writes and unit heads, <c>/positions</c> and <c>/units/{id}/head</c> (B3), and the assignments' writes,
+    /// <c>/positions/{id}/assignments</c> and <c>/assignments</c> (B4).
     /// </summary>
     public static IEndpointRouteBuilder MapOrganizationEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -56,7 +58,10 @@ public static class OrganizationModule
         organization.MapGroup("/positions")
             .MapCreatePosition()
             .MapChangePosition()
-            .MapArchivePosition();
+            .MapArchivePosition()
+            .MapStartAssignment();
+        organization.MapGroup("/assignments")
+            .MapEndAssignment();
         return endpoints;
     }
 }

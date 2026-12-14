@@ -260,7 +260,7 @@ public sealed class PositionTests
     {
         var cashier = Fresh(Created(_branch, "CAI-PV", "Caissier"));
 
-        Assert.True(cashier.Archive(_branch, hasActiveReport: false, _admin, _at).IsSuccess);
+        Assert.True(cashier.Archive(_branch, hasHolder: false, hasActiveReport: false, _admin, _at).IsSuccess);
 
         Assert.Equal(PositionStatus.Archived, cashier.Status);
         var archived = Assert.IsType<PositionArchived>(Assert.Single(Events(cashier)));
@@ -273,7 +273,7 @@ public sealed class PositionTests
         var director = Fresh(Created(_branch, "DIR-PV", "Directrice d'agence"));
         var unit = HeadedBy(_branch, director);
 
-        Assert.True(director.Archive(unit, hasActiveReport: false, _admin, _at).IsSuccess);
+        Assert.True(director.Archive(unit, hasHolder: false, hasActiveReport: false, _admin, _at).IsSuccess);
 
         Assert.Null(unit.HeadPositionId);
         var headChanged = Assert.IsType<OrgUnitHeadChanged>(Assert.Single(Events(unit)));
@@ -287,7 +287,7 @@ public sealed class PositionTests
         var director = Fresh(Created(_branch, "DIR-PV", "Directrice d'agence"));
         var unit = HeadedBy(_branch, director);
 
-        Assert.Equal(OrganizationErrors.PositionHasReports, director.Archive(unit, hasActiveReport: true, _admin, _at).Error);
+        Assert.Equal(OrganizationErrors.PositionHasReports, director.Archive(unit, hasHolder: false, hasActiveReport: true, _admin, _at).Error);
 
         Assert.Equal(director.Id, unit.HeadPositionId);
         Assert.Empty(Events(unit));
@@ -298,9 +298,22 @@ public sealed class PositionTests
     {
         var director = Fresh(Created(_branch, "DIR-PV", "Directrice d'agence"));
 
-        Assert.Equal(OrganizationErrors.PositionHasReports, director.Archive(_branch, hasActiveReport: true, _admin, _at).Error);
+        Assert.Equal(OrganizationErrors.PositionHasReports, director.Archive(_branch, hasHolder: false, hasActiveReport: true, _admin, _at).Error);
         Assert.Equal(PositionStatus.Active, director.Status);
         Assert.Empty(Events(director));
+    }
+
+    [Fact]
+    public void Archive_WhileAUserHoldsIt_NowOrLater_ReturnsHasHolders_BeforeItsReports()
+    {
+        var director = Fresh(Created(_branch, "DIR-PV", "Directrice d'agence"));
+        var unit = HeadedBy(_branch, director);
+
+        Assert.Equal(OrganizationErrors.PositionHasHolders, director.Archive(unit, hasHolder: true, hasActiveReport: true, _admin, _at).Error);
+        Assert.Equal(PositionStatus.Active, director.Status);
+        Assert.Equal(director.Id, unit.HeadPositionId);
+        Assert.Empty(Events(director));
+        Assert.Empty(Events(unit));
     }
 
     [Fact]
@@ -308,13 +321,13 @@ public sealed class PositionTests
     {
         var cashier = Fresh(Archived(Created(_branch, "CAI-PV", "Caissier")));
 
-        Assert.Equal(OrganizationErrors.PositionArchived, cashier.Archive(_branch, hasActiveReport: false, _admin, _at).Error);
+        Assert.Equal(OrganizationErrors.PositionArchived, cashier.Archive(_branch, hasHolder: false, hasActiveReport: false, _admin, _at).Error);
     }
 
     [Fact]
     public void Archive_GivenAnotherUnit_Throws()
     {
-        Assert.Throws<ArgumentException>(() => Created(_branch, "CAI-PV", "Caissier").Archive(_otherBranch, false, _admin, _at));
+        Assert.Throws<ArgumentException>(() => Created(_branch, "CAI-PV", "Caissier").Archive(_otherBranch, false, false, _admin, _at));
     }
 
     private OrgUnit Unit(string code, string name) => OrgUnit.Create(null, code, name, "Agence", codeTaken: false, _admin, _at).Value;
@@ -325,7 +338,7 @@ public sealed class PositionTests
     private Position Archived(Position position)
     {
         var unit = position.UnitId == _branch.Id ? _branch : _otherBranch;
-        Assert.True(position.Archive(unit, hasActiveReport: false, _admin, _at).IsSuccess);
+        Assert.True(position.Archive(unit, hasHolder: false, hasActiveReport: false, _admin, _at).IsSuccess);
         return position;
     }
 
