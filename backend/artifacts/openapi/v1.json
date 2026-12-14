@@ -277,6 +277,68 @@
       }
     },
     "/api/v1/organization/units": {
+      "get": {
+        "tags": [
+          "organization"
+        ],
+        "operationId": "ListUnits",
+        "parameters": [
+          {
+            "name": "includeArchived",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgUnitTree"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": [ ]
+          }
+        ]
+      },
       "post": {
         "tags": [
           "organization"
@@ -362,6 +424,87 @@
       }
     },
     "/api/v1/organization/units/{id}": {
+      "get": {
+        "tags": [
+          "organization"
+        ],
+        "operationId": "GetUnit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "includeArchived",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgUnitWithPositions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": [ ]
+          }
+        ]
+      },
       "put": {
         "tags": [
           "organization"
@@ -736,6 +879,111 @@
       }
     },
     "/api/v1/organization/positions": {
+      "get": {
+        "tags": [
+          "organization"
+        ],
+        "operationId": "ListPositions",
+        "parameters": [
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "unitId",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/OrgUnitId"
+            }
+          },
+          {
+            "name": "includeSubUnits",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "vacant",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "includeArchived",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": [ ]
+          }
+        ]
+      },
       "post": {
         "tags": [
           "organization"
@@ -821,6 +1069,80 @@
       }
     },
     "/api/v1/organization/positions/{id}": {
+      "get": {
+        "tags": [
+          "organization"
+        ],
+        "operationId": "GetPosition",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PositionWithHolders"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": [ ]
+          }
+        ]
+      },
       "put": {
         "tags": [
           "organization"
@@ -1098,6 +1420,161 @@
         ]
       }
     },
+    "/api/v1/organization/assignments": {
+      "get": {
+        "tags": [
+          "organization"
+        ],
+        "operationId": "ListAssignments",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/UserId"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/organization/assignments/{id}": {
+      "get": {
+        "tags": [
+          "organization"
+        ],
+        "operationId": "GetAssignment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/organization/assignments/{id}/end": {
       "post": {
         "tags": [
@@ -1354,6 +1831,50 @@
   },
   "components": {
     "schemas": {
+      "AssignmentDetails": {
+        "required": [
+          "id",
+          "position",
+          "unit",
+          "user",
+          "kind",
+          "startsAt",
+          "endsAt",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AssignmentId"
+          },
+          "position": {
+            "$ref": "#/components/schemas/PositionReference"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/OrgUnitReference"
+          },
+          "user": {
+            "$ref": "#/components/schemas/HolderUser"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AssignmentKind"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AssignmentState"
+          }
+        }
+      },
       "AssignmentId": {
         "type": "string",
         "format": "uuid"
@@ -1363,6 +1884,27 @@
           "primary",
           "acting"
         ]
+      },
+      "AssignmentPage": {
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserAssignment"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
       },
       "AssignmentResponse": {
         "required": [
@@ -1399,6 +1941,14 @@
             "format": "date-time"
           }
         }
+      },
+      "AssignmentState": {
+        "enum": [
+          "future",
+          "current",
+          "past",
+          "withdrawn"
+        ]
       },
       "AuditChainResponse": {
         "required": [
@@ -1794,6 +2344,25 @@
           }
         }
       },
+      "HolderUser": {
+        "required": [
+          "id",
+          "displayName",
+          "isDeactivated"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/UserId"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "isDeactivated": {
+            "type": "boolean"
+          }
+        }
+      },
       "HttpValidationProblemDetails": {
         "required": [
           "code"
@@ -1872,6 +2441,25 @@
         "type": "string",
         "format": "uuid"
       },
+      "OrgUnitReference": {
+        "required": [
+          "id",
+          "code",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/OrgUnitId"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "OrgUnitResponse": {
         "required": [
           "id",
@@ -1927,9 +2515,269 @@
           "archived"
         ]
       },
+      "OrgUnitTree": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrgUnitTreeItem"
+            }
+          }
+        }
+      },
+      "OrgUnitTreeItem": {
+        "required": [
+          "id",
+          "parentId",
+          "code",
+          "name",
+          "type",
+          "status",
+          "depth",
+          "head",
+          "positionCount",
+          "vacantPositionCount"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/OrgUnitId"
+          },
+          "parentId": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrgUnitId"
+              }
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrgUnitStatus"
+          },
+          "depth": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "head": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PositionReference"
+              }
+            ]
+          },
+          "positionCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "vacantPositionCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "OrgUnitWithPositions": {
+        "required": [
+          "id",
+          "parentId",
+          "code",
+          "name",
+          "type",
+          "status",
+          "depth",
+          "head",
+          "positions"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/OrgUnitId"
+          },
+          "parentId": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrgUnitId"
+              }
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrgUnitStatus"
+          },
+          "depth": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "head": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PositionReference"
+              }
+            ]
+          },
+          "positions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitPosition"
+            }
+          }
+        }
+      },
+      "PositionHolder": {
+        "required": [
+          "assignmentId",
+          "user",
+          "kind",
+          "startsAt",
+          "endsAt"
+        ],
+        "type": "object",
+        "properties": {
+          "assignmentId": {
+            "$ref": "#/components/schemas/AssignmentId"
+          },
+          "user": {
+            "$ref": "#/components/schemas/HolderUser"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AssignmentKind"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "PositionId": {
         "type": "string",
         "format": "uuid"
+      },
+      "PositionListItem": {
+        "required": [
+          "id",
+          "code",
+          "title",
+          "unit",
+          "isHead",
+          "reportsTo",
+          "status",
+          "holders"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/PositionId"
+          },
+          "code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/OrgUnitReference"
+          },
+          "isHead": {
+            "type": "boolean"
+          },
+          "reportsTo": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PositionReference"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/PositionStatus"
+          },
+          "holders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PositionHolder"
+            }
+          }
+        }
+      },
+      "PositionPage": {
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PositionListItem"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PositionReference": {
+        "required": [
+          "id",
+          "code",
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/PositionId"
+          },
+          "code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "PositionResponse": {
         "required": [
@@ -1974,6 +2822,69 @@
           "active",
           "archived"
         ]
+      },
+      "PositionWithHolders": {
+        "required": [
+          "id",
+          "code",
+          "title",
+          "unit",
+          "isHead",
+          "reportsTo",
+          "status",
+          "current",
+          "future",
+          "past"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/PositionId"
+          },
+          "code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/OrgUnitReference"
+          },
+          "isHead": {
+            "type": "boolean"
+          },
+          "reportsTo": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PositionReference"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/PositionStatus"
+          },
+          "current": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PositionHolder"
+            }
+          },
+          "future": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PositionHolder"
+            }
+          },
+          "past": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PositionHolder"
+            }
+          }
+        }
       },
       "ProblemDetails": {
         "required": [
@@ -2080,6 +2991,47 @@
           }
         }
       },
+      "UnitPosition": {
+        "required": [
+          "id",
+          "code",
+          "title",
+          "reportsTo",
+          "status",
+          "holders"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/PositionId"
+          },
+          "code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "reportsTo": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PositionReference"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/PositionStatus"
+          },
+          "holders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PositionHolder"
+            }
+          }
+        }
+      },
       "UpdateBrandingRequest": {
         "required": [
           "displayName",
@@ -2115,6 +3067,46 @@
               "null",
               "boolean"
             ]
+          }
+        }
+      },
+      "UserAssignment": {
+        "required": [
+          "id",
+          "position",
+          "unit",
+          "kind",
+          "startsAt",
+          "endsAt",
+          "state"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AssignmentId"
+          },
+          "position": {
+            "$ref": "#/components/schemas/PositionReference"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/OrgUnitReference"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AssignmentKind"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "state": {
+            "$ref": "#/components/schemas/AssignmentState"
           }
         }
       },

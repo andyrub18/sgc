@@ -43,24 +43,30 @@ public static class OrganizationModule
 
     /// <summary>
     /// Maps the module's HTTP endpoints, under <c>/api/v1/organization</c>: the org units' writes, <c>/units</c> (task B2),
-    /// the positions' writes and unit heads, <c>/positions</c> and <c>/units/{id}/head</c> (B3), and the assignments' writes,
-    /// <c>/positions/{id}/assignments</c> and <c>/assignments</c> (B4).
+    /// the positions' writes and unit heads, <c>/positions</c> and <c>/units/{id}/head</c> (B3), the assignments' writes,
+    /// <c>/positions/{id}/assignments</c> and <c>/assignments</c> (B4), and the org chart's reads on the same three resources (B5).
     /// </summary>
     public static IEndpointRouteBuilder MapOrganizationEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var organization = endpoints.MapApiGroup("organization");
         organization.MapGroup("/units")
+            .MapListUnits()
+            .MapGetUnit()
             .MapCreateUnit()
             .MapChangeUnit()
             .MapMoveUnit()
             .MapArchiveUnit()
             .MapSetUnitHead();
         organization.MapGroup("/positions")
+            .MapListPositions()
+            .MapGetPosition()
             .MapCreatePosition()
             .MapChangePosition()
             .MapArchivePosition()
             .MapStartAssignment();
         organization.MapGroup("/assignments")
+            .MapListAssignments()
+            .MapGetAssignment()
             .MapEndAssignment();
         return endpoints;
     }

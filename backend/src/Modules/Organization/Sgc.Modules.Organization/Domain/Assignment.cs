@@ -220,6 +220,16 @@ internal sealed class Assignment : AggregateRoot, ITenantOwned
         return Result.Success();
     }
 
+    /// <summary>
+    /// Where an assignment from <paramref name="startsAt"/> to <paramref name="endsAt"/>, excluded, stands at <paramref name="now"/>.
+    /// Static, so that a read computes it from the two dates it projects, without loading the assignment.
+    /// </summary>
+    public static AssignmentState StateAt(DateTimeOffset startsAt, DateTimeOffset? endsAt, DateTimeOffset now) =>
+        endsAt == startsAt ? AssignmentState.Withdrawn
+        : endsAt <= now ? AssignmentState.Past
+        : startsAt <= now ? AssignmentState.Current
+        : AssignmentState.Future;
+
     /// <summary>Whether it gives the position at some instant from <paramref name="start"/> to <paramref name="end"/>, excluded, or with no end.</summary>
     public bool Overlaps(DateTimeOffset start, DateTimeOffset? end) =>
         !IsWithdrawn && (end is null || StartsAt < end) && (EndsAt is null || start < EndsAt);

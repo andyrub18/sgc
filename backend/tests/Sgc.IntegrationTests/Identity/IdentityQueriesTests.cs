@@ -71,6 +71,41 @@ public sealed class IdentityQueriesTests(RolesDatabase roles) : IClassFixture<Ro
         Assert.Null(await FindUserAsync(demo, demo.TenantId, UserId.New()));
     }
 
+    [Fact]
+    public async Task FindUsers_IsTheTenantsUsersAmongTheIds_ByIdInOneQuery_LeavingOutTheOthers()
+    {
+        await using var demo = await ApiHost.StartAsync(roles);
+        await using var acme = await ApiHost.StartAsync(roles, new ApiHostOptions { Database = demo.Database, TenantSlug = "acme" });
+        var marie = User.SignInFirstTime("https://keycloak.test/realms/sgc", "marie", email: null, "Marie-Ange Pierre-Louis", _at);
+        var jean = User.SignInFirstTime("https://keycloak.test/realms/sgc", "jean", email: null, "Jean Pierre", _at);
+        var rose = User.SignInFirstTime("https://keycloak.test/realms/sgc", "rose", email: null, "Rose Michel", _at);
+        await demo.TrackAsync(async () =>
+        {
+            await using var scope = demo.CreateScope(demo.TenantId);
+            var identity = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            identity.Users.AddRange(marie, jean);
+            await identity.SaveChangesAsync(Ct);
+        });
+        await acme.TrackAsync(async () =>
+        {
+            await using var scope = acme.CreateScope(acme.TenantId);
+            var identity = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            identity.Users.Add(rose);
+            await identity.SaveChangesAsync(Ct);
+        });
+        await PostgresFixture.ExecuteAsync(demo.Database.Superuser, $"UPDATE identity.users SET status = 'Deactivated' WHERE id = '{jean.Id}'", Ct);
+
+        await using var scope = demo.CreateScope(demo.TenantId);
+        var queries = scope.ServiceProvider.GetRequiredService<IIdentityQueries>();
+        var found = await queries.FindUsersAsync([marie.Id, jean.Id, marie.Id, rose.Id, UserId.New()], Ct);
+
+        Assert.Equal(
+            [new UserSummary(jean.Id, "Jean Pierre", IsDeactivated: true), new UserSummary(marie.Id, "Marie-Ange Pierre-Louis", IsDeactivated: false)],
+            found.Values.OrderBy(user => user.DisplayName, StringComparer.Ordinal));
+        Assert.All(found, pair => Assert.Equal(pair.Key, pair.Value.Id));
+        Assert.Empty(await queries.FindUsersAsync([], Ct));
+    }
+
     private static async Task<UserSummary?> FindUserAsync(ApiHost host, TenantId tenant, UserId user)
     {
         await using var scope = host.CreateScope(tenant);

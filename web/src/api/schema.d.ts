@@ -75,7 +75,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["ListUnits"];
         put?: never;
         post: operations["CreateOrgUnit"];
         delete?: never;
@@ -91,7 +91,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["GetUnit"];
         put: operations["ChangeOrgUnit"];
         post?: never;
         delete?: never;
@@ -155,7 +155,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["ListPositions"];
         put?: never;
         post: operations["CreatePosition"];
         delete?: never;
@@ -171,7 +171,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["GetPosition"];
         put: operations["ChangePosition"];
         post?: never;
         delete?: never;
@@ -206,6 +206,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["StartAssignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListAssignments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organization/assignments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAssignment"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -264,10 +296,26 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AssignmentDetails: {
+            id: components["schemas"]["AssignmentId"];
+            position: components["schemas"]["PositionReference"];
+            unit: components["schemas"]["OrgUnitReference"];
+            user: components["schemas"]["HolderUser"];
+            kind: components["schemas"]["AssignmentKind"];
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: null | string;
+            state: components["schemas"]["AssignmentState"];
+        };
         /** Format: uuid */
         AssignmentId: string;
         /** @enum {unknown} */
         AssignmentKind: "primary" | "acting";
+        AssignmentPage: {
+            items: components["schemas"]["UserAssignment"][];
+            nextCursor: null | string;
+        };
         AssignmentResponse: {
             id: components["schemas"]["AssignmentId"];
             positionId: components["schemas"]["PositionId"];
@@ -278,6 +326,8 @@ export interface components {
             /** Format: date-time */
             endsAt: null | string;
         };
+        /** @enum {unknown} */
+        AssignmentState: "future" | "current" | "past" | "withdrawn";
         AuditChainResponse: {
             intact: boolean;
             /** Format: int64 */
@@ -368,6 +418,11 @@ export interface components {
             /** Format: date-time */
             endsAt?: null | string;
         };
+        HolderUser: {
+            id: components["schemas"]["UserId"];
+            displayName: string;
+            isDeactivated: boolean;
+        };
         HttpValidationProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -389,6 +444,11 @@ export interface components {
         };
         /** Format: uuid */
         OrgUnitId: string;
+        OrgUnitReference: {
+            id: components["schemas"]["OrgUnitId"];
+            code: string;
+            name: string;
+        };
         OrgUnitResponse: {
             id: components["schemas"]["OrgUnitId"];
             parentId: null | components["schemas"]["OrgUnitId"];
@@ -400,8 +460,66 @@ export interface components {
         };
         /** @enum {unknown} */
         OrgUnitStatus: "active" | "archived";
+        OrgUnitTree: {
+            items: components["schemas"]["OrgUnitTreeItem"][];
+        };
+        OrgUnitTreeItem: {
+            id: components["schemas"]["OrgUnitId"];
+            parentId: null | components["schemas"]["OrgUnitId"];
+            code: string;
+            name: string;
+            type: string;
+            status: components["schemas"]["OrgUnitStatus"];
+            /** Format: int32 */
+            depth: number;
+            head: null | components["schemas"]["PositionReference"];
+            /** Format: int32 */
+            positionCount: number;
+            /** Format: int32 */
+            vacantPositionCount: number;
+        };
+        OrgUnitWithPositions: {
+            id: components["schemas"]["OrgUnitId"];
+            parentId: null | components["schemas"]["OrgUnitId"];
+            code: string;
+            name: string;
+            type: string;
+            status: components["schemas"]["OrgUnitStatus"];
+            /** Format: int32 */
+            depth: number;
+            head: null | components["schemas"]["PositionReference"];
+            positions: components["schemas"]["UnitPosition"][];
+        };
+        PositionHolder: {
+            assignmentId: components["schemas"]["AssignmentId"];
+            user: components["schemas"]["HolderUser"];
+            kind: components["schemas"]["AssignmentKind"];
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: null | string;
+        };
         /** Format: uuid */
         PositionId: string;
+        PositionListItem: {
+            id: components["schemas"]["PositionId"];
+            code: string;
+            title: string;
+            unit: components["schemas"]["OrgUnitReference"];
+            isHead: boolean;
+            reportsTo: null | components["schemas"]["PositionReference"];
+            status: components["schemas"]["PositionStatus"];
+            holders: components["schemas"]["PositionHolder"][];
+        };
+        PositionPage: {
+            items: components["schemas"]["PositionListItem"][];
+            nextCursor: null | string;
+        };
+        PositionReference: {
+            id: components["schemas"]["PositionId"];
+            code: string;
+            title: string;
+        };
         PositionResponse: {
             id: components["schemas"]["PositionId"];
             unitId: components["schemas"]["OrgUnitId"];
@@ -412,6 +530,18 @@ export interface components {
         };
         /** @enum {unknown} */
         PositionStatus: "active" | "archived";
+        PositionWithHolders: {
+            id: components["schemas"]["PositionId"];
+            code: string;
+            title: string;
+            unit: components["schemas"]["OrgUnitReference"];
+            isHead: boolean;
+            reportsTo: null | components["schemas"]["PositionReference"];
+            status: components["schemas"]["PositionStatus"];
+            current: components["schemas"]["PositionHolder"][];
+            future: components["schemas"]["PositionHolder"][];
+            past: components["schemas"]["PositionHolder"][];
+        };
         ProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -438,6 +568,14 @@ export interface components {
             /** @default false */
             replacePrimary: boolean;
         };
+        UnitPosition: {
+            id: components["schemas"]["PositionId"];
+            code: string;
+            title: string;
+            reportsTo: null | components["schemas"]["PositionReference"];
+            status: components["schemas"]["PositionStatus"];
+            holders: components["schemas"]["PositionHolder"][];
+        };
         UpdateBrandingRequest: {
             displayName: string;
             accentColor: string;
@@ -446,6 +584,17 @@ export interface components {
             locale?: null | string;
             theme?: null | string;
             tourCompleted?: null | boolean;
+        };
+        UserAssignment: {
+            id: components["schemas"]["AssignmentId"];
+            position: components["schemas"]["PositionReference"];
+            unit: components["schemas"]["OrgUnitReference"];
+            kind: components["schemas"]["AssignmentKind"];
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: null | string;
+            state: components["schemas"]["AssignmentState"];
         };
         /**
          * Format: uuid
@@ -693,6 +842,55 @@ export interface operations {
             };
         };
     };
+    ListUnits: {
+        parameters: {
+            query?: {
+                includeArchived?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgUnitTree"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     CreateOrgUnit: {
         parameters: {
             query?: never;
@@ -753,6 +951,66 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetUnit: {
+        parameters: {
+            query?: {
+                includeArchived?: boolean;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgUnitWithPositions"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1042,6 +1300,61 @@ export interface operations {
             };
         };
     };
+    ListPositions: {
+        parameters: {
+            query?: {
+                pageSize?: number;
+                cursor?: string;
+                unitId?: components["schemas"]["OrgUnitId"];
+                includeSubUnits?: boolean;
+                vacant?: boolean;
+                search?: string;
+                includeArchived?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositionPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     CreatePosition: {
         parameters: {
             query?: never;
@@ -1102,6 +1415,64 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetPosition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PositionWithHolders"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1311,6 +1682,115 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListAssignments: {
+        parameters: {
+            query?: {
+                userId?: components["schemas"]["UserId"];
+                pageSize?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetAssignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentDetails"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

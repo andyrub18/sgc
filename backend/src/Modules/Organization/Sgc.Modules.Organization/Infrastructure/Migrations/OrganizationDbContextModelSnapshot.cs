@@ -182,6 +182,9 @@ namespace Sgc.Modules.Organization.Infrastructure.Migrations
                     b.HasIndex("UnitId")
                         .HasDatabaseName("ix_positions_unit_id");
 
+                    b.HasIndex("TenantId", "Title", "Id")
+                        .HasDatabaseName("ix_positions_tenant_id_title_id");
+
                     b.ToTable("positions", "organization");
                 });
 
