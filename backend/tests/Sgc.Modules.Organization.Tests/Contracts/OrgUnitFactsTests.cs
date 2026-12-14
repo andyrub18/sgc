@@ -101,6 +101,28 @@ public sealed class OrgUnitFactsTests
     }
 
     [Fact]
+    public void HeadChanged_IsTheAdministratorChangingTheUnitsHead_WithTheHeadBeforeAndAfter()
+    {
+        var director = new PositionReference(PositionId.From(Guid.Parse("019b1c2e-0000-7000-8000-0000000000d1")), "DIR-PV", "Directrice d'agence");
+        var deputy = new PositionReference(PositionId.From(Guid.Parse("019b1c2e-0000-7000-8000-0000000000d2")), "ADJ-PV", "Directeur adjoint");
+        IAuditFact replaced = new OrgUnitHeadChanged(_unit, "Agence de Pétion-Ville", director, deputy, _admin, _at);
+        IAuditFact cleared = new OrgUnitHeadChanged(_unit, "Agence de Pétion-Ville", deputy, null, _admin, _at);
+
+        AssertFact(
+            replaced,
+            "organization.unit.head_changed",
+            "Agence de Pétion-Ville",
+            $$$"""
+            {"before":{"id":"{{{director.Id}}}","code":"DIR-PV","title":"Directrice d'agence"},"after":{"id":"{{{deputy.Id}}}","code":"ADJ-PV","title":"Directeur adjoint"}}
+            """);
+        AssertFact(
+            cleared,
+            "organization.unit.head_changed",
+            "Agence de Pétion-Ville",
+            $$"""{"before":{"id":"{{deputy.Id}}","code":"ADJ-PV","title":"Directeur adjoint"},"after":null}""");
+    }
+
+    [Fact]
     public void EachFact_HasItsOwnFactId_AUuidVersion7()
     {
         IAuditFact[] facts =
@@ -110,6 +132,7 @@ public sealed class OrgUnitFactsTests
             new OrgUnitChanged(_unit, new OrgUnitDetails("A", "A", "T"), new OrgUnitDetails("B", "B", "T"), _admin, _at),
             new OrgUnitMoved(_unit, "Paie", null, null, _admin, _at),
             new OrgUnitArchived(_unit, "PAIE", "Paie", _admin, _at),
+            new OrgUnitHeadChanged(_unit, "Paie", null, null, _admin, _at),
         ];
 
         Assert.All(facts, fact => Assert.Equal(7, fact.FactId.Version));

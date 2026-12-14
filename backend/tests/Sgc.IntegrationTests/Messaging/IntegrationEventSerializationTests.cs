@@ -38,6 +38,21 @@ public sealed class IntegrationEventSerializationTests
             OrgUnitId.New(), "Paie", new OrgUnitReference(OrgUnitId.New(), "RH", "Capital humain"), new OrgUnitReference(OrgUnitId.New(), "FIN", "Finances"),
             UserId.New(), At),
         new OrgUnitArchived(OrgUnitId.New(), "PAIE", "Paie", UserId.New(), At),
+        new OrgUnitHeadChanged(
+            OrgUnitId.New(), "Agence de Pétion-Ville", new PositionReference(PositionId.New(), "DIR-PV", "Directrice d'agence"),
+            new PositionReference(PositionId.New(), "DIR-PV-2", "Directeur d'agence"), UserId.New(), At),
+        new PositionCreated(
+            PositionId.New(), new OrgUnitReference(OrgUnitId.New(), "PV", "Agence de Pétion-Ville"), "CAI-PV", "Caissier",
+            new PositionReference(PositionId.New(), "DIR-PV", "Directrice d'agence"), UserId.New(), At),
+        new PositionChanged(
+            PositionId.New(),
+            new PositionDetails(new OrgUnitReference(OrgUnitId.New(), "PV", "Agence de Pétion-Ville"), "CAI-PV", "Caissier", null),
+            new PositionDetails(
+                new OrgUnitReference(OrgUnitId.New(), "CAP", "Agence du Cap-Haïtien"), "CAI-CAP", "Caissière principale",
+                new PositionReference(PositionId.New(), "DIR-CAP", "Directeur d'agence")),
+            UserId.New(),
+            At),
+        new PositionArchived(PositionId.New(), new OrgUnitReference(OrgUnitId.New(), "PV", "Agence de Pétion-Ville"), "CAI-PV", "Caissier", UserId.New(), At),
     ];
 
     [Theory]

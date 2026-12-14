@@ -76,9 +76,11 @@ internal static class ApiDocumentTransformers
 
             // Strongly-typed ids are UUID strings in JSON (StronglyTypedIdJsonConverter), alone or in a collection.
             // Their custom converter leaves ASP.NET Core without a shape for them, so collections of ids would get no item schema.
+            // Every use of an id type shares one component, made at the first use met, so it is never nullable: a nullable use is a
+            // oneOf of null and the component.
             if (IsId(type))
             {
-                schema.Type = Nullable.GetUnderlyingType(type) is null ? JsonSchemaType.String : JsonSchemaType.String | JsonSchemaType.Null;
+                schema.Type = JsonSchemaType.String;
                 schema.Format = "uuid";
                 schema.Properties?.Clear();
                 schema.Required?.Clear();

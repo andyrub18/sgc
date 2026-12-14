@@ -7,7 +7,7 @@ namespace Sgc.Modules.Organization.Infrastructure;
 
 /// <summary>
 /// What the writes to a tenant's org structure need beyond EF Core's tracking: the structure lock, the stored state the rules read,
-/// and the statement that moves a subtree (Phase 1 task B2).
+/// and the statements that move a subtree and follow a reporting line (Phase 1 tasks B2 and B3).
 /// </summary>
 internal static class OrgStructure
 {
@@ -15,7 +15,8 @@ internal static class OrgStructure
     /// Takes the tenant's structure lock until the transaction ends. Every write to the structure takes it first, before it reads anything,
     /// so that no two of them interleave: two moves that are each fine alone would make a cycle, a unit created under a parent that is moving
     /// would keep the parent's old path, and a unit archived while a sub-unit is created under it would keep an active child.
-    /// Org chart writes are rare, so serializing them per tenant costs little. Positions (B3) and the import (B7) take it too.
+    /// Org chart writes are rare, so serializing them per tenant costs little. Positions and unit heads (B3) take it too, and so will
+    /// assignments (B4) and the import (B7): two reporting lines changed at once could loop, and a head could move away from its unit.
     /// </summary>
     /// <remarks>It needs a transaction (<c>Database.BeginTransactionAsync</c>): Postgres releases the lock when the transaction ends.</remarks>
     public static async Task LockAsync(this OrganizationDbContext db, TenantId tenant, CancellationToken ct)
@@ -31,7 +32,7 @@ internal static class OrgStructure
 
     /// <summary>Whether another active unit of the tenant has <paramref name="code"/>, whatever the case.</summary>
     /// <param name="db">The module's context.</param>
-    /// <param name="code">A valid code (<see cref="OrgUnit.IsValidCode"/>), whose letters are ASCII.</param>
+    /// <param name="code">A valid code (<see cref="OrgTextRules.IsValidCode"/>), whose letters are ASCII.</param>
     /// <param name="except">The unit whose own code doesn't count, when it changes its code.</param>
     /// <param name="ct">Cancels the query.</param>
     public static Task<bool> IsCodeTakenAsync(this OrganizationDbContext db, string code, OrgUnitId? except, CancellationToken ct)
@@ -48,6 +49,55 @@ internal static class OrgStructure
     /// <summary>Whether an active unit has <paramref name="unit"/> as its parent.</summary>
     public static Task<bool> HasActiveSubUnitAsync(this OrganizationDbContext db, OrgUnitId unit, CancellationToken ct) =>
         db.OrgUnits.AnyAsync(child => child.ParentId == unit && child.Status == OrgUnitStatus.Active, ct);
+
+    /// <summary>Whether an active position is in <paramref name="unit"/> (B3).</summary>
+    public static Task<bool> HasActivePositionAsync(this OrganizationDbContext db, OrgUnitId unit, CancellationToken ct) =>
+        db.Positions.AnyAsync(position => position.UnitId == unit && position.Status == PositionStatus.Active, ct);
+
+    /// <summary>Whether another active position of the tenant has <paramref name="code"/>, whatever the case (B3).</summary>
+    /// <param name="db">The module's context.</param>
+    /// <param name="code">A valid code (<see cref="OrgTextRules.IsValidCode"/>), whose letters are ASCII.</param>
+    /// <param name="except">The position whose own code doesn't count, when it changes its code.</param>
+    /// <param name="ct">Cancels the query.</param>
+    public static Task<bool> IsPositionCodeTakenAsync(this OrganizationDbContext db, string code, PositionId? except, CancellationToken ct)
+    {
+        // As IsCodeTakenAsync: lower(code), which the unique index on (tenant_id, lower(code)) answers.
+        var key = code.ToLowerInvariant();
+#pragma warning disable CA1304, CA1311, CA1862
+        return db.Positions.AnyAsync(
+            position => position.Status == PositionStatus.Active && position.Id != except && position.Code.ToLower() == key, ct);
+#pragma warning restore CA1304, CA1311, CA1862
+    }
+
+    /// <summary>Whether an active position reports to <paramref name="position"/> (B3).</summary>
+    public static Task<bool> HasActiveReportAsync(this OrganizationDbContext db, PositionId position, CancellationToken ct) =>
+        db.Positions.AnyAsync(report => report.ReportsToId == position && report.Status == PositionStatus.Active, ct);
+
+    /// <summary>
+    /// <paramref name="start"/> and every position above it, by following the reporting lines up: what a position that would report to
+    /// <paramref name="start"/> must not be, or the line would loop (B3). One query, whatever the chain's length.
+    /// </summary>
+    /// <param name="db">The module's context.</param>
+    /// <param name="tenant">The tenant, matched as well as row-level security matches it: the statement bypasses EF Core's query filter.</param>
+    /// <param name="start">The position to start from.</param>
+    /// <param name="ct">Cancels the query.</param>
+    public static async Task<IReadOnlyCollection<PositionId>> ReportingChainAsync(
+        this OrganizationDbContext db, TenantId tenant, PositionId start, CancellationToken ct)
+    {
+        // UNION, not UNION ALL: a row met twice ends the walk, so even a loop in the data can't make it run forever.
+        var ids = await db.Database.SqlQuery<Guid>(
+            $"""
+            WITH RECURSIVE chain (id, reports_to_id) AS (
+                SELECT id, reports_to_id FROM organization.positions WHERE tenant_id = {tenant.Value} AND id = {start.Value}
+                UNION
+                SELECT above.id, above.reports_to_id
+                FROM organization.positions above JOIN chain ON above.id = chain.reports_to_id
+                WHERE above.tenant_id = {tenant.Value}
+            )
+            SELECT id AS "Value" FROM chain
+            """).ToListAsync(ct);
+        return ids.Select(PositionId.From).ToHashSet();
+    }
 
     /// <summary>
     /// Rewrites the paths of the subtree at <paramref name="from"/>, the unit itself included, so that it hangs at <paramref name="to"/>:

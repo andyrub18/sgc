@@ -15,7 +15,7 @@ using Sgc.Shared.Infrastructure.Tenancy;
 namespace Sgc.Modules.Organization.Features.Units;
 
 /// <summary>
-/// <c>POST /api/v1/organization/units/{id}/archive</c>: archives an org unit that has no active sub-unit (Phase 1 task B2).
+/// <c>POST /api/v1/organization/units/{id}/archive</c>: archives an org unit that has no active sub-unit or position (Phase 1 tasks B2, B3).
 /// Nothing is deleted: later phases point to units. It publishes <c>OrgUnitArchived</c>, which the audit log records.
 /// </summary>
 internal static class ArchiveUnit
@@ -54,9 +54,9 @@ internal static class ArchiveUnit
             return OrganizationErrors.UnitNotFound.ToProblem();
         }
 
-        // B3 adds the unit's active positions to what keeps it from being archived.
         var hasActiveSubUnit = await db.HasActiveSubUnitAsync(id, ct);
-        if (unit.Archive(hasActiveSubUnit, userId, clock.GetUtcNow()).Error is { } error)
+        var hasActivePosition = await db.HasActivePositionAsync(id, ct);
+        if (unit.Archive(hasActiveSubUnit, hasActivePosition, userId, clock.GetUtcNow()).Error is { } error)
         {
             return error.ToProblem();
         }
