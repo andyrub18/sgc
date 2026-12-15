@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Sgc.Modules.Identity.Infrastructure;
 
 namespace Sgc.IntegrationTests.Identity;
 
@@ -98,7 +99,7 @@ public sealed class DevRealmTests
     {
         var users = Root.GetProperty("users").EnumerateArray().ToDictionary(user => user.GetProperty("username").GetString()!);
 
-        Assert.Equal(["admin@demo.test", "author@demo.test", "reader@demo.test"], users.Keys.Order());
+        Assert.Equal(["admin@demo.test", "author@demo.test", "outsider@demo.test", "reader@demo.test"], users.Keys.Order());
         foreach (var (username, user) in users)
         {
             Assert.Equal(username, user.GetProperty("email").GetString());
@@ -111,6 +112,26 @@ public sealed class DevRealmTests
 
         var admins = users.Where(user => user.Value.GetProperty("realmRoles").EnumerateArray().Any(role => role.GetString() == "sgc-admin")).Select(user => user.Key);
         Assert.Equal(["admin@demo.test"], admins);
+    }
+
+    // Phase 1 task D1 (ADR-0027): Identity's seeder keys the accounts SGC knows on the ids the file gives them, so the file and the seeder
+    // must agree. Keycloak keeps them on import (DevRealmImportTests). The outsider is an account SGC never knows.
+    [Fact]
+    public void EachUser_HasAFixedId_AndTheAccountsSgcKnows_AreTheSeedersWithTheirIdsAndNames_ButNotTheOutsider()
+    {
+        var users = Root.GetProperty("users").EnumerateArray().ToList();
+        var ids = users.Select(user => user.GetProperty("id").GetString()!).ToList();
+        Assert.All(ids, id => Assert.True(Guid.TryParseExact(id, "D", out var guid) && guid.ToString() == id, $"'{id}' isn't a lowercase UUID."));
+        Assert.Equal(ids.Count, ids.Distinct().Count());
+
+        var known = users
+            .Where(user => user.GetProperty("username").GetString() != "outsider@demo.test")
+            .Select(user => new DevelopmentAccount(
+                user.GetProperty("id").GetString()!,
+                user.GetProperty("email").GetString()!,
+                $"{user.GetProperty("firstName").GetString()} {user.GetProperty("lastName").GetString()}"));
+        Assert.Equal(DevelopmentUsersSeeder.Accounts.OrderBy(account => account.Email), known.OrderBy(account => account.Email));
+        Assert.DoesNotContain(DevelopmentUsersSeeder.Accounts, account => account.Email == "outsider@demo.test");
     }
 
     /// <summary>

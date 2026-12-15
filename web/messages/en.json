@@ -130,7 +130,7 @@
   "audit_action_identity_user_signed_in": "Sign-in",
   "audit_action_identity_user_signed_out": "Sign-out",
   "audit_action_tenancy_branding_changed": "Branding changed",
-  "audit_firstSignIn": "First sign-in: account created",
+  "audit_firstSignIn": "First sign-in",
   "audit_system": "System",
   "audit_empty": "No entries yet.",
   "audit_noAccess": "You don't have access to the audit log.",

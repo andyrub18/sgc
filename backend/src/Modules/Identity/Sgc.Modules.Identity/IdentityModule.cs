@@ -40,7 +40,8 @@ public static class IdentityModule
     /// <item>authorization, with the Phase 0 permission resolver (D4, ADR-0007), and the module's permissions in the catalog, with their reach (D5, ADR-0028);</item>
     /// <item>users, signed in to the request's tenant and created at their first sign-in, and their preferences (D3).
     /// <c>GET /bff/user</c> also returns the tenant's branding, which it asks the Tenancy module for, and the user's permissions (D5);</item>
-    /// <item><see cref="IIdentityQueries"/>, for the other modules: the session's user id (E3), and a user's display name (F2b).</item>
+    /// <item><see cref="IIdentityQueries"/>, for the other modules: the session's user id (E3), and a user's display name (F2b);</item>
+    /// <item>in Development, the development realm's accounts as users of the development tenant, before they sign in (Phase 1 task D1).</item>
     /// </list>
     /// </summary>
     public static IServiceCollection AddIdentityModule(this IServiceCollection services, IConfiguration configuration)
@@ -60,6 +61,9 @@ public static class IdentityModule
         services.AddScoped<SignOutUser>();
         services.AddScoped<IIdentityQueries, IdentityQueries>();
         services.AddRequestValidators(typeof(IdentityModule).Assembly);
+
+        // The development realm's accounts, as users of the development tenant before they sign in (Phase 1 task D1). Development only.
+        services.AddDevelopmentTenantSeeder<DevelopmentUsersSeeder>();
         return services;
     }
 

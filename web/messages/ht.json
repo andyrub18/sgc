@@ -130,7 +130,7 @@
   "audit_action_identity_user_signed_in": "Koneksyon",
   "audit_action_identity_user_signed_out": "Dekoneksyon",
   "audit_action_tenancy_branding_changed": "Imaj mak la chanje",
-  "audit_firstSignIn": "Premye koneksyon: kont lan kreye",
+  "audit_firstSignIn": "Premye koneksyon",
   "audit_system": "Sistèm",
   "audit_empty": "Poko gen antre.",
   "audit_noAccess": "Ou pa gen aksè nan jounal odit la.",

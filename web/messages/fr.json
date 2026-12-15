@@ -130,7 +130,7 @@
   "audit_action_identity_user_signed_in": "Connexion",
   "audit_action_identity_user_signed_out": "Déconnexion",
   "audit_action_tenancy_branding_changed": "Image de marque modifiée",
-  "audit_firstSignIn": "Première connexion : compte créé",
+  "audit_firstSignIn": "Première connexion",
   "audit_system": "Système",
   "audit_empty": "Aucune entrée pour l'instant.",
   "audit_noAccess": "Vous n'avez pas accès au journal d'audit.",

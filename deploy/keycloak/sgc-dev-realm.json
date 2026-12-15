@@ -79,6 +79,7 @@
   ],
   "users": [
     {
+      "id": "e2fa9f93-5e25-445e-9846-865267574955",
       "username": "admin@demo.test",
       "email": "admin@demo.test",
       "emailVerified": true,
@@ -89,6 +90,7 @@
       "realmRoles": ["default-roles-sgc-dev", "sgc-admin"]
     },
     {
+      "id": "9fe88cdb-9e58-4d5c-9b26-f0d93fa2b63a",
       "username": "author@demo.test",
       "email": "author@demo.test",
       "emailVerified": true,
@@ -99,10 +101,22 @@
       "realmRoles": ["default-roles-sgc-dev"]
     },
     {
+      "id": "866002c3-8a7f-4b73-99be-63377e50cd23",
       "username": "reader@demo.test",
       "email": "reader@demo.test",
       "emailVerified": true,
       "firstName": "Lecteur",
+      "lastName": "Démo",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "sgc-dev-2026", "temporary": false }],
+      "realmRoles": ["default-roles-sgc-dev"]
+    },
+    {
+      "id": "50bd5305-e67f-4bd8-ae95-dcea6b000961",
+      "username": "outsider@demo.test",
+      "email": "outsider@demo.test",
+      "emailVerified": true,
+      "firstName": "Externe",
       "lastName": "Démo",
       "enabled": true,
       "credentials": [{ "type": "password", "value": "sgc-dev-2026", "temporary": false }],

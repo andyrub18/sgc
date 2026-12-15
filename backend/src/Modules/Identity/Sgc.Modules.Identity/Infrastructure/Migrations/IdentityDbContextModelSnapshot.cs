@@ -18,7 +18,7 @@ namespace Sgc.Modules.Identity.Infrastructure.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("identity")
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63)
                 .HasAnnotation("WolverineEnabled", "true");
 
@@ -72,7 +72,7 @@ namespace Sgc.Modules.Identity.Infrastructure.Migrations
                         .HasColumnType("character varying(512)")
                         .HasColumnName("issuer");
 
-                    b.Property<DateTimeOffset>("LastSignedInAt")
+                    b.Property<DateTimeOffset?>("LastSignedInAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_signed_in_at");
 

@@ -408,10 +408,17 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
 
 ### D. Users and invitations ([ADR-0027](../adr/0027-keycloak-sends-the-invitation.md), [ADR-0006](../adr/0006-authentication-keycloak-oidc-bff.md))
 
-- [ ] **D1 Development users exist before they sign in.** The dev realm gives `admin@demo.test`, `author@demo.test` and `reader@demo.test` fixed ids,
+- [x] **D1 Development users exist before they sign in.** The dev realm gives `admin@demo.test`, `author@demo.test` and `reader@demo.test` fixed ids,
   and gains `outsider@demo.test`, which SGC never knows. Identity's seeder creates the three local users, `Active`, keyed by the issuer and those ids (A2).
   - **Done when:** on an empty database, the administrator's first sign-in finds the seeded user and creates none.
   - **Tests:** `KeycloakFixture` shows that a realm imported at startup keeps the ids of the file (ADR-0027 left this untested); the seeder run twice changes nothing.
+
+  *Done: `DevelopmentUsersSeeder` (Identity, `IDevelopmentTenantSeeder`) keys the users on `IdentityProvider:Authority`, the issuer Keycloak's tokens carry,
+  and on the realm file's ids, which `DevRealmTests` checks against its list. It keeps a user it finds as it is. `User.CreateActive` makes them;
+  `LastSignedInAt` becomes optional, since they haven't signed in yet, as D3's invited users won't have.
+  Decisions approved with the plan (2026-12-15): seeding raises no audit fact, since nobody acts; a first sign-in is one by a user who never signed in
+  before, whether it creates them or finds them, so the administrator's first sign-in still reads `firstSignIn`. Until D4, `outsider@demo.test`'s
+  first sign-in still creates a user. A developer's existing volumes keep users keyed on Keycloak's earlier ids: the README says to delete both.*
 - [ ] **D2 The identity provider's admin port.** `IIdentityProviderAdmin` in Identity: create a user or find one by email, send the set-up email,
   enable and disable a user, end a user's sessions. One adapter calls Keycloak's Admin REST API with `HttpClient`, with no package
   ([ADR-0013](../adr/0013-ports-and-adapters-for-deployment-parity.md)).
