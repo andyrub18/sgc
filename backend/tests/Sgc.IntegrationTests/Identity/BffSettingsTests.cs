@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Sgc.Modules.Identity;
+using Sgc.Shared.Infrastructure.Persistence;
 
 namespace Sgc.IntegrationTests.Identity;
 
@@ -74,6 +75,10 @@ public sealed class BffSettingsTests
         builder.Logging.ClearProviders();
         builder.Configuration.AddInMemoryCollection(settings);
         builder.Services.AddIdentityModule(builder.Configuration);
+
+        // In Development, Identity's seeder adds its users to the development tenant (Phase 1 task D1), and a Host without that tenant
+        // refuses to start (A2). This Host has no database: only its settings are under test.
+        builder.Services.Remove(builder.Services.Single(descriptor => descriptor.ImplementationType == typeof(DevelopmentTenantSeeding)));
         return builder.Build();
     }
 }

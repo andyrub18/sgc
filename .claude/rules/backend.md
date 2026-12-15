@@ -223,6 +223,11 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
   and signs requests in as `TestUser.Admin()` or `TestUser.Reader()`. It doesn't add `AddIdentityModule`, whose resolver would be a second one.
   `BffHost` runs the Audit module too, so both append real audit entries (`AuditEntriesAsync`). With `RecordEvents`, recording handlers run beside the audit module's
   and fill `RecordedEvents`.
+  `BffHost` and `HostFactory` start in Development, so Identity's `DevelopmentUsersSeeder` adds the realm's `admin`, `author` and `reader@demo.test`
+  to the tenant before anyone signs in (Phase 1 task D1), keyed by the configured issuer and the realm file's fixed ids, with no audit fact.
+  Their first sign-in finds them. `outsider@demo.test` is the realm's account that SGC doesn't know. A test that counts users counts the seeded ones too.
+  A Development host without the development tenant, built without a database (`BffSettingsTests`) or for a missing tenant (`HostPipelineTests`),
+  removes `DevelopmentTenantSeeding` from its services: otherwise it refuses to start (A2).
   `HostFactory` (`RealHost/`) starts the real Host instead (`Program.cs`, through `WebApplicationFactory`) and keeps its cookie and OpenID Connect:
   a request with the test headers is signed in, any other one meets the real cookie scheme.
 

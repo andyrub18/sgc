@@ -4,8 +4,9 @@ using Sgc.Shared.Kernel;
 namespace Sgc.Modules.Identity.Domain;
 
 /// <summary>
-/// A person with a login, in one tenant (docs/vision.md). Created at the first sign-in (ADR-0006, JIT provisioning) and found again by the
-/// identity provider's (issuer, subject), never by email. Identity stays in the provider: the email and the name are copied from it at each sign-in.
+/// A person with a login, in one tenant (docs/vision.md). Created at the first sign-in (ADR-0006, JIT provisioning), or before it for the
+/// development accounts (Phase 1 task D1), and found again by the identity provider's (issuer, subject), never by email.
+/// Identity stays in the provider: the email and the name are copied from it at each sign-in.
 /// Everything business-related (preferences, status, and later positions and roles) lives here.
 /// </summary>
 /// <remarks>
@@ -65,8 +66,8 @@ internal sealed class User : AggregateRoot, ITenantOwned
 
     public UserStatus Status { get; private set; }
 
-    /// <summary>When the user last signed in.</summary>
-    public DateTimeOffset LastSignedInAt { get; private set; }
+    /// <summary>When the user last signed in; <see langword="null"/> until their first sign-in.</summary>
+    public DateTimeOffset? LastSignedInAt { get; private set; }
 
     /// <summary>The user's first sign-in in the tenant: creates them, active, and raises <see cref="UserSignedIn"/> as a first sign-in.</summary>
     /// <param name="issuer">The ID token's <c>iss</c>.</param>
@@ -85,13 +86,37 @@ internal sealed class User : AggregateRoot, ITenantOwned
             Status = UserStatus.Active,
         };
 
-        user.Record(email, name, now, firstSignIn: true);
+        user.Record(email, name, now);
         return user;
     }
 
     /// <summary>
-    /// A later sign-in: copies the provider's email and name, and raises <see cref="UserSignedIn"/>. A deactivated user is refused,
-    /// and nothing changes.
+    /// A user who may sign in without an invitation, before they ever have: active, with the provider's email and name as they are known.
+    /// Nobody acts, so nothing is raised: the user's first sign-in raises <see cref="UserSignedIn"/> as a first sign-in.
+    /// The development accounts are created this way (Phase 1 task D1, ADR-0027).
+    /// </summary>
+    /// <param name="issuer">The provider that will sign the user in: its tokens' <c>iss</c>.</param>
+    /// <param name="subject">The user's id at the provider: its tokens' <c>sub</c>.</param>
+    /// <param name="email">The address the provider has for the user, if any.</param>
+    /// <param name="name">The name the provider has for the user, if any.</param>
+    /// <exception cref="ArgumentException">The issuer or the subject is empty or too long.</exception>
+    public static User CreateActive(string issuer, string subject, string? email, string? name)
+    {
+        var user = new User
+        {
+            Id = UserId.New(),
+            Issuer = Required(issuer, IssuerMaxLength, nameof(issuer)),
+            Subject = Required(subject, SubjectMaxLength, nameof(subject)),
+            Status = UserStatus.Active,
+        };
+
+        user.CopyProfile(email, name);
+        return user;
+    }
+
+    /// <summary>
+    /// A sign-in of a user SGC knows: copies the provider's email and name, and raises <see cref="UserSignedIn"/>, as a first sign-in when they
+    /// never signed in before. A deactivated user is refused, and nothing changes.
     /// </summary>
     public Result SignIn(string? email, string? name, DateTimeOffset now)
     {
@@ -100,7 +125,7 @@ internal sealed class User : AggregateRoot, ITenantOwned
             return IdentityErrors.UserDeactivated;
         }
 
-        Record(email, name, now, firstSignIn: false);
+        Record(email, name, now);
         return Result.Success();
     }
 
@@ -126,13 +151,19 @@ internal sealed class User : AggregateRoot, ITenantOwned
         TourCompleted = tourCompleted ?? TourCompleted;
     }
 
-    private void Record(string? email, string? name, DateTimeOffset now, bool firstSignIn)
+    private void Record(string? email, string? name, DateTimeOffset now)
+    {
+        var firstSignIn = LastSignedInAt is null;
+        CopyProfile(email, name);
+        LastSignedInAt = now;
+        Raise(new UserSignedIn(Id, now, firstSignIn));
+    }
+
+    private void CopyProfile(string? email, string? name)
     {
         // An address longer than SMTP allows can't receive mail: keep none rather than refuse the sign-in.
         Email = email?.Trim() is { Length: > 0 and <= EmailMaxLength } trimmed ? trimmed : null;
         DisplayName = Truncate(name?.Trim() is { Length: > 0 } trimmedName ? trimmedName : Email ?? Subject, DisplayNameMaxLength);
-        LastSignedInAt = now;
-        Raise(new UserSignedIn(Id, now, firstSignIn));
     }
 
     private static string Required(string value, int maxLength, string parameter)

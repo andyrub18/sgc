@@ -44,7 +44,8 @@ public interface IIdentityQueries
     /// </summary>
     /// <remarks>
     /// An address usually names one user. It may name two: a user's address is the one the identity provider sent at their last sign-in,
-    /// so one who changed it there, and hasn't signed in since, keeps the old one, which another user may have now. The caller decides what that means.
+    /// or the one they were created with if they haven't signed in yet (a development account, Phase 1 task D1), so one who changed it there,
+    /// and hasn't signed in since, keeps the old one, which another user may have now. The caller decides what that means.
     /// </remarks>
     /// <param name="emails">The addresses, trimmed or not. An address given twice, in any case, counts once; an empty one is ignored. No addresses, no query.</param>
     /// <param name="ct">Cancels the query.</param>

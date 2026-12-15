@@ -9,6 +9,7 @@ using Sgc.Modules.Audit.Contracts;
 using Sgc.Modules.Audit.Domain;
 using Sgc.Modules.Identity.Contracts.Events;
 using Sgc.Modules.Identity.Domain;
+using Sgc.Modules.Identity.Infrastructure;
 using Sgc.Modules.Identity.Infrastructure.Authentication;
 using Sgc.Shared.Infrastructure.Security;
 using Sgc.Shared.Kernel;
@@ -17,32 +18,39 @@ using static Sgc.IntegrationTests.Identity.KeycloakSignIn;
 namespace Sgc.IntegrationTests.Identity;
 
 /// <summary>
-/// Signing in to SGC (task D3, ADR-0006): the user is created at their first sign-in and found again by the provider's (issuer, subject),
+/// Signing in to SGC (task D3, ADR-0006): the user is found by the provider's (issuer, subject), or created at their first sign-in,
 /// the session gets <c>sgc:user_id</c> and <c>sgc:tenant_id</c>, and sign-in and sign-out publish their events in the tenant (ADR-0005, ADR-0014).
 /// </summary>
+/// <remarks>
+/// <see cref="BffHost"/> starts in Development, so Identity's seeder adds the realm's accounts to the tenant before anyone signs in (Phase 1 task D1):
+/// <c>admin</c>, <c>author</c> and <c>reader@demo.test</c> are found at their first sign-in. <c>outsider@demo.test</c> is the account SGC doesn't know,
+/// which its first sign-in creates until task D4 refuses it.
+/// </remarks>
 [Collection(WithKeycloak.Name)]
 public sealed class UserSignInTests(RolesDatabase roles, KeycloakFixture keycloak)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task TheFirstSignIn_CreatesTheUser_AndPutsTheirIdsInTheSession()
+    public async Task TheFirstSignIn_OfAUserSgcDoesntKnow_CreatesThem_AndPutsTheirIdsInTheSession()
     {
         await using var host = await StartHostAsync();
         using var browser = host.Browser();
         var before = host.Clock.GetUtcNow();
+        var seeded = await host.UsersAsync();
 
-        await SignInAsync(browser, "admin@demo.test");
+        await SignInAsync(browser, "outsider@demo.test");
 
-        var user = Assert.Single(await host.UsersAsync());
+        var user = await UserAsync(host, "outsider@demo.test");
+        Assert.Equal(seeded.Count + 1, (await host.UsersAsync()).Count);
         var ticket = host.ReadSessionTicket(browser);
         Assert.Equal(host.TenantId, user.TenantId);
         Assert.Equal(keycloak.Authority, user.Issuer);
         Assert.Equal(JwtPayload(ticket.Properties.GetTokenValue("id_token")!).GetProperty("sub").GetString(), user.Subject);
-        Assert.Equal("admin@demo.test", user.Email);
-        Assert.Equal("Admin Démo", user.DisplayName);
+        Assert.Equal("outsider@demo.test", user.Email);
+        Assert.Equal("Externe Démo", user.DisplayName);
         Assert.Equal(UserStatus.Active, user.Status);
-        Assert.InRange(user.LastSignedInAt, before.AddMilliseconds(-1), host.Clock.GetUtcNow()); // Postgres keeps microseconds
+        Assert.InRange(user.LastSignedInAt!.Value, before.AddMilliseconds(-1), host.Clock.GetUtcNow()); // Postgres keeps microseconds
         Assert.Equal(user.Id.ToString(), ticket.Principal.FindFirstValue(SgcClaimTypes.UserId));
         Assert.Equal(host.TenantId.ToString(), ticket.Principal.FindFirstValue(SgcClaimTypes.TenantId));
 
@@ -51,11 +59,35 @@ public sealed class UserSignInTests(RolesDatabase roles, KeycloakFixture keycloa
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await ReadJsonAsync(response);
         Assert.Equal(user.Id.ToString(), body.GetProperty("id").GetString());
-        Assert.Equal("Admin Démo", body.GetProperty("displayName").GetString());
-        Assert.Equal("admin@demo.test", body.GetProperty("email").GetString());
+        Assert.Equal("Externe Démo", body.GetProperty("displayName").GetString());
+        Assert.Equal("outsider@demo.test", body.GetProperty("email").GetString());
         Assert.Equal(JsonValueKind.Null, body.GetProperty("locale").ValueKind);
         Assert.Equal(JsonValueKind.Null, body.GetProperty("theme").ValueKind);
         Assert.False(body.GetProperty("tourCompleted").GetBoolean());
+    }
+
+    // Phase 1 task D1: on an empty database, the realm's accounts are users before they sign in, keyed by the realm file's fixed ids,
+    // and the administrator's first sign-in finds the seeded user and creates none.
+    [Fact]
+    public async Task ADevelopmentAccount_IsAUserBeforeItSignsIn_AndItsFirstSignInFindsIt_AndCreatesNone()
+    {
+        await using var host = await StartHostAsync();
+        var seeded = await host.UsersAsync();
+        Assert.Equal(
+            DevelopmentUsersSeeder.Accounts.Select(account => (keycloak.Authority, account.Subject, (string?)account.Email, account.Name)).Order(),
+            seeded.Select(user => (user.Issuer, user.Subject, user.Email, user.DisplayName)).Order());
+        Assert.All(seeded, user => Assert.Equal((UserStatus.Active, (DateTimeOffset?)null), (user.Status, user.LastSignedInAt)));
+        var admin = seeded.Single(user => user.Email == "admin@demo.test");
+        using var browser = host.Browser();
+
+        await SignInAsync(browser, "admin@demo.test");
+
+        var ticket = host.ReadSessionTicket(browser);
+        Assert.Equal(admin.Subject, JwtPayload(ticket.Properties.GetTokenValue("id_token")!).GetProperty("sub").GetString());
+        Assert.Equal(admin.Id.ToString(), ticket.Principal.FindFirstValue(SgcClaimTypes.UserId));
+        var users = await host.UsersAsync();
+        Assert.Equal(seeded.Select(user => user.Id.Value).Order(), users.Select(user => user.Id.Value).Order());
+        Assert.NotNull(users.Single(user => user.Id == admin.Id).LastSignedInAt);
     }
 
     [Fact]
@@ -67,14 +99,16 @@ public sealed class UserSignInTests(RolesDatabase roles, KeycloakFixture keycloa
             await SignInAsync(first, "author@demo.test");
         }
 
-        var created = Assert.Single(await host.UsersAsync());
+        var before = await UserAsync(host, "author@demo.test");
+        var count = (await host.UsersAsync()).Count;
 
         using var second = host.Browser();
         await SignInAsync(second, "author@demo.test");
 
-        var user = Assert.Single(await host.UsersAsync());
-        Assert.Equal(created.Id, user.Id);
-        Assert.True(user.LastSignedInAt > created.LastSignedInAt);
+        var user = await UserAsync(host, "author@demo.test");
+        Assert.Equal(count, (await host.UsersAsync()).Count);
+        Assert.Equal(before.Id, user.Id);
+        Assert.True(user.LastSignedInAt > before.LastSignedInAt);
         Assert.Equal(user.Id.ToString(), host.ReadSessionTicket(second).Principal.FindFirstValue(SgcClaimTypes.UserId));
     }
 
@@ -82,13 +116,17 @@ public sealed class UserSignInTests(RolesDatabase roles, KeycloakFixture keycloa
     public async Task EachUser_GetsTheirOwnRecord()
     {
         await using var host = await StartHostAsync();
-        foreach (var username in (string[])["admin@demo.test", "author@demo.test", "reader@demo.test"])
+        string[] usernames = ["admin@demo.test", "author@demo.test", "outsider@demo.test", "reader@demo.test"];
+        foreach (var username in usernames)
         {
             using var browser = host.Browser();
             await SignInAsync(browser, username);
         }
 
-        Assert.Equal(["admin@demo.test", "author@demo.test", "reader@demo.test"], (await host.UsersAsync()).Select(user => user.Email).Order());
+        var users = await host.UsersAsync();
+        Assert.Equal(usernames, users.Select(user => user.Email).Order());
+        Assert.Equal(usernames.Length, users.Select(user => user.Subject).Distinct().Count());
+        Assert.All(users, user => Assert.NotNull(user.LastSignedInAt));
     }
 
     // ADR-0005 (C7 note): FindFirst returns the first match, so an sgc:* claim from the provider would be read as SGC's own.
@@ -105,7 +143,7 @@ public sealed class UserSignInTests(RolesDatabase roles, KeycloakFixture keycloa
         var ticket = host.ReadSessionTicket(browser);
         var idToken = JwtPayload(ticket.Properties.GetTokenValue("id_token")!);
         Assert.True(idToken.TryGetProperty("sgc:tenant_id", out _), "Keycloak sent the claim.");
-        var user = Assert.Single(await host.UsersAsync());
+        var user = await UserAsync(host, "reader@demo.test");
         Assert.Equal([host.TenantId.ToString()], ticket.Principal.FindAll(SgcClaimTypes.TenantId).Select(claim => claim.Value));
         Assert.Equal([user.Id.ToString()], ticket.Principal.FindAll(SgcClaimTypes.UserId).Select(claim => claim.Value));
     }
@@ -118,10 +156,11 @@ public sealed class UserSignInTests(RolesDatabase roles, KeycloakFixture keycloa
 
         await host.TrackAsync(() => SignInAsync(browser, "reader@demo.test"));
 
-        var user = Assert.Single(await host.UsersAsync());
+        // The reader was seeded (D1), which raised nothing, and had never signed in: this is their first sign-in.
+        var user = await UserAsync(host, "reader@demo.test");
         var (signedIn, signInTenant, signInOrigin) = Assert.Single(host.Events.Handled);
         Assert.Equal(user.Id, Assert.IsType<UserSignedIn>(signedIn).UserId);
-        Assert.Equal(user.LastSignedInAt, ((UserSignedIn)signedIn).OccurredAt, TimeSpan.FromMilliseconds(1));
+        Assert.Equal(user.LastSignedInAt!.Value, ((UserSignedIn)signedIn).OccurredAt, TimeSpan.FromMilliseconds(1));
         Assert.True(((UserSignedIn)signedIn).FirstSignIn);
         Assert.Equal(host.TenantId, signInTenant);
         Assert.Equal(("127.0.0.1", TestBrowser.UserAgent), (signInOrigin.IpAddress, signInOrigin.UserAgent)); // the sign-in callback's origin (ADR-0022)
@@ -176,7 +215,7 @@ public sealed class UserSignInTests(RolesDatabase roles, KeycloakFixture keycloa
         });
 
         // Nothing deactivates a user before Phase 1, so the row is changed directly, as the superuser.
-        var user = Assert.Single(await host.UsersAsync());
+        var user = await UserAsync(host, "reader@demo.test");
         await PostgresFixture.ExecuteAsync(host.Database.Superuser, $"UPDATE identity.users SET status = 'Deactivated' WHERE id = '{user.Id}'", Ct);
 
         using var browser = host.Browser();
@@ -190,7 +229,7 @@ public sealed class UserSignInTests(RolesDatabase roles, KeycloakFixture keycloa
 
         Assert.Null(browser.Cookie("__Host-sgc"));
         Assert.Single(host.Events.Handled); // the first sign-in's: a refused one publishes nothing
-        Assert.Equal(user.LastSignedInAt, Assert.Single(await host.UsersAsync()).LastSignedInAt);
+        Assert.Equal(user.LastSignedInAt, (await UserAsync(host, "reader@demo.test")).LastSignedInAt);
     }
 
     // SessionCookieEvents: every session since D3 has both claims, so a session without them (one started before D3) ends.
@@ -229,8 +268,10 @@ public sealed class UserSignInTests(RolesDatabase roles, KeycloakFixture keycloa
         await using var demo = await StartHostAsync();
         using var browser = demo.Browser();
         await SignInAsync(browser, "admin@demo.test");
+        var admin = await UserAsync(demo, "admin@demo.test");
 
-        // The same database with a second tenant, and a Host whose requests resolve to it.
+        // The same database with a second tenant, and a Host whose requests resolve to it. It seeds the realm's accounts there too,
+        // as users of its own: the same (issuer, subject) is another user in another tenant (ADR-0006).
         await using var other = await StartHostAsync(new BffHostOptions { Database = demo.Database, TenantSlug = "other" });
         Assert.NotEqual(demo.TenantId, other.TenantId);
         browser.HostAddress = other.Address;
@@ -245,8 +286,8 @@ public sealed class UserSignInTests(RolesDatabase roles, KeycloakFixture keycloa
             Assert.Equal("identity.user.not_found", (await ReadProblemAsync(preferences, 404)).GetProperty("code").GetString());
         }
 
-        Assert.Empty(await other.UsersAsync());
-        Assert.Null(Assert.Single(await demo.UsersAsync()).Theme);
+        Assert.DoesNotContain(admin.Id, (await other.UsersAsync()).Select(user => user.Id));
+        Assert.Null((await UserAsync(demo, "admin@demo.test")).Theme);
     }
 
     // ADR-0005, second layer: raw SQL as sgc_app sees only the rows of the tenant that its connection names, and none without one.
@@ -265,7 +306,8 @@ public sealed class UserSignInTests(RolesDatabase roles, KeycloakFixture keycloa
             Ct);
 
         Assert.Equal([(true, true)], table);
-        Assert.Equal(1, await CountUsersAsync(host.Database.App, host.TenantId.ToString()));
+        Assert.Equal((await host.UsersAsync()).Count, await CountUsersAsync(host.Database.App, host.TenantId.ToString()));
+        Assert.NotEqual(0, await CountUsersAsync(host.Database.App, host.TenantId.ToString()));
         Assert.Equal(0, await CountUsersAsync(host.Database.App, Guid.NewGuid().ToString()));
         Assert.Equal(0, await CountUsersAsync(host.Database.App, tenant: null));
     }
@@ -292,6 +334,8 @@ public sealed class UserSignInTests(RolesDatabase roles, KeycloakFixture keycloa
         var connection = new NpgsqlConnectionStringBuilder(connectionString) { Options = tenant is null ? null : $"-c app.tenant_id={tenant}" };
         return (await PostgresFixture.QueryAsync(connection.ConnectionString, "SELECT count(*) FROM identity.users", reader => reader.GetInt64(0), Ct)).Single();
     }
+
+    private static async Task<User> UserAsync(BffHost host, string email) => (await host.UsersAsync()).Single(user => user.Email == email);
 
     private Task<BffHost> StartHostAsync(BffHostOptions? options = null) => BffHost.StartAsync(roles, keycloak, options);
 }

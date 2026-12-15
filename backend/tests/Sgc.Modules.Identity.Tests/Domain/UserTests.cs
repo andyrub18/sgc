@@ -56,6 +56,53 @@ public sealed class UserTests
             events);
     }
 
+    // Phase 1 task D1: the development accounts exist before they sign in.
+    [Fact]
+    public void CreateActive_IsAnActiveUser_WithTheProvidersValues_WhoNeverSignedIn_AndRaisesNothing()
+    {
+        var user = User.CreateActive(Issuer, Subject, " ada@example.test ", "Ada Lovelace");
+
+        Assert.Equal(
+            (Issuer, Subject, (string?)"ada@example.test", "Ada Lovelace", UserStatus.Active, (DateTimeOffset?)null),
+            (user.Issuer, user.Subject, user.Email, user.DisplayName, user.Status, user.LastSignedInAt));
+        Assert.Equal(((string?)null, (string?)null, false), (user.Locale, user.Theme, user.TourCompleted));
+        Assert.Empty(Events(user));
+        Assert.NotEqual(user.Id, User.CreateActive(Issuer, Subject, null, null).Id);
+    }
+
+    [Fact]
+    public void CreateActive_WithoutAName_IsShownByItsEmail_ElseItsSubject()
+    {
+        Assert.Equal("ada@example.test", User.CreateActive(Issuer, Subject, "ada@example.test", " ").DisplayName);
+        Assert.Equal(Subject, User.CreateActive(Issuer, Subject, null, null).DisplayName);
+    }
+
+    [Theory]
+    [InlineData("", Subject)]
+    [InlineData(Issuer, " ")]
+    public void CreateActive_RefusesAnEmptyIssuerOrSubject(string issuer, string subject)
+    {
+        Assert.ThrowsAny<ArgumentException>(() => User.CreateActive(issuer, subject, null, "Ada"));
+        Assert.Throws<ArgumentException>(() => User.CreateActive(Issuer, new string('a', User.SubjectMaxLength + 1), null, "Ada"));
+    }
+
+    // A first sign-in is one by a user who never signed in before, whether it creates them or finds them (D1).
+    [Fact]
+    public void TheFirstSignIn_OfAUserCreatedActive_IsAFirstSignIn_AndTheNextIsnt()
+    {
+        var user = User.CreateActive(Issuer, Subject, "ada@example.test", "Ada");
+        var later = _now.AddDays(1);
+
+        Assert.True(user.SignIn("ada@example.test", "Ada Lovelace", _now).IsSuccess);
+        Assert.True(user.SignIn("ada@example.test", "Ada Lovelace", later).IsSuccess);
+
+        Assert.Equal((later, "Ada Lovelace"), (user.LastSignedInAt, user.DisplayName));
+        var events = Events(user).Cast<UserSignedIn>().ToList();
+        Assert.Equal(
+            [new UserSignedIn(user.Id, _now, FirstSignIn: true) { FactId = events[0].FactId }, new UserSignedIn(user.Id, later, FirstSignIn: false) { FactId = events[1].FactId }],
+            events);
+    }
+
     [Fact]
     public void SignIn_KeepsThePreferences()
     {

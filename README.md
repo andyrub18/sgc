@@ -93,14 +93,18 @@ the API's own `http` profile.
 
 ### Development accounts
 
-Keycloak's development realm, `sgc-dev`, has three accounts. They all use the password `sgc-dev-2026`.
+Keycloak's development realm, `sgc-dev`, has four accounts. They all use the password `sgc-dev-2026`.
 These accounts and their password are for local development only. Never reuse them anywhere else.
 
-| Account | What it can do in Phase 0 |
+SGC knows the first three before they ever sign in: when the API starts, it adds them to the demo tenant as users,
+keyed by the fixed ids that the realm file gives them. Nobody invites a tenant's first users.
+
+| Account | What it can do |
 | --- | --- |
-| `admin@demo.test` | Everything (Keycloak realm role `sgc-admin`) |
+| `admin@demo.test` | Everything (Keycloak realm role `sgc-admin`, until Phase 1 brings roles assigned in SGC) |
 | `author@demo.test` | Read only, until Phase 1 brings roles assigned in SGC |
 | `reader@demo.test` | Read only |
+| `outsider@demo.test` | An account SGC doesn't know, for checking that it can't sign in. Until Phase 1 refuses users who weren't invited, its first sign-in still creates a user, who can read like `reader@demo.test` |
 
 Keycloak sends its emails, such as password resets, to Mailpit. Open Mailpit from the dashboard to read them.
 
@@ -111,6 +115,9 @@ The AppHost keeps them in its .NET user secrets, and the dashboard shows them un
 The data lives in the Docker volumes `sgc-postgres-data` and `sgc-keycloak-data`.
 If you clear the user secrets, delete both volumes too: the database roles, the Keycloak admin and the client secret stored there keep their old values.
 Keycloak imports the realm (`deploy/keycloak/sgc-dev-realm.json`) only when the realm doesn't exist yet, so after that file changes, delete `sgc-keycloak-data`.
+If the change touches the accounts' ids, as Phase 1 did when it fixed them, delete `sgc-postgres-data` too: the database would keep
+the users keyed on Keycloak's earlier ids beside the new ones, and the org chart's import would find two users for one address.
+To delete both, stop the AppHost, then run `docker volume rm sgc-postgres-data sgc-keycloak-data`.
 Keycloak listens on `http://localhost:8180`.
 
 ### Everyday commands

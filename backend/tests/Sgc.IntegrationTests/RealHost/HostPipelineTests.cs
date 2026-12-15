@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Sgc.IntegrationTests.Persistence;
+using Sgc.Shared.Infrastructure.Persistence;
 
 namespace Sgc.IntegrationTests.RealHost;
 
@@ -37,7 +38,15 @@ public sealed class HostPipelineTests(RolesDatabase roles) : IClassFixture<Roles
     public async Task WithoutItsTenant_TheHostIsAlive_AndAnswersEveryOtherRequest_WithTenantNotFound()
     {
         using var webRoot = new TestWebRoot();
-        await using var host = await HostFactory.StartAsync(roles, new HostFactoryOptions { TenantSlug = "missing", WebRoot = webRoot.Path });
+
+        // In Development, the Host first adds the development tenant's data (Phase 1, A2 and D1), and stops when that tenant is missing:
+        // without its seeders, it shows what any environment does without its tenant.
+        await using var host = await HostFactory.StartAsync(roles, new HostFactoryOptions
+        {
+            TenantSlug = "missing",
+            WebRoot = webRoot.Path,
+            ConfigureServices = services => services.Remove(services.Single(descriptor => descriptor.ImplementationType == typeof(DevelopmentTenantSeeding))),
+        });
 
         foreach (var path in (string[])["/health/live", "/health/ready"])
         {

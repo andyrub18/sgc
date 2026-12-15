@@ -17,7 +17,7 @@ public sealed class KeycloakFixture : IAsyncLifetime
     private const ushort HttpPort = 8080;
     private const ushort ManagementPort = 9000;
 
-    // Generated per run, for the Admin API calls of AddIdTokenClaimAsync only.
+    // Generated per run, for the Admin API calls of the tests only.
     private readonly string _adminPassword = Guid.NewGuid().ToString("N");
 
     public KeycloakFixture()
@@ -51,23 +51,9 @@ public sealed class KeycloakFixture : IAsyncLifetime
     /// </summary>
     public async Task<IAsyncDisposable> AddIdTokenClaimAsync(string name, string value, CancellationToken ct)
     {
-        var admin = new HttpClient { BaseAddress = new Uri(BaseAddress) };
+        var admin = await AdminClientAsync(ct);
         try
         {
-            using var token = await admin.PostAsync(
-                "/realms/master/protocol/openid-connect/token",
-                new FormUrlEncodedContent(
-                [
-                    KeyValuePair.Create("grant_type", "password"),
-                    KeyValuePair.Create("client_id", "admin-cli"),
-                    KeyValuePair.Create("username", "admin"),
-                    KeyValuePair.Create("password", _adminPassword),
-                ]),
-                ct);
-            token.EnsureSuccessStatusCode();
-            var accessToken = (await token.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("access_token").GetString();
-            admin.DefaultRequestHeaders.Authorization = new("Bearer", accessToken);
-
             var clients = await admin.GetFromJsonAsync<JsonElement>("/admin/realms/sgc-dev/clients?clientId=sgc-web", ct);
             using var created = await admin.PostAsJsonAsync(
                 $"/admin/realms/sgc-dev/clients/{clients[0].GetProperty("id").GetString()}/protocol-mappers/models",
@@ -97,7 +83,43 @@ public sealed class KeycloakFixture : IAsyncLifetime
         }
     }
 
+    /// <summary>The realm's users as Keycloak stores them, read through its Admin API: each one's id and username.</summary>
+    public async Task<IReadOnlyDictionary<string, string>> UserIdsByUsernameAsync(CancellationToken ct)
+    {
+        using var admin = await AdminClientAsync(ct);
+        var users = await admin.GetFromJsonAsync<JsonElement>("/admin/realms/sgc-dev/users?briefRepresentation=true&max=100", ct);
+        return users.EnumerateArray().ToDictionary(user => user.GetProperty("username").GetString()!, user => user.GetProperty("id").GetString()!);
+    }
+
     public ValueTask InitializeAsync() => new(Container.StartAsync());
+
+    // A client of the Admin API, signed in as the bootstrap administrator of the master realm.
+    private async Task<HttpClient> AdminClientAsync(CancellationToken ct)
+    {
+        var admin = new HttpClient { BaseAddress = new Uri(BaseAddress) };
+        try
+        {
+            using var token = await admin.PostAsync(
+                "/realms/master/protocol/openid-connect/token",
+                new FormUrlEncodedContent(
+                [
+                    KeyValuePair.Create("grant_type", "password"),
+                    KeyValuePair.Create("client_id", "admin-cli"),
+                    KeyValuePair.Create("username", "admin"),
+                    KeyValuePair.Create("password", _adminPassword),
+                ]),
+                ct);
+            token.EnsureSuccessStatusCode();
+            var accessToken = (await token.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("access_token").GetString();
+            admin.DefaultRequestHeaders.Authorization = new("Bearer", accessToken);
+            return admin;
+        }
+        catch
+        {
+            admin.Dispose();
+            throw;
+        }
+    }
 
     public ValueTask DisposeAsync() => Container.DisposeAsync();
 

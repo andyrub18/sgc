@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Sgc.IntegrationTests.Persistence;
 using Sgc.Modules.Identity.Domain;
@@ -39,6 +40,46 @@ public sealed class DevelopmentTenantSeedingTests(RolesDatabase roles) : IClassF
         // Row-level security, as the Host's role reads: the row is the demo tenant's, and another tenant doesn't see it.
         Assert.Equal(1, await CountSeededUsersAsync(host.Database, host.DemoTenantId));
         Assert.Equal(0, await CountSeededUsersAsync(host.Database, TenantId.New()));
+    }
+
+    // Phase 1 task D1: Identity's seeder adds the development realm's accounts when the Host starts, keyed by the configured issuer and the realm's
+    // fixed ids; and running it again changes nothing, a user it finds included. That it raises nothing is UserTests' (User.CreateActive).
+    [Fact]
+    public async Task TheDevelopmentUsers_AreSeededAtStart_AndASecondRunChangesNothing()
+    {
+        await using var host = await HostFactory.StartAsync(roles);
+
+        var seeded = await DevelopmentUsersAsync(host.Database);
+        Assert.Equal(DevelopmentUsersSeeder.Accounts.Select(account => account.Subject).Order(), seeded.Select(user => user.Subject).Order());
+        Assert.All(seeded, user => Assert.Equal(
+            (host.DemoTenantId.Value, "https://keycloak.test/realms/sgc", "Active", (DateTimeOffset?)null),
+            (user.TenantId, user.Issuer, user.Status, user.LastSignedInAt)));
+
+        var admin = DevelopmentUsersSeeder.Accounts.Single(account => account.Email == "admin@demo.test");
+        await PostgresFixture.ExecuteAsync(
+            host.Database.Superuser, $"UPDATE identity.users SET display_name = 'Renamed' WHERE subject = '{admin.Subject}'", Ct);
+        await host.TrackAsync(async () =>
+        {
+            await using var scope = host.CreateScope(host.DemoTenantId);
+            await scope.ServiceProvider.GetRequiredService<DevelopmentUsersSeeder>().SeedAsync(Ct);
+        });
+
+        var again = await DevelopmentUsersAsync(host.Database);
+        Assert.Equal(seeded.Select(user => user.Id).Order(), again.Select(user => user.Id).Order());
+        Assert.Equal("Renamed", again.Single(user => user.Subject == admin.Subject).DisplayName);
+    }
+
+    // Every tenant's users with the development accounts' subjects, read past row-level security.
+    private static async Task<List<(Guid Id, Guid TenantId, string Issuer, string Subject, string DisplayName, string Status, DateTimeOffset? LastSignedInAt)>>
+        DevelopmentUsersAsync(TestDatabase database)
+    {
+        var subjects = string.Join(", ", DevelopmentUsersSeeder.Accounts.Select(account => $"'{account.Subject}'"));
+        return await PostgresFixture.QueryAsync(
+            database.Superuser,
+            $"SELECT id, tenant_id, issuer, subject, display_name, status, last_signed_in_at FROM identity.users WHERE subject IN ({subjects})",
+            reader => (reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2), reader.GetString(3), reader.GetString(4), reader.GetString(5),
+                reader.IsDBNull(6) ? (DateTimeOffset?)null : reader.GetFieldValue<DateTimeOffset>(6)),
+            Ct);
     }
 
     // The fact is appended by a handler, after the Host has started: wait for it, for at most ten seconds.
