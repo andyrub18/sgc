@@ -1,0 +1,13 @@
+code,name,type,parent_code
+DG,Direction générale,Direction,
+DOP,Direction des opérations,Direction,DG
+RES,Réseau d'agences,Réseau,DOP
+AG-PV,Agence de Pétion-Ville,Agence,RES
+AG-CAP,Agence du Cap-Haïtien,Agence,RES
+AG-CAY,Agence des Cayes,Agence,RES
+AG-DEL,Agence de Delmas,Agence,RES
+DRC,Direction des risques et de la conformité,Direction,DG
+AUD,Audit interne,Direction,DG
+DRH,Direction des ressources humaines,Direction,DG
+DSI,Direction des systèmes d'information,Direction,DG
+DAF,Direction administrative et financière,Direction,DG

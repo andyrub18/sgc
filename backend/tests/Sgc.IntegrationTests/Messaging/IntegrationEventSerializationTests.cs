@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -59,7 +60,8 @@ public sealed class IntegrationEventSerializationTests
         new AssignmentEnded(
             AssignmentId.New(), new PositionReference(PositionId.New(), "CAI-PV", "Caissier"), new OrgUnitReference(OrgUnitId.New(), "PV", "Agence de Pétion-Ville"),
             UserId.New(), "Marie-Ange Pierre-Louis", AssignmentKind.Primary, At.AddYears(-2), At.AddMonths(2), At, AssignmentId.New(), UserId.New(), At),
-        new OrgChartImported(OrgChartImportId.New(), null, new ImportedFile(new string('c', 64), 7, 1, 52), UserId.New(), At),
+        new OrgChartImported(
+            OrgChartImportId.New(), null, new ImportedFile(new string('c', 64), 7, 1, 52), new ImportedFile(new string('d', 64), 6, 0, 0), UserId.New(), At),
     ];
 
     [Theory]
@@ -95,6 +97,21 @@ public sealed class IntegrationEventSerializationTests
             nameof(IAuditFact.ConcernedTenant),
         ];
         Assert.DoesNotContain(names, name => description.Contains(name, StringComparer.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void AnOrgChartImported_StoredBeforeThePeopleFile_ReadsBackWithoutOne()
+    {
+        // Task B8 added People. An envelope that B7's code stored, still in the outbox or in the dead letters when the Host is upgraded,
+        // has no such property: it reads as an import without a people file, which is what it was.
+        var serializer = HostSerializer();
+        var published = new OrgChartImported(OrgChartImportId.New(), new ImportedFile(new string('c', 64), 7, 1, 52), null, People: null, UserId.New(), At);
+        var json = JsonNode.Parse(serializer.WriteMessage(published))!.AsObject();
+        Assert.True(json.Remove(json.Single(property => property.Key.Equals(nameof(OrgChartImported.People), StringComparison.OrdinalIgnoreCase)).Key));
+
+        var read = serializer.ReadFromData(typeof(OrgChartImported), new Envelope { Data = System.Text.Encoding.UTF8.GetBytes(json.ToJsonString()) });
+
+        Assert.Equal(published, read);
     }
 
     [Fact]

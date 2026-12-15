@@ -340,6 +340,40 @@ namespace Sgc.Modules.Organization.Infrastructure.Migrations
 
             modelBuilder.Entity("Sgc.Modules.Organization.Domain.OrgChartImport", b =>
                 {
+                    b.OwnsOne("Sgc.Modules.Organization.Contracts.ImportedFile", "People", b1 =>
+                        {
+                            b1.Property<Guid>("OrgChartImportId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<int>("Created")
+                                .HasColumnType("integer")
+                                .HasColumnName("people_created");
+
+                            b1.Property<string>("Sha256")
+                                .IsRequired()
+                                .HasMaxLength(64)
+                                .HasColumnType("character(64)")
+                                .HasColumnName("people_sha256")
+                                .IsFixedLength();
+
+                            b1.Property<int>("Unchanged")
+                                .HasColumnType("integer")
+                                .HasColumnName("people_unchanged");
+
+                            b1.Property<int>("Updated")
+                                .HasColumnType("integer")
+                                .HasColumnName("people_updated");
+
+                            b1.HasKey("OrgChartImportId");
+
+                            b1.ToTable("chart_imports", "organization");
+
+                            b1.WithOwner()
+                                .HasForeignKey("OrgChartImportId")
+                                .HasConstraintName("fk_chart_imports_chart_imports_id");
+                        });
+
                     b.OwnsOne("Sgc.Modules.Organization.Contracts.ImportedFile", "Positions", b1 =>
                         {
                             b1.Property<Guid>("OrgChartImportId")
@@ -407,6 +441,8 @@ namespace Sgc.Modules.Organization.Infrastructure.Migrations
                                 .HasForeignKey("OrgChartImportId")
                                 .HasConstraintName("fk_chart_imports_chart_imports_id");
                         });
+
+                    b.Navigation("People");
 
                     b.Navigation("Positions");
 

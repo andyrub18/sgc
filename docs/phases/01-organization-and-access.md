@@ -102,6 +102,7 @@ The demo files are in `deploy/demo/bank/` (task B8): a fictional bank with 12 or
 | CI's pinned actions | F3 |
 | A seeder's tenant | A2 |
 | File uploads in an API group (was Phase 2: the import is the first upload) | B7 |
+| The `-chiseled-extra` image, for the time zones' data (the import reads days in the browser's zone) | B8 |
 | The shared messages chunk | E1 |
 | A title per page | E2 |
 | The product tour's focus | E2 |
@@ -303,8 +304,8 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   error alone, and neither file is checked further. A dry run is the default; a commit with errors answers 200 with `saved: false`.
   Each commit is a row of `organization.chart_imports` (who, when, each file's hash and counts), whose aggregate raises `organization.chart.imported`;
   one that changes nothing is recorded too, its rows unchanged. A file over 2 MiB is a validation error of its field (`organization.import.file_too_large`),
-  since the framework answers a form section over its limit with a bare 400; a request over 5 MiB gets 413 from the server.*
-- [ ] **B8 Import: people, and the demo files.** The same endpoint takes `people`: `email`, `first_name`, `last_name`, `language`, `position_code`, `kind`, `start_date`.
+  since the framework answers a form section over its limit with a bare 400; a request over 5 MiB gets 413 from the server (7 MiB since B8).*
+- [x] **B8 Import: people, and the demo files.** The same endpoint takes `people`: `email`, `first_name`, `last_name`, `language`, `position_code`, `kind`, `start_date`.
   - Organization reads the assignments from it. It finds the users by email through `IIdentityQueries` (the task adds that query).
     In a dry run, an unknown email counts as "to invite".
     In a commit it is an error (`organization.import.user_not_found`): the wizard invites the people first (D7, E7).
@@ -313,6 +314,23 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
     The names are fictional.
   - **Done when:** a test imports the demo files as the exit demo does, so they can't drift from the code.
   - **Tests:** the standard four; a second primary in the file is reported with its line; importing the people file twice changes nothing the second time.
+
+  *Done: Organization requires four columns, `email`, `position_code`, `kind` and `start_date`, and ignores the others, which the wizard reads to
+  invite (D7, E7). `IIdentityQueries.FindUsersByEmailAsync` finds users by address, whatever the case; an address two users share is
+  `organization.import.user_ambiguous`. An address's shape is `EmailAddress.IsValid` (Kernel), which the invitations will use too.
+  Owner's decisions (2026-12-15): `kind` reads `primary`, `principal`, `principale` or `prensipal`, and `acting`, `intérim`, `interim` or `enterim`,
+  whatever the case; empty is primary, and anything else `validation.format`. `start_date` is a day, `YYYY-MM-DD`, and empty means now.
+  The server stays in UTC with no zone of its own: the form sends `timeZone`, the browser's IANA name (required with `people`, `validation.format`
+  when the server doesn't know it), and a day starts at its midnight there, at that day's own offset (`TimeZones.StartOfDay`, Shared.Infrastructure),
+  and at its first instant when the clocks skip or repeat midnight. The image moved to `-chiseled-extra` for the zones' data, and the Host refuses to start
+  without it (`AddTimeZoneDataCheck`); .NET keeps invariant globalization. A line whose user holds the position already (an assignment not ended now,
+  whatever its kind or start) is unchanged; a deactivated user is B4's `user_deactivated` unless the line is unchanged; the same person and
+  position twice in the file is `already_holder` on the later line; a primary while the user has one, in the file or stored, is B4's
+  `primary_exists`. The import never ends or replaces an assignment. The report adds `people` (created, unchanged, to invite), and
+  `organization.chart.imported` and `organization.chart_imports` the people file's hash and counts. A request may be 7 MiB, for three files of 2 MiB.
+  Two addresses are the same whatever the case of their ASCII letters, and their other characters are compared as they are
+  (`EmailAddress.Fold`): the query compares `lower(email COLLATE "C")`, so that the database's locale doesn't decide.
+  The demo bank is "Banque Démo"; `DemoFilesTests` plays steps 2, 3 and 8 with its files.*
 
 ### C. Access module ([ADR-0007](../adr/0007-authorization-scoped-rbac-positions.md), [ADR-0028](../adr/0028-permission-reach-and-built-in-tenant-admin.md))
 
@@ -569,12 +587,23 @@ Items discovered during Phase 1 that belong to later phases.
   `unaccent(…) ILIKE '%…%'`, which no B-tree serves: Postgres reads the tenant's positions in title order (`ix_positions_tenant_id_title_id`)
   and stops once the page is full. That's fine for a few thousand positions. Past that, a trigram index (`pg_trgm`, already installed) on an
   immutable wrapper of `unaccent` would serve it, as a migration of its own (found with B5).
-- **E7: check the files' sizes before sending them.** The server refuses an import over 5 MiB from its `Content-Length`, before reading the body,
+- **E7: check the files' sizes before sending them.** The server refuses an import over 7 MiB from its `Content-Length`, before reading the body,
   and then closes the connection: a browser still sending the body may report a network error instead of the 413. The wizard checks 2 MiB a file
-  and 5 MiB in all before it sends them. The report lists every error of every row, without a cap: two 5,000-row files full of errors make
+  and 7 MiB in all before it sends them, and sends `timeZone` (`Intl.DateTimeFormat().resolvedOptions().timeZone`) with the people file. The report lists every error of every row, without a cap: two 5,000-row files full of errors make
   several MB of JSON. If the wizard can't show that many, cap the list on the server, with a flag saying more errors were left out (found with B7).
 - **Measure: the audit log catching up after a large import.** A commit of two 5,000-row files raises thousands of facts at once (§6).
   B7 doesn't measure how long the audit log takes to append them; do it with the demo files (B8), and if it lags, an ADR decides on a batched fact (found with B7).
+- **Decide: an import that moves people.** B8's import never ends or replaces an assignment: a primary line for a user who holds another primary
+  is `primary_exists`, and the administrator ends the old one by hand first. A turnover by file would need a `replace_primary` column, or an end
+  date, and the rules of what a line ends (found with B8).
+- **E7: B4's `primary_exists` message on an import line.** The message offers to replace the primary, which a form can and a file line can't.
+  The wizard words it for a line, or the import gets a code of its own (found with B8).
+- **D7: the addresses Keycloak accepts.** `EmailAddress.IsValid` (B8) accepts characters such as `<`, `(` or `"` in a local part, which
+  Keycloak may refuse when it creates the invited user. Check its rules with D7, so that an address the import accepts is one an invitation
+  accepts too, and narrow `IsValid` if they differ (found with B8).
+- **Decide: the image's ICU.** The `-chiseled-extra` image (B8) adds about 57 MB, mostly ICU, which .NET doesn't load while globalization stays
+  invariant; the time zones' data is about 4 MB. If its size matters before a feature formats for a language, copy only `/usr/share/zoneinfo`
+  from the build stage into the plain chiseled image, and keep the startup check (found with B8).
 - **Fix: a NUL in a query string is a 500.** Postgres refuses a NUL in a text parameter, so `GET /api/v1/audit/entries?action=%00` fails
   with a 500 instead of a 400: `ListAuditEntries`' validator checks the action's length only. B5's lists refuse control characters in their
   search and cursor (`validation.format`); do the same for the audit log's action filter, in a `fix/` branch (found with B5).

@@ -462,7 +462,7 @@ export interface components {
             code: string;
         };
         /** @enum {unknown} */
-        ImportFile: "units" | "positions";
+        ImportFile: "units" | "positions" | "people";
         ImportFileReport: {
             sha256: string;
             /** Format: int32 */
@@ -472,10 +472,20 @@ export interface components {
             /** Format: int32 */
             unchanged: number;
         };
+        ImportPeopleReport: {
+            sha256: string;
+            /** Format: int32 */
+            created: number;
+            /** Format: int32 */
+            unchanged: number;
+            /** Format: int32 */
+            toInvite: number;
+        };
         ImportReport: {
             saved: boolean;
             units: null | components["schemas"]["ImportFileReport"];
             positions: null | components["schemas"]["ImportFileReport"];
+            people: null | components["schemas"]["ImportPeopleReport"];
             errors: components["schemas"]["ImportError"][];
         };
         JsonObject: {
@@ -897,6 +907,10 @@ export interface operations {
                     units?: components["schemas"]["IFormFile"];
                 } & {
                     positions?: components["schemas"]["IFormFile"];
+                } & {
+                    people?: components["schemas"]["IFormFile"];
+                } & {
+                    timeZone?: string;
                 } & {
                     dryRun?: boolean;
                 };

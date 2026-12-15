@@ -103,13 +103,13 @@ internal static class OrganizationErrors
     public static readonly Error EndAfterCurrent =
         Error.Conflict("organization.assignment.end_after_current", "The assignment already ends earlier. Ending can only bring its end closer.");
 
-    // The import's codes (task B7). A request without any file is a validation error; the others are errors of a file's rows, which the report
-    // gives with the file, the line and the column.
+    // The import's codes (tasks B7 and B8). A request without any file is a validation error; the others are errors of a file's rows, which the report
+    // gives with the file, the line and the column. A line of the people file that breaks a rule of assignments gets that rule's code (B4).
 
-    /// <summary>The import's request has neither file: <c>units</c> and <c>positions</c> each get it.</summary>
+    /// <summary>The import's request has no file: <c>units</c>, <c>positions</c> and <c>people</c> each get it.</summary>
     public const string ImportFileRequired = "organization.import.file_required";
 
-    /// <summary>The file is over 2 MiB (the Phase 1 spec's 2 MB). A whole request over 5 MiB gets 413 from the server instead.</summary>
+    /// <summary>The file is over 2 MiB (the Phase 1 spec's 2 MB). A whole request over 7 MiB gets 413 from the server instead.</summary>
     public const string ImportFileTooLarge = "organization.import.file_too_large";
 
     /// <summary>The code is on an earlier row of the same file, whatever the case. The later row gets it.</summary>
@@ -121,7 +121,9 @@ internal static class OrganizationErrors
     /// </summary>
     public const string ImportUnknownUnit = "organization.import.unknown_unit";
 
-    /// <summary>No row of the positions file and no active position of the tenant has the code in <c>reports_to_code</c>.</summary>
+    /// <summary>
+    /// No row of the positions file and no active position of the tenant has the code in <c>reports_to_code</c>, or in the people file's <c>position_code</c>.
+    /// </summary>
     public const string ImportUnknownPosition = "organization.import.unknown_position";
 
     /// <summary>
@@ -137,4 +139,16 @@ internal static class OrganizationErrors
 
     /// <summary>An earlier row of the positions file already makes another position the head of the same unit. The later row gets it.</summary>
     public const string ImportTwoHeads = "organization.import.two_heads";
+
+    /// <summary>
+    /// A commit's people file has an address that no user of the tenant has, whatever the case. A dry run counts that person as someone to invite:
+    /// the import wizard invites the people first (tasks D7 and E7), then commits.
+    /// </summary>
+    public const string ImportUserNotFound = "organization.import.user_not_found";
+
+    /// <summary>
+    /// Two users of the tenant have the address: one kept an address the identity provider has since given the other (<c>IIdentityQueries</c>).
+    /// The line could give the position to the wrong person, so it gives it to neither.
+    /// </summary>
+    public const string ImportUserAmbiguous = "organization.import.user_ambiguous";
 }

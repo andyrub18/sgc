@@ -307,6 +307,22 @@
                   {
                     "type": "object",
                     "properties": {
+                      "people": {
+                        "$ref": "#/components/schemas/IFormFile"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "timeZone": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
                       "dryRun": {
                         "type": "boolean"
                       }
@@ -2553,7 +2569,8 @@
       "ImportFile": {
         "enum": [
           "units",
-          "positions"
+          "positions",
+          "people"
         ]
       },
       "ImportFileReport": {
@@ -2582,11 +2599,38 @@
           }
         }
       },
+      "ImportPeopleReport": {
+        "required": [
+          "sha256",
+          "created",
+          "unchanged",
+          "toInvite"
+        ],
+        "type": "object",
+        "properties": {
+          "sha256": {
+            "type": "string"
+          },
+          "created": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unchanged": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "toInvite": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "ImportReport": {
         "required": [
           "saved",
           "units",
           "positions",
+          "people",
           "errors"
         ],
         "type": "object",
@@ -2611,6 +2655,16 @@
               },
               {
                 "$ref": "#/components/schemas/ImportFileReport"
+              }
+            ]
+          },
+          "people": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ImportPeopleReport"
               }
             ]
           },
