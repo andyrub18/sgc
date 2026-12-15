@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
@@ -110,6 +111,31 @@ public sealed class AssignmentsTests(RolesDatabase roles) : IClassFixture<RolesD
         var stored = (await StoredAsync(host)).ToDictionary(assignment => assignment.Id);
         Assert.Equal(new DateTimeOffset(2027, 1, 4, 13, 0, 0, TimeSpan.Zero), stored[current.Value].EndsAt);
         Assert.Equal((new DateTimeOffset(2027, 1, 4, 13, 0, 0, TimeSpan.Zero), (DateTimeOffset?)null), (stored[replacement.Value].StartsAt, stored[replacement.Value].EndsAt));
+    }
+
+    [Fact]
+    public async Task ReplacingAPrimaryThatHasEnded_FromAStartBeforeItsEnd_Gets409_AndItKeepsItsEnd()
+    {
+        await using var host = await ApiHost.StartAsync(roles);
+        var branch = await UnitAsync(host, "PV");
+        var cashier = await PositionAsync(host, branch, "CAI");
+        var teller = await PositionAsync(host, branch, "GUI");
+        var marie = await UserAsync(host, "Marie Joseph");
+        var now = TimeProvider.System.GetUtcNow();
+        // In whole seconds, as stored: Postgres keeps microseconds.
+        var end = DateTimeOffset.FromUnixTimeSeconds(now.AddDays(-5).ToUnixTimeSeconds());
+        var ended = await AssignAsync(host, cashier, marie, startsAt: "2025-01-06T08:00:00-05:00", endsAt: end.ToString("O", CultureInfo.InvariantCulture));
+
+        using var refused = await host.SendAsync(
+            HttpMethod.Post, $"{Positions}/{teller}/assignments", TestUser.Admin(),
+            new { userId = marie.Value, kind = "primary", startsAt = now.AddDays(-10).ToString("O", CultureInfo.InvariantCulture), replacePrimary = true });
+
+        Assert.Equal("organization.assignment.primary_exists", (await ReadProblemAsync(refused, 409)).GetProperty("code").GetString());
+        var stored = Assert.Single(await StoredAsync(host));
+        Assert.Equal((ended.Value, (DateTimeOffset?)end), (stored.Id, stored.EndsAt));
+
+        // From its end on, nothing overlaps it: the new primary needs no replacing.
+        await AssignAsync(host, teller, marie, startsAt: end.ToString("O", CultureInfo.InvariantCulture));
     }
 
     [Fact]

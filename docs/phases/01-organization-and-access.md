@@ -238,6 +238,8 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
     owner's decision, 2026-12-14).
   - A position may have several holders. A user has at most one primary assignment at a time: a second is refused (409 `organization.assignment.primary_exists`),
     unless the request says `replacePrimary`, which ends the current one at the new one's start, in the same transaction.
+    A primary assignment that has already ended isn't replaced: a start before its end is `primary_exists` even with `replacePrimary`,
+    as ending it again by hand is refused (owner's decision, 2026-12-15).
   - The user exists in the tenant and isn't deactivated. An invited user can be assigned. The task adds the lookups it needs to `IIdentityQueries`.
   - Its facts name the holder as they did then: the subject reads "name · position title", and the data holds the user's id and name.
     The name passes through the outbox and is hashed in the log, as an actor's name is (owner's decision, 2026-12-14).
