@@ -59,7 +59,8 @@ internal sealed class Assignment : AggregateRoot, ITenantOwned
     /// <summary>
     /// Gives <paramref name="position"/> to a user, and raises <see cref="AssignmentStarted"/>. A primary assignment that would overlap
     /// another of the user's is refused, unless <paramref name="replacePrimary"/>: the user's primary assignment that has started by then
-    /// ends at the new one's start, which raises <see cref="AssignmentEnded"/>.
+    /// ends at the new one's start, which raises <see cref="AssignmentEnded"/>. One that has already ended isn't replaced: its end stays,
+    /// as <see cref="End"/> leaves it (owner's decision, 2026-12-15).
     /// </summary>
     /// <param name="position">The position to give.</param>
     /// <param name="unit">The position's unit, which the event names.</param>
@@ -132,8 +133,10 @@ internal sealed class Assignment : AggregateRoot, ITenantOwned
         {
             replaced = [.. overlapping.Where(other => other.Assignment.Kind == AssignmentKind.Primary)];
 
-            // Only a primary assignment that started before this one can end at its start.
-            if (replaced.Count > 0 && (!replacePrimary || replaced.Any(other => other.Assignment.StartsAt >= start)))
+            // Only a primary assignment that started before this one, and hasn't ended by now, can end at its start:
+            // ending an ended assignment again is refused by hand too (End), so a backdated start never rewrites a past end.
+            if (replaced.Count > 0
+                && (!replacePrimary || replaced.Any(other => other.Assignment.StartsAt >= start || other.Assignment.EndsAt <= now)))
             {
                 return OrganizationErrors.PrimaryExists;
             }

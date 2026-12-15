@@ -83,7 +83,10 @@ internal static class OrganizationErrors
     public static readonly Error AssignmentUserDeactivated =
         Error.Conflict("organization.assignment.user_deactivated", "The user is deactivated, so they can't be given a position.");
 
-    /// <summary>A user has at most one primary assignment at a time (docs/vision.md), unless the new one replaces the current one.</summary>
+    /// <summary>
+    /// A user has at most one primary assignment at a time (docs/vision.md), unless the new one replaces the current one: one that started
+    /// before it and hasn't ended yet.
+    /// </summary>
     public static readonly Error PrimaryExists = Error.Conflict(
         "organization.assignment.primary_exists",
         "The user has another primary assignment during this period. Replace it, or make this one acting.");

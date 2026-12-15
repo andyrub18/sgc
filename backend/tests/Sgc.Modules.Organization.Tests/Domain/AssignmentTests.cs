@@ -163,6 +163,31 @@ public sealed class AssignmentTests
         Assert.Empty(Events(next));
     }
 
+    [Theory]
+    [InlineData(-5)]
+    [InlineData(0)]
+    public void Start_ReplacingAPrimaryThatHasEnded_ReturnsPrimaryExists_AndKeepsItsEnd(int endedDaysAgo)
+    {
+        var ended = Fresh(Started(_cashier, AssignmentKind.Primary, _now.AddYears(-1), _now.AddDays(endedDaysAgo)));
+
+        Assert.Equal(
+            OrganizationErrors.PrimaryExists,
+            Start(_teller, AssignmentKind.Primary, _now.AddDays(-10), replacePrimary: true, held: Held(ended)).Error);
+        Assert.Equal(_now.AddDays(endedDaysAgo), ended.EndsAt);
+        Assert.Empty(Events(ended));
+    }
+
+    [Fact]
+    public void Start_ReplacingAPrimaryThatEndsLater_FromAStartInThePast_EndsItAtTheNewStart()
+    {
+        var current = Fresh(Started(_cashier, AssignmentKind.Primary, _now.AddYears(-1), _now.AddDays(5)));
+
+        Assert.True(Start(_teller, AssignmentKind.Primary, _now.AddDays(-10), replacePrimary: true, held: Held(current)).IsSuccess);
+
+        Assert.Equal(_now.AddDays(-10), current.EndsAt);
+        Assert.IsType<AssignmentEnded>(Assert.Single(Events(current)));
+    }
+
     [Fact]
     public void Start_ReplacePrimary_ForAnActing_ReplacesNothing()
     {

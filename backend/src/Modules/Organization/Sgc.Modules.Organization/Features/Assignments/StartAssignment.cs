@@ -98,7 +98,8 @@ internal static class StartAssignment
 /// <param name="EndsAt">When they stop, excluded: after the start. No end when left out or <see langword="null"/>.</param>
 /// <param name="ReplacePrimary">
 /// For a primary assignment: whether it replaces the user's primary assignment that has started by then, which ends at this one's start,
-/// in the same transaction. Without it, a primary assignment during this period is refused (409). Ignored for an acting one.
+/// in the same transaction. Without it, a primary assignment during this period is refused (409). One that has already ended can't be
+/// replaced, so a start before its end is refused (409) even with it. Ignored for an acting one.
 /// </param>
 internal sealed record StartAssignmentRequest(
     UserId UserId, AssignmentKind Kind, DateTimeOffset? StartsAt = null, DateTimeOffset? EndsAt = null, bool ReplacePrimary = false);
