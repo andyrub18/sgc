@@ -75,6 +75,31 @@ namespace Sgc.Modules.Organization.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Sgc.Modules.Organization.Domain.OrgChartImport", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ImportedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("imported_at");
+
+                    b.Property<Guid>("ImportedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("imported_by");
+
+                    b.Property<Guid>("TenantId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_chart_imports");
+
+                    b.ToTable("chart_imports", "organization");
+                });
+
             modelBuilder.Entity("Sgc.Modules.Organization.Domain.OrgUnit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -311,6 +336,81 @@ namespace Sgc.Modules.Organization.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_assignments_positions_position_id");
+                });
+
+            modelBuilder.Entity("Sgc.Modules.Organization.Domain.OrgChartImport", b =>
+                {
+                    b.OwnsOne("Sgc.Modules.Organization.Contracts.ImportedFile", "Positions", b1 =>
+                        {
+                            b1.Property<Guid>("OrgChartImportId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<int>("Created")
+                                .HasColumnType("integer")
+                                .HasColumnName("positions_created");
+
+                            b1.Property<string>("Sha256")
+                                .IsRequired()
+                                .HasMaxLength(64)
+                                .HasColumnType("character(64)")
+                                .HasColumnName("positions_sha256")
+                                .IsFixedLength();
+
+                            b1.Property<int>("Unchanged")
+                                .HasColumnType("integer")
+                                .HasColumnName("positions_unchanged");
+
+                            b1.Property<int>("Updated")
+                                .HasColumnType("integer")
+                                .HasColumnName("positions_updated");
+
+                            b1.HasKey("OrgChartImportId");
+
+                            b1.ToTable("chart_imports", "organization");
+
+                            b1.WithOwner()
+                                .HasForeignKey("OrgChartImportId")
+                                .HasConstraintName("fk_chart_imports_chart_imports_id");
+                        });
+
+                    b.OwnsOne("Sgc.Modules.Organization.Contracts.ImportedFile", "Units", b1 =>
+                        {
+                            b1.Property<Guid>("OrgChartImportId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<int>("Created")
+                                .HasColumnType("integer")
+                                .HasColumnName("units_created");
+
+                            b1.Property<string>("Sha256")
+                                .IsRequired()
+                                .HasMaxLength(64)
+                                .HasColumnType("character(64)")
+                                .HasColumnName("units_sha256")
+                                .IsFixedLength();
+
+                            b1.Property<int>("Unchanged")
+                                .HasColumnType("integer")
+                                .HasColumnName("units_unchanged");
+
+                            b1.Property<int>("Updated")
+                                .HasColumnType("integer")
+                                .HasColumnName("units_updated");
+
+                            b1.HasKey("OrgChartImportId");
+
+                            b1.ToTable("chart_imports", "organization");
+
+                            b1.WithOwner()
+                                .HasForeignKey("OrgChartImportId")
+                                .HasConstraintName("fk_chart_imports_chart_imports_id");
+                        });
+
+                    b.Navigation("Positions");
+
+                    b.Navigation("Units");
                 });
 
             modelBuilder.Entity("Sgc.Modules.Organization.Domain.OrgUnit", b =>

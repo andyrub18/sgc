@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -91,7 +92,7 @@ public sealed class HostPipelineTests(RolesDatabase roles) : IClassFixture<Roles
 
         foreach (var endpoint in endpoints)
         {
-            using var response = await host.SendAsync(endpoint.Method, endpoint.SamplePath, TestUser.Admin(), Body(endpoint.Method), csrf: false);
+            using var response = await host.SendAsync(endpoint.Method, endpoint.SamplePath, TestUser.Admin(), Body(endpoint.Method, endpoint.TakesAForm), csrf: false);
             await AssertProblemAsync(response, HttpStatusCode.Forbidden, "csrf.header_missing", endpoint.Key);
         }
     }
@@ -119,8 +120,12 @@ public sealed class HostPipelineTests(RolesDatabase roles) : IClassFixture<Roles
         Assert.DoesNotContain(nameof(InvalidOperationException), body, StringComparison.Ordinal);
     }
 
-    // The filters run after binding: an empty object binds every request body the API has so far.
-    private static object? Body(HttpMethod method) => method == HttpMethod.Get || method == HttpMethod.Delete ? null : new { };
+    // The filters run after binding: an empty object binds every JSON body the API has so far, and a form with a field every form (the import, B7).
+    // A JSON body sent to a form endpoint would get 415 before the CSRF filter runs, and a form without any part doesn't parse (400).
+    private static HttpContent? Body(HttpMethod method, bool form = false) =>
+        method == HttpMethod.Get || method == HttpMethod.Delete ? null
+        : form ? new MultipartFormDataContent { { new StringContent("true"), "dryRun" } }
+        : new StringContent("{}", Encoding.UTF8, "application/json");
 
     private static async Task<string> AssertProblemAsync(HttpResponseMessage response, HttpStatusCode status, string code, string request)
     {

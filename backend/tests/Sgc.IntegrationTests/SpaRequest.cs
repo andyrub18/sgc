@@ -10,6 +10,7 @@ internal static class SpaRequest
     /// <summary>
     /// A JSON request, with <c>X-CSRF: 1</c> unless <paramref name="csrf"/> is false, and signed in as <paramref name="user"/> through
     /// <see cref="TestAuthentication"/>, or anonymous. <paramref name="headers"/> adds the browser's own headers.
+    /// A <paramref name="body"/> that is already <see cref="HttpContent"/>, such as a multipart form (B7), is sent as it is.
     /// </summary>
     public static HttpRequestMessage Create(
         HttpMethod method, string path, TestUser? user, object? body = null, bool csrf = true, Action<HttpRequestHeaders>? headers = null)
@@ -28,10 +29,12 @@ internal static class SpaRequest
             request.Headers.Add(TestAuthentication.RolesHeader, string.Join(',', user.Roles));
         }
 
-        if (body is not null)
+        request.Content = body switch
         {
-            request.Content = new StringContent(JsonSerializer.Serialize(body, JsonSerializerOptions.Web), Encoding.UTF8, "application/json");
-        }
+            null => null,
+            HttpContent content => content,
+            _ => new StringContent(JsonSerializer.Serialize(body, JsonSerializerOptions.Web), Encoding.UTF8, "application/json"),
+        };
 
         return request;
     }

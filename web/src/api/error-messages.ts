@@ -16,6 +16,7 @@ const messages = new Map<string, () => string>([
 	["http.bad_request", m.err_http_bad_request],
 	["http.not_found", m.err_http_not_found],
 	["http.internal_server_error", m.err_http_internal_server_error],
+	["http.payload_too_large", m.err_http_payload_too_large],
 	["csrf.header_missing", m.err_csrf_header_missing],
 	["authorization.permission_missing", m.err_authorization_permission_missing],
 	["tenancy.tenant.not_found", m.err_tenancy_tenant_not_found],
@@ -115,6 +116,37 @@ const messages = new Map<string, () => string>([
 		"organization.assignment.end_after_current",
 		m.err_organization_assignment_end_after_current,
 	],
+	["csv.not_utf8", m.err_csv_not_utf8],
+	["csv.empty", m.err_csv_empty],
+	["csv.unterminated_quote", m.err_csv_unterminated_quote],
+	["csv.misplaced_quote", m.err_csv_misplaced_quote],
+	["csv.duplicate_column", m.err_csv_duplicate_column],
+	["csv.missing_column", m.err_csv_missing_column],
+	["csv.field_count", m.err_csv_field_count],
+	["csv.too_many_rows", m.err_csv_too_many_rows],
+	[
+		"organization.import.file_required",
+		m.err_organization_import_file_required,
+	],
+	[
+		"organization.import.file_too_large",
+		m.err_organization_import_file_too_large,
+	],
+	[
+		"organization.import.duplicate_code",
+		m.err_organization_import_duplicate_code,
+	],
+	["organization.import.unknown_unit", m.err_organization_import_unknown_unit],
+	[
+		"organization.import.unknown_position",
+		m.err_organization_import_unknown_position,
+	],
+	["organization.import.parent_cycle", m.err_organization_import_parent_cycle],
+	[
+		"organization.import.reporting_cycle",
+		m.err_organization_import_reporting_cycle,
+	],
+	["organization.import.two_heads", m.err_organization_import_two_heads],
 ]);
 
 /** The codes that have their own message. */

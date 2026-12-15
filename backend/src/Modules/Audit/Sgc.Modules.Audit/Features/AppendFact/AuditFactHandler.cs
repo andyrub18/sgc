@@ -63,4 +63,8 @@ public static class AuditFactHandler
     /// <summary>Appends <c>organization.assignment.ended</c>.</summary>
     public static Task HandleAsync(AssignmentEnded message, IServiceProvider services, CancellationToken ct) =>
         services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
+
+    /// <summary>Appends <c>organization.chart.imported</c>.</summary>
+    public static Task HandleAsync(OrgChartImported message, IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
 }

@@ -16,7 +16,7 @@ internal static class OrgStructure
     /// so that no two of them interleave: two moves that are each fine alone would make a cycle, a unit created under a parent that is moving
     /// would keep the parent's old path, and a unit archived while a sub-unit is created under it would keep an active child.
     /// Org chart writes are rare, so serializing them per tenant costs little. Positions and unit heads (B3) take it too, and so do
-    /// assignments (B4), and so will the import (B7): two reporting lines changed at once could loop, a head could move away from its unit,
+    /// assignments (B4), and so does the import (B7): two reporting lines changed at once could loop, a head could move away from its unit,
     /// two primary assignments of one user could overlap, and a position could be archived while a user is given it.
     /// </summary>
     /// <remarks>It needs a transaction (<c>Database.BeginTransactionAsync</c>): Postgres releases the lock when the transaction ends.</remarks>
