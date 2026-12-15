@@ -36,4 +36,18 @@ public interface IIdentityQueries
     /// <param name="userIds">The users. An id given twice counts once.</param>
     /// <param name="ct">Cancels the query.</param>
     Task<IReadOnlyDictionary<UserId, UserSummary>> FindUsersAsync(IReadOnlyCollection<UserId> userIds, CancellationToken ct);
+
+    /// <summary>
+    /// The current tenant's users who have each of <paramref name="emails"/>, by address, whatever the case of its ASCII letters
+    /// (<see cref="EmailAddress.Fold"/>), in one query: an address no user has
+    /// is left out. Organization asks it once for the people file of an import, before it gives each person their positions (Phase 1 task B8).
+    /// </summary>
+    /// <remarks>
+    /// An address usually names one user. It may name two: a user's address is the one the identity provider sent at their last sign-in,
+    /// so one who changed it there, and hasn't signed in since, keeps the old one, which another user may have now. The caller decides what that means.
+    /// </remarks>
+    /// <param name="emails">The addresses, trimmed or not. An address given twice, in any case, counts once; an empty one is ignored. No addresses, no query.</param>
+    /// <param name="ct">Cancels the query.</param>
+    /// <returns>Each address that users have to those users, in a dictionary that compares keys with <see cref="EmailAddress.Comparer"/>.</returns>
+    Task<IReadOnlyDictionary<string, IReadOnlyList<UserSummary>>> FindUsersByEmailAsync(IReadOnlyCollection<string> emails, CancellationToken ct);
 }

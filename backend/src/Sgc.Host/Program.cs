@@ -8,6 +8,7 @@ using Sgc.Shared.Infrastructure.Http;
 using Sgc.Shared.Infrastructure.Messaging;
 using Sgc.Shared.Infrastructure.Persistence;
 using Sgc.Shared.Infrastructure.Tenancy;
+using Sgc.Shared.Infrastructure.Time;
 
 // The image's health check (I6): another process of the same assembly asks the running Host whether it's live, then exits.
 if (HealthCheckCommand.IsRequested(args))
@@ -20,9 +21,11 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
 
-// First: the Host refuses to start unless it connects as sgc_app (ADR-0005), before Wolverine or the web server start.
+// First: the Host refuses to start unless it connects as sgc_app (ADR-0005), before Wolverine or the web server start,
+// and unless it can read the time zones that requests name (Phase 1 task B8).
 builder.Services
     .AddAppRoleCheck()
+    .AddTimeZoneDataCheck()
     .AddErrorHandling()
     .AddApi()
     .AddSharedInfrastructure()

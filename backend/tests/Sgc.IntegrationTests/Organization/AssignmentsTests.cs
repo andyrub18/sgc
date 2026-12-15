@@ -382,10 +382,13 @@ public sealed class AssignmentsTests(RolesDatabase roles) : IClassFixture<RolesD
         (HttpMethod.Post, $"{Assignments}/{assignment}/end", null),
     ];
 
-    /// <summary>A user of the host's tenant, saved as a first sign-in saves them (D3), and deactivated in the database if asked: nothing deactivates one yet (D5).</summary>
-    internal static async Task<UserId> UserAsync(ApiHost host, string name, bool deactivated = false)
+    /// <summary>
+    /// A user of the host's tenant, saved as a first sign-in saves them (D3), with the address given if any, and deactivated in the database
+    /// if asked: nothing deactivates one yet (D5).
+    /// </summary>
+    internal static async Task<UserId> UserAsync(ApiHost host, string name, bool deactivated = false, string? email = null)
     {
-        var user = User.SignInFirstTime("https://keycloak.test/realms/sgc", Guid.NewGuid().ToString(), email: null, name, TimeProvider.System.GetUtcNow());
+        var user = User.SignInFirstTime("https://keycloak.test/realms/sgc", Guid.NewGuid().ToString(), email, name, TimeProvider.System.GetUtcNow());
         await host.TrackAsync(async () =>
         {
             await using var scope = host.CreateScope(host.TenantId);

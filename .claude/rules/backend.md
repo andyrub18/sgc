@@ -91,6 +91,9 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
     which takes numbers and any case: bind it as a string and check it in the validator.
   - In JSON, an instant (`DateTimeOffset`) is ISO 8601 with its offset (`InstantJsonConverter`): a date alone or a time without an offset is a 400
     (`http.bad_request`), since System.Text.Json would read it in the server's time zone. The server has none of its own: the browser turns a day into an instant.
+    A request that sends days rather than instants, such as the import's people file (B8), names the browser's zone by its IANA name
+    (`Intl.DateTimeFormat().resolvedOptions().timeZone`), checked with `TimeZones.TryFind` (Shared.Infrastructure, `Time`), and the server turns each day
+    into its first instant there with `TimeZones.StartOfDay`, at that day's own offset, as the browser does for a day picked on screen (owner's decision, 2026-12-15).
     The document types instants as `date-time` strings.
   - JSON reads numbers only as JSON numbers, not as strings, so the document types integers as `integer`. It nests up to 72 levels:
     an audit entry's details may be 64 deep, and a list wraps them in three more (F4).
@@ -169,6 +172,10 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
     - Such an endpoint reads its body twice, so it keeps it in memory, never on disk, up to `RequestValidationExtensions.MaxBodyLength` (1 MiB):
       a longer body gets 413. A feature that needs longer bodies raises it, and adds the 413's messages if users can meet it.
   - Put `Length` before `Matches`, so that oversized text never reaches the pattern. A null argument, such as an optional body that wasn't sent, isn't validated.
+  - An email address's shape is `EmailAddress.IsValid` (Kernel), with `EmailAddress.MaxLength`, wherever one is taken: the import's people file (B8)
+    and the invitations (D3, D7) accept the same addresses. Two addresses are the same whatever the case of their ASCII letters:
+    compare them with `EmailAddress.Comparer` or `Fold` in .NET, and with `lower(email COLLATE "C")` in a query (`EF.Functions.Collate(…, "C").ToLower()`),
+    which lowers ASCII letters only: the database's own collation follows the locale an installation chose.
 - File uploads: a multipart form in the API group, as the org chart's import (B7, `ImportOrgChart`).
   - The endpoint calls `.DisableAntiforgery()`: ASP.NET Core adds antiforgery metadata to form endpoints, the Host has no antiforgery middleware,
     and the group's `X-CSRF: 1` is the CSRF defence (ADR-0006). The CSRF filter runs after binding, so the form is read before a request without the header is refused.
@@ -466,9 +473,12 @@ The root `Dockerfile` (I6) builds two images from one build: `sgc`, the Host wit
 `deploy/container/smoke-test.sh` runs them on Postgres and checks them over HTTP. CI's `container` job runs it whenever a file the build reads changes:
 the backend, the web app, `deploy/`, `global.json`, `.editorconfig`, `LICENSE`, the `Dockerfile`, `.dockerignore` or the workflows.
 
-- The base is `aspnet:<version>-noble-chiseled`, pinned by version and digest: no shell, no package manager, the non-root user `app`.
-  It has no ICU or time zone data, so .NET runs with invariant globalization: format and parse with `CultureInfo.InvariantCulture`, and keep instants in UTC.
-  A feature that needs a language's formats or a time zone on the server (emails, reports) switches to the `-chiseled-extra` variant, which has both.
+- The base is `aspnet:<version>-noble-chiseled-extra`, pinned by version and digest: no shell, no package manager, the non-root user `app`.
+  The `-extra` variant (B8) has the time zones' data, which reads the zone a request names (see Endpoints), and ICU.
+  The Host refuses to start without the data (`AddTimeZoneDataCheck`, before any hosted service starts), so an image without it fails the smoke test.
+  .NET still runs with invariant globalization, which the Dockerfile sets (`DOTNET_SYSTEM_GLOBALIZATION_INVARIANT`), as the plain variant did:
+  format and parse with `CultureInfo.InvariantCulture`, and keep instants in UTC. A feature that needs a language's formats on the server (emails, reports)
+  turns it off, and checks that nothing else depended on it.
 - The smoke test runs the Host with a read-only file system (`--read-only`, a tmpfs on `/tmp`), without any Linux capability (`--cap-drop ALL`,
   `no-new-privileges`). Write nothing to disk: state goes to Postgres.
 - The image's `HEALTHCHECK` runs `dotnet Sgc.Host.dll --health-check` (`HealthCheckCommand`, ServiceDefaults), which asks `http://127.0.0.1/health/live`

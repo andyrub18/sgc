@@ -1,0 +1,31 @@
+code,title,unit_code,reports_to_code,unit_head
+DG-DG,Directeur général,DG,,oui
+DG-ADJ,Directrice générale adjointe,DG,DG-DG,
+DG-ASS,Assistante de direction,DG,DG-DG,
+DOP-DIR,Directeur des opérations,DOP,DG-DG,oui
+DOP-BO,Responsable du back-office,DOP,DOP-DIR,
+DOP-PAI,Chargé des paiements,DOP,DOP-BO,
+RES-DIR,Directrice du réseau d'agences,RES,DOP-DIR,oui
+PV-DIR,"Directrice d'agence, Pétion-Ville",AG-PV,RES-DIR,oui
+PV-CRED,"Agent de crédit, Pétion-Ville",AG-PV,PV-DIR,
+PV-CLI,"Chargée de clientèle, Pétion-Ville",AG-PV,PV-DIR,
+CAP-DIR,"Directeur d'agence, Cap-Haïtien",AG-CAP,RES-DIR,oui
+CAP-CAI,"Caissier principal, Cap-Haïtien",AG-CAP,CAP-DIR,
+CAP-CLI,"Chargé de clientèle, Cap-Haïtien",AG-CAP,CAP-DIR,
+CAY-DIR,"Directrice d'agence, Les Cayes",AG-CAY,RES-DIR,oui
+CAY-CAI,"Caissière principale, Les Cayes",AG-CAY,CAY-DIR,
+CAY-CLI,"Chargé de clientèle, Les Cayes",AG-CAY,CAY-DIR,
+DEL-DIR,"Directeur d'agence, Delmas",AG-DEL,RES-DIR,oui
+DEL-CAI,"Caissier principal, Delmas",AG-DEL,DEL-DIR,
+DEL-CLI,"Chargée de clientèle, Delmas",AG-DEL,DEL-DIR,
+DRC-DIR,Directrice des risques et de la conformité,DRC,DG-DG,oui
+DRC-CONF,Responsable de la conformité,DRC,DRC-DIR,
+DRC-LBC,Analyste LBC/FT,AG-JAC,DRC-CONF,
+AUD-DIR,Auditeur interne en chef,AUD,DG-DG,oui
+AUD-AUD,Auditrice interne,AUD,AUD-DIR,
+DRH-DIR,Directrice des ressources humaines,DRH,DG-DG,oui
+DRH-FOR,Responsable de la formation,DRH,DRH-DIR,
+DSI-DIR,Directeur des systèmes d'information,DSI,DG-DG,oui
+DSI-SEC,Responsable de la sécurité informatique,DSI,DSI-DIR,
+DAF-DIR,Directeur administratif et financier,DAF,DG-DG,oui
+DAF-CPT,Chef comptable,DAF,DAF-DIR,

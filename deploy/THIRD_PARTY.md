@@ -17,6 +17,6 @@ SGC's own images (the root `Dockerfile`, task I6) contain their base image, so t
 
 | Image | Contents | License |
 | --- | --- | --- |
-| `mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled` | The .NET and ASP.NET Core runtimes, on Ubuntu 24.04's chiseled packages (glibc, libgcc, libstdc++, OpenSSL, CA certificates) | MIT for .NET; each Ubuntu package under its own |
+| `mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra` | The .NET and ASP.NET Core runtimes, on Ubuntu 24.04's chiseled packages (glibc, libgcc, libstdc++, OpenSSL, CA certificates, ICU, and the time zones' data, tzdata) | MIT for .NET; each Ubuntu package under its own (ICU: the Unicode license; tzdata: public domain) |
 
 The images that only build (`node:24.24.0-bookworm-slim` for the web app, the .NET SDK for the backend) aren't part of the result.

@@ -1,0 +1,7 @@
+email,first_name,last_name,language,position_code,kind,start_date
+rose.celestin@demo.test,Rose,Célestin,ht,DRC-CONF,primary,2021-03-01
+wilson.jean-baptiste@demo.test,Wilson,Jean-Baptiste,fr,CAP-DIR,primary,2019-09-16
+nadege.augustin@demo.test,Nadège,Augustin,fr,DRH-DIR,primary,
+kervens.michel@demo.test,Kervens,Michel,ht,PV-CRED,primary,2024-01-08
+stephanie.louis@demo.test,Stéphanie,Louis,en,AUD-DIR,primary,
+fabienne.dorval@demo.test,Fabienne,Dorval,fr,DSI-DIR,acting,

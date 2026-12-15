@@ -37,13 +37,15 @@ RUN --mount=type=cache,id=sgc-nuget,target=/root/.nuget/packages \
 
 # --- Runtime --------------------------------------------------------------------------------------------------------------------------------
 # Ubuntu chiseled: the .NET runtime and ASP.NET Core with only the libraries they need. No shell, no package manager, and a non-root user, app (1654).
-# No ICU or time zone data either: .NET runs with invariant globalization, which suits the backend, since it formats with the invariant culture
-# and stores instants in UTC. The browser formats for each language.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled@sha256:2721816bf06e13da5a162a9e3ee759ae475697f75730e25cca647976034896e0 AS runtime
+# The -extra variant adds the time zones' data, which the Host needs to read the zone a request names (Phase 1 task B8), and ICU.
+# .NET still runs with invariant globalization, as on the plain variant, which sets it: the backend formats with the invariant culture
+# and stores instants in UTC, and the browser formats for each language. A feature that needs a language's formats on the server turns it off.
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra@sha256:ec3eec864c197dc642d95cb0c5439cf4c8b8b2d12a1de3d93438580f3dace63e AS runtime
 LABEL org.opencontainers.image.title="SGC" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
 # No Kerberos library either: without this, Npgsql's offer of GSS encryption logs an error at the first connection. A connection string may still set it.
-ENV PGGSSENCMODE=disable
+ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=true \
+    PGGSSENCMODE=disable
 WORKDIR /app
 # SGC's license (ADR-0016), which goes with the code it covers.
 COPY LICENSE ./

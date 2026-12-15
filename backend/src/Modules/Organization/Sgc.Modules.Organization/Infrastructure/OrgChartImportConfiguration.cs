@@ -7,8 +7,8 @@ namespace Sgc.Modules.Organization.Infrastructure;
 
 /// <summary>
 /// <c>organization.chart_imports</c>, tenant-owned: the query filter and row-level security keep each tenant's imports to itself (ADR-0005).
-/// One row per committed import (task B7), with each file's hash and counts in its own columns, <c>units_*</c> and <c>positions_*</c>,
-/// all <see langword="null"/> for a file the import didn't have.
+/// One row per committed import (tasks B7 and B8), with each file's hash and counts in its own columns, <c>units_*</c>, <c>positions_*</c>
+/// and <c>people_*</c>, all <see langword="null"/> for a file the import didn't have.
 /// </summary>
 internal sealed class OrgChartImportConfiguration : IEntityTypeConfiguration<OrgChartImport>
 {
@@ -23,6 +23,7 @@ internal sealed class OrgChartImportConfiguration : IEntityTypeConfiguration<Org
 
         builder.OwnsOne(import => import.Units, file => ConfigureFile(file, "units"));
         builder.OwnsOne(import => import.Positions, file => ConfigureFile(file, "positions"));
+        builder.OwnsOne(import => import.People, file => ConfigureFile(file, "people"));
     }
 
     private static void ConfigureFile(OwnedNavigationBuilder<OrgChartImport, ImportedFile> file, string prefix)

@@ -147,6 +147,14 @@ const messages = new Map<string, () => string>([
 		m.err_organization_import_reporting_cycle,
 	],
 	["organization.import.two_heads", m.err_organization_import_two_heads],
+	[
+		"organization.import.user_not_found",
+		m.err_organization_import_user_not_found,
+	],
+	[
+		"organization.import.user_ambiguous",
+		m.err_organization_import_user_ambiguous,
+	],
 ]);
 
 /** The codes that have their own message. */

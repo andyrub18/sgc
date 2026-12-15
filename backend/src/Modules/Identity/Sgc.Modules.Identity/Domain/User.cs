@@ -21,7 +21,7 @@ internal sealed class User : AggregateRoot, ITenantOwned
     public const int SubjectMaxLength = 255;
 
     /// <summary>The longest address SMTP allows (RFC 5321): 64 characters, <c>@</c>, then 255.</summary>
-    public const int EmailMaxLength = 320;
+    public const int EmailMaxLength = EmailAddress.MaxLength;
 
     public const int DisplayNameMaxLength = 200;
 

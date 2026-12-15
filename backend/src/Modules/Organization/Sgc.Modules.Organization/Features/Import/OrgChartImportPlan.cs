@@ -6,7 +6,7 @@ using Sgc.Shared.Kernel;
 namespace Sgc.Modules.Organization.Features.Import;
 
 /// <summary>
-/// What an import's rows would do to the tenant's org chart (task B7): each row's errors, and what each file's rows create, update or leave unchanged.
+/// What an import's rows would do to the tenant's org chart (tasks B7 and B8): each row's errors, and what each file's rows create, update or leave unchanged.
 /// A plan without errors applies to the tenant's units and positions, through their own methods, so that the import raises the same facts as the same
 /// changes made by hand.
 /// </summary>
@@ -24,11 +24,12 @@ namespace Sgc.Modules.Organization.Features.Import;
 /// of the plan; any other row stays in, so that rows naming it get no error of their own.
 /// </para>
 /// <para>
-/// Applying takes two steps, with a save between them: <see cref="ApplyStructure"/> creates and changes units and positions, and <see cref="ApplyHeads"/>
-/// then sets and clears heads. A new unit whose head is a new position would otherwise need both rows inserted before each other.
+/// Applying takes three steps, with a save after the first: <see cref="ApplyStructure"/> creates and changes units and positions, <see cref="ApplyHeads"/>
+/// then sets and clears heads, and <see cref="ApplyAssignments"/> gives the people their positions. A new unit whose head is a new position would otherwise
+/// need both rows inserted before each other. The people file's rules are in <c>OrgChartImportPlan.People.cs</c>.
 /// </para>
 /// </remarks>
-internal sealed class OrgChartImportPlan
+internal sealed partial class OrgChartImportPlan
 {
     // unit_head's values, whatever the case: in English, French and Haitian Creole, and as spreadsheets write a checkbox (owner's decision, 2026-12-14).
     private static readonly HashSet<string> _yes = new(["1", "true", "yes", "oui", "wi", "x"], StringComparer.OrdinalIgnoreCase);
@@ -59,7 +60,8 @@ internal sealed class OrgChartImportPlan
     {
         Planned,
         StructureApplied,
-        Applied,
+        HeadsApplied,
+        AssignmentsApplied,
     }
 
     /// <summary>The rows' errors, by file, line and column. A plan with one applies nothing.</summary>
@@ -71,28 +73,37 @@ internal sealed class OrgChartImportPlan
     /// <summary>What the positions file's rows do, or <see langword="null"/> without a positions file.</summary>
     public ImportCounts? Positions { get; private set; }
 
-    /// <summary>Plans the import of <paramref name="units"/> and <paramref name="positions"/> into the tenant's org chart.</summary>
+    /// <summary>What the people file's lines do, or <see langword="null"/> without a people file.</summary>
+    public PeopleCounts? People { get; private set; }
+
+    /// <summary>Plans the import of <paramref name="units"/>, <paramref name="positions"/> and <paramref name="people"/> into the tenant's org chart.</summary>
     /// <param name="units">The units file's rows, or <see langword="null"/> without a units file.</param>
     /// <param name="positions">The positions file's rows, or <see langword="null"/> without a positions file.</param>
     /// <param name="tenantUnits">Every unit of the tenant, archived ones included, tracked, read under the structure lock.</param>
     /// <param name="tenantPositions">Every position of the tenant, archived ones included, tracked, read under the structure lock.</param>
-    /// <exception cref="ArgumentException">Neither file is given.</exception>
+    /// <param name="people">The people file, with what its lines are checked against, or <see langword="null"/> without a people file.</param>
+    /// <exception cref="ArgumentException">No file is given.</exception>
     public static OrgChartImportPlan Create(
         IReadOnlyList<UnitRow>? units,
         IReadOnlyList<PositionRow>? positions,
         IEnumerable<OrgUnit> tenantUnits,
-        IEnumerable<Position> tenantPositions)
+        IEnumerable<Position> tenantPositions,
+        PeopleImport? people = null)
     {
         ArgumentNullException.ThrowIfNull(tenantUnits);
         ArgumentNullException.ThrowIfNull(tenantPositions);
-        if (units is null && positions is null)
+        if (units is null && positions is null && people is null)
         {
-            throw new ArgumentException("An import has a units file, a positions file or both.", nameof(units));
+            throw new ArgumentException("An import has a units file, a positions file, a people file, or several.", nameof(units));
         }
 
         var plan = new OrgChartImportPlan();
         var (fileUnits, activeUnits, unitsById) = plan.PlanUnits(units ?? [], tenantUnits);
-        plan.PlanPositions(positions ?? [], tenantPositions, fileUnits, activeUnits, unitsById);
+        var (filePositions, activePositions) = plan.PlanPositions(positions ?? [], tenantPositions, fileUnits, activeUnits, unitsById);
+        if (people is not null)
+        {
+            plan.PlanPeople(people, filePositions, activePositions);
+        }
 
         plan.Errors = [.. plan._errors.OrderBy(error => error.File).ThenBy(error => error.Line).ThenBy(ColumnIndex)];
         if (units is not null)
@@ -105,6 +116,11 @@ internal sealed class OrgChartImportPlan
             plan.Positions = Count(plan._positionRows, node => node.HasError, node => node.Existing is null, plan.Changes);
         }
 
+        if (people is not null)
+        {
+            plan.People = plan.CountPeople();
+        }
+
         return plan;
     }
 
@@ -115,12 +131,17 @@ internal sealed class OrgChartImportPlan
     /// <param name="importedBy">The user who imports the files: each fact names them.</param>
     /// <param name="importedAt">When.</param>
     /// <returns>The units and positions it created, for the caller to add to the context.</returns>
-    /// <exception cref="InvalidOperationException">The plan has errors, or was applied already.</exception>
+    /// <exception cref="InvalidOperationException">The plan has errors, is a dry run's, or was applied already.</exception>
     public (IReadOnlyList<OrgUnit> Units, IReadOnlyList<Position> Positions) ApplyStructure(UserId importedBy, DateTimeOffset importedAt)
     {
         if (Errors.Count > 0)
         {
             throw new InvalidOperationException("An import with errors applies nothing.");
+        }
+
+        if (_dryRun)
+        {
+            throw new InvalidOperationException("A dry run applies nothing: its people may not be users yet.");
         }
 
         if (_step != Step.Planned)
@@ -209,7 +230,7 @@ internal sealed class OrgChartImportPlan
             throw new InvalidOperationException("Heads are applied once, after the structure.");
         }
 
-        _step = Step.Applied;
+        _step = Step.HeadsApplied;
 
         foreach (var node in _positionRows)
         {
@@ -315,7 +336,7 @@ internal sealed class OrgChartImportPlan
         return (file, active, byId);
     }
 
-    private void PlanPositions(
+    private (Dictionary<string, PositionNode> FilePositions, Dictionary<string, PositionNode> ActivePositions) PlanPositions(
         IReadOnlyList<PositionRow> rows,
         IEnumerable<Position> tenantPositions,
         Dictionary<string, UnitNode> fileUnits,
@@ -425,6 +446,8 @@ internal sealed class OrgChartImportPlan
                 node.HasError |= Fail(ImportFile.Positions, node.Row!.Line, ImportColumns.UnitHead, OrganizationErrors.ImportTwoHeads);
             }
         }
+
+        return (file, active);
     }
 
     // Whether the row changes its unit: a code in another case counts, as it does by hand. Values are compared trimmed, as they're stored.
@@ -583,7 +606,7 @@ internal sealed class OrgChartImportPlan
     // Where the error's column is in its file, so that a line's errors come in the columns' order.
     private static int ColumnIndex(ImportError error)
     {
-        var columns = error.File == ImportFile.Units ? ImportColumns.Units : ImportColumns.Positions;
+        var columns = ImportColumns.Of(error.File);
         for (var i = 0; i < columns.Count; i++)
         {
             if (columns[i] == error.Column)

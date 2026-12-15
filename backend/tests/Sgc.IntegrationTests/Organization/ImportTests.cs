@@ -13,8 +13,9 @@ namespace Sgc.IntegrationTests.Organization;
 
 /// <summary>
 /// The import of the org chart from CSV files (task B7): <c>POST /api/v1/organization/import</c> takes the files <c>units</c> and <c>positions</c>,
-/// either or both, as a multipart form, and <c>dryRun</c>. It reports what each file's rows do, and each error with its line and column.
+/// as a multipart form, and <c>dryRun</c>. It reports what each file's rows do, and each error with its line and column.
 /// A dry run saves nothing, a commit with one error saves nothing, and importing the same files twice changes nothing the second time.
+/// The people file (B8) has its own tests, <see cref="ImportPeopleTests"/>.
 /// </summary>
 public sealed class ImportTests(RolesDatabase roles) : IClassFixture<RolesDatabase>
 {
@@ -43,6 +44,7 @@ public sealed class ImportTests(RolesDatabase roles) : IClassFixture<RolesDataba
             {"saved":true,
              "units":{"sha256":"{{Sha256(UnitsCsv)}}","created":3,"updated":0,"unchanged":0},
              "positions":{"sha256":"{{Sha256(PositionsCsv)}}","created":3,"updated":0,"unchanged":0},
+             "people":null,
              "errors":[]}
             """,
             await ReadJsonAsync(response));
@@ -82,6 +84,7 @@ public sealed class ImportTests(RolesDatabase roles) : IClassFixture<RolesDataba
             {"saved":true,
              "units":{"sha256":"{{Sha256(UnitsCsv)}}","created":0,"updated":0,"unchanged":3},
              "positions":{"sha256":"{{Sha256(PositionsCsv)}}","created":0,"updated":0,"unchanged":3},
+             "people":null,
              "errors":[]}
             """,
             second);
@@ -100,13 +103,15 @@ public sealed class ImportTests(RolesDatabase roles) : IClassFixture<RolesDataba
         AssertData(
             $$"""
             {"units":{"sha256":"{{Sha256(UnitsCsv)}}","created":3,"updated":0,"unchanged":0},
-             "positions":{"sha256":"{{Sha256(PositionsCsv)}}","created":3,"updated":0,"unchanged":0} }
+             "positions":{"sha256":"{{Sha256(PositionsCsv)}}","created":3,"updated":0,"unchanged":0},
+             "people":null}
             """,
             imports[0]);
         AssertData(
             $$"""
             {"units":{"sha256":"{{Sha256(UnitsCsv)}}","created":0,"updated":0,"unchanged":3},
-             "positions":{"sha256":"{{Sha256(PositionsCsv)}}","created":0,"updated":0,"unchanged":3} }
+             "positions":{"sha256":"{{Sha256(PositionsCsv)}}","created":0,"updated":0,"unchanged":3},
+             "people":null}
             """,
             imports[1]);
         Assert.Equal(2, await ChartImportsAsync(host));
@@ -122,7 +127,7 @@ public sealed class ImportTests(RolesDatabase roles) : IClassFixture<RolesDataba
 
         AssertJson(
             $$"""
-            {"saved":false,"units":{"sha256":"{{Sha256(UnitsCsv)}}","created":3,"updated":0,"unchanged":0},"positions":null,"errors":[]}
+            {"saved":false,"units":{"sha256":"{{Sha256(UnitsCsv)}}","created":3,"updated":0,"unchanged":0},"positions":null,"people":null,"errors":[]}
             """,
             await ReadJsonAsync(byDefault));
 
@@ -149,6 +154,7 @@ public sealed class ImportTests(RolesDatabase roles) : IClassFixture<RolesDataba
             {"saved":false,
              "units":{"sha256":"{{Sha256(units)}}","created":1,"updated":0,"unchanged":0},
              "positions":{"sha256":"{{Sha256(positions)}}","created":0,"updated":0,"unchanged":0},
+             "people":null,
              "errors":[
                {"file":"units","line":3,"column":"parent_code","code":"organization.import.unknown_unit"},
                {"file":"units","line":4,"column":"code","code":"organization.import.duplicate_code"},
@@ -194,12 +200,12 @@ public sealed class ImportTests(RolesDatabase roles) : IClassFixture<RolesDataba
     }
 
     [Fact]
-    public async Task AFileOver2MiB_IsAValidationErrorOfItsField_AndARequestOver5MiBGets413()
+    public async Task AFileOver2MiB_IsAValidationErrorOfItsField_AndARequestOver7MiBGets413()
     {
         await using var host = await ApiHost.StartAsync(roles);
         var overFile = new byte[(2 * 1024 * 1024) + 1];
         Array.Fill(overFile, (byte)'a');
-        var overRequest = new byte[(5 * 1024 * 1024) + 1];
+        var overRequest = new byte[(7 * 1024 * 1024) + 1];
         Array.Fill(overRequest, (byte)'a');
 
         using var file = await host.SendAsync(HttpMethod.Post, Import, TestUser.Admin(), Form(Encoding.UTF8.GetBytes(UnitsCsv), overFile, dryRun: false));
@@ -228,7 +234,8 @@ public sealed class ImportTests(RolesDatabase roles) : IClassFixture<RolesDataba
         var problem = await ReadProblemAsync(noFile, 400);
         Assert.Equal("validation.failed", problem.GetProperty("code").GetString());
         AssertJson(
-            """{"units":["organization.import.file_required"],"positions":["organization.import.file_required"]}""", problem.GetProperty("errors"));
+            """{"units":["organization.import.file_required"],"positions":["organization.import.file_required"],"people":["organization.import.file_required"]}""",
+            problem.GetProperty("errors"));
         Assert.Equal("http.bad_request", (await ReadProblemAsync(badDryRun, 400)).GetProperty("code").GetString());
         Assert.Equal("authorization.permission_missing", (await ReadProblemAsync(reader, 403)).GetProperty("code").GetString());
         Assert.Equal("http.unauthorized", (await ReadProblemAsync(anonymous, 401)).GetProperty("code").GetString());
@@ -337,11 +344,20 @@ public sealed class ImportTests(RolesDatabase roles) : IClassFixture<RolesDataba
 
     private static Task<long> VersionAsync(ApiHost host) => AskAsync(host, host.TenantId, queries => queries.GetAuthzVersionAsync(Ct));
 
-    private static MultipartFormDataContent Form(string? units, string? positions, bool? dryRun = null, string? dryRunText = null) =>
-        Form(units is null ? null : Encoding.UTF8.GetBytes(units), positions is null ? null : Encoding.UTF8.GetBytes(positions), dryRun, dryRunText);
+    /// <summary>A form as the import wizard sends it: each file, the browser's time zone with a people file, and whether to save.</summary>
+    internal static MultipartFormDataContent Form(
+        string? units, string? positions, bool? dryRun = null, string? dryRunText = null, string? people = null, string? timeZone = null) =>
+        Form(
+            units is null ? null : Encoding.UTF8.GetBytes(units),
+            positions is null ? null : Encoding.UTF8.GetBytes(positions),
+            dryRun,
+            dryRunText,
+            people is null ? null : Encoding.UTF8.GetBytes(people),
+            timeZone);
 
     // A form as the SPA's file inputs send it.
-    private static MultipartFormDataContent Form(byte[]? units, byte[]? positions, bool? dryRun = null, string? dryRunText = null)
+    private static MultipartFormDataContent Form(
+        byte[]? units, byte[]? positions, bool? dryRun = null, string? dryRunText = null, byte[]? people = null, string? timeZone = null)
     {
         var form = new MultipartFormDataContent();
         if (units is not null)
@@ -354,6 +370,16 @@ public sealed class ImportTests(RolesDatabase roles) : IClassFixture<RolesDataba
             form.Add(new ByteArrayContent(positions), "positions", "positions.csv");
         }
 
+        if (people is not null)
+        {
+            form.Add(new ByteArrayContent(people), "people", "people.csv");
+        }
+
+        if (timeZone is not null)
+        {
+            form.Add(new StringContent(timeZone), "timeZone");
+        }
+
         if ((dryRunText ?? (dryRun is { } value ? (value ? "true" : "false") : null)) is { } text)
         {
             form.Add(new StringContent(text), "dryRun");
@@ -364,15 +390,15 @@ public sealed class ImportTests(RolesDatabase roles) : IClassFixture<RolesDataba
 
     private static string CultureInvariant(FormattableString text) => FormattableString.Invariant(text);
 
-    private static string Sha256(string content) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
+    internal static string Sha256(string content) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
 
-    private static void AssertJson(string expected, JsonElement actual)
+    internal static void AssertJson(string expected, JsonElement actual)
     {
         using var wanted = JsonDocument.Parse(expected);
         Assert.True(JsonElement.DeepEquals(wanted.RootElement, actual), $"Expected {expected}, got {actual}.");
     }
 
-    private static void AssertData(string expected, AuditEntry entry)
+    internal static void AssertData(string expected, AuditEntry entry)
     {
         using var stored = JsonDocument.Parse(entry.Data);
         AssertJson(expected, stored.RootElement);
@@ -405,7 +431,7 @@ public sealed class ImportTests(RolesDatabase roles) : IClassFixture<RolesDataba
                 reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3), reader.GetBoolean(4)),
             Ct);
 
-    private static async Task<long> ChartImportsAsync(ApiHost host) =>
+    internal static async Task<long> ChartImportsAsync(ApiHost host) =>
         Assert.Single(await PostgresFixture.QueryAsync(
             host.Database.Superuser,
             $"SELECT count(*) FROM organization.chart_imports WHERE tenant_id = '{host.TenantId}'",
