@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.StaticAssets;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,7 +16,9 @@ namespace Sgc.IntegrationTests.RealHost;
 /// <param name="AllowsAnonymous">Whether it has <c>AllowAnonymous()</c>, which lets anyone in whatever else it requires.</param>
 /// <param name="RequiresPermission">Whether it has <c>RequirePermission(…)</c> (ADR-0007, D4).</param>
 /// <param name="ServesABuiltFile">Whether <c>MapStaticAssets</c> mapped it for a file that the build listed (I6).</param>
-internal sealed partial record HostEndpoint(string Key, HttpMethod Method, string Route, bool AllowsAnonymous, bool RequiresPermission, bool ServesABuiltFile)
+/// <param name="TakesAForm">Whether its body is a multipart form, such as the import's files (B7), rather than JSON.</param>
+internal sealed partial record HostEndpoint(
+    string Key, HttpMethod Method, string Route, bool AllowsAnonymous, bool RequiresPermission, bool ServesABuiltFile, bool TakesAForm)
 {
     /// <summary>The route with a UUID in each parameter, to send a request to it.</summary>
     public string SamplePath => RouteParameter().Replace(Route, "0193b9d4-7f3a-7c1e-9d2b-5a8e6f1c3b4a");
@@ -40,6 +43,7 @@ internal static class HostEndpoints
                route,
                endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null,
                endpoint.Metadata.GetOrderedMetadata<AuthorizationPolicy>().Any(policy => policy.Requirements.OfType<PermissionRequirement>().Any()),
-               endpoint.Metadata.GetMetadata<StaticAssetDescriptor>() is not null),
+               endpoint.Metadata.GetMetadata<StaticAssetDescriptor>() is not null,
+               endpoint.Metadata.GetMetadata<IAcceptsMetadata>()?.ContentTypes.Contains("multipart/form-data", StringComparer.OrdinalIgnoreCase) is true),
     ];
 }

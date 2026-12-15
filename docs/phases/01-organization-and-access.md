@@ -278,7 +278,7 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   of its own. Each bump takes a value from a sequence rather than adding 1, so a version rolled back is never used again: the values grow, with gaps.
   A user's open assignments name things by id only, so the version covers every value in them; a withdrawn assignment is left out.
   Paths cross the module boundary as `ltree` text.*
-- [ ] **B7 Import: the CSV reader, units and positions.** `POST /api/v1/organization/import` takes the files `units` and `positions` (either or both)
+- [x] **B7 Import: the CSV reader, units and positions.** `POST /api/v1/organization/import` takes the files `units` and `positions` (either or both)
   and `dryRun`, with `organization.import`.
   - The reader is our own code, in `Sgc.Shared.Infrastructure/Csv` (`CLAUDE.md` rule 7): UTF-8 with or without a BOM, `,` or `;` found from the header line,
     quoted fields, CRLF or LF. A file that isn't UTF-8 is refused with a code whose message says how to save it as "CSV UTF-8".
@@ -293,6 +293,17 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   - **Tests:** the reader alone (quotes, `;`, BOM, line endings, invalid UTF-8, a missing column, a header twice);
     the standard four; a dry run saves nothing; an unknown unit, a code twice in a file and a cycle of parents are reported with their line;
     a post without `X-CSRF` is refused; a file over the limit is refused.
+
+  *Done: the import trims every cell. A row's code updates the active unit or position that has it, whatever the case; any other code creates one,
+  an archived one's included (owner's decision, 2026-12-14). Every cell replaces the stored value, an empty one too: an empty `parent_code` moves
+  the unit to the top, an empty `reports_to_code` clears the reporting line, and a `unit_head` that says no clears the head the position is,
+  unless another row gives the unit a head. `unit_head` reads `1`, `true`, `yes`, `oui`, `wi` and `x`, or empty, `0`, `false`, `no` and `non`,
+  whatever the case; anything else is `validation.format`, and a second head for one unit `organization.import.two_heads`.
+  The report lists every error of every row, and counts only the rows without one. A file that doesn't read as CSV, or lacks a column, gets that
+  error alone, and neither file is checked further. A dry run is the default; a commit with errors answers 200 with `saved: false`.
+  Each commit is a row of `organization.chart_imports` (who, when, each file's hash and counts), whose aggregate raises `organization.chart.imported`;
+  one that changes nothing is recorded too, its rows unchanged. A file over 2 MiB is a validation error of its field (`organization.import.file_too_large`),
+  since the framework answers a form section over its limit with a bare 400; a request over 5 MiB gets 413 from the server.*
 - [ ] **B8 Import: people, and the demo files.** The same endpoint takes `people`: `email`, `first_name`, `last_name`, `language`, `position_code`, `kind`, `start_date`.
   - Organization reads the assignments from it. It finds the users by email through `IIdentityQueries` (the task adds that query).
     In a dry run, an unknown email counts as "to invite".
@@ -545,7 +556,8 @@ Items discovered during Phase 1 that belong to later phases.
 - **Decide: a maximum depth for the org tree.** Nothing limits it, and the GiST index on `org_units.path` fails with `stack depth limit exceeded`
   from about 55 levels (32-character labels, Postgres 18): creating or moving a unit that deep is a 500. Real org charts are far shallower,
   but a hand-made chain or B7's import could reach it. Once the owner sets a limit, create and move refuse past it with a 409,
-  a move checking its subtree's deepest unit under the structure lock (found with B2).
+  a move checking its subtree's deepest unit under the structure lock (found with B2). The import's dry run reports no error for such a chain,
+  and its commit then fails with a 500: the plan would check the limit too, as a row error (found with B7).
 - **Done (2026-12-14): request properties that are required.** A body that left out a nullable property bound it as `null`, so `{}` moved a unit
   to the top or cleared a head. The owner decided that a missing required property is a 400: `.WithRequestValidation()` now gives it
   `validation.required`, with the other fields' errors, for the members the OpenAPI document lists as required (`.claude/rules/backend.md`;
@@ -557,6 +569,12 @@ Items discovered during Phase 1 that belong to later phases.
   `unaccent(…) ILIKE '%…%'`, which no B-tree serves: Postgres reads the tenant's positions in title order (`ix_positions_tenant_id_title_id`)
   and stops once the page is full. That's fine for a few thousand positions. Past that, a trigram index (`pg_trgm`, already installed) on an
   immutable wrapper of `unaccent` would serve it, as a migration of its own (found with B5).
+- **E7: check the files' sizes before sending them.** The server refuses an import over 5 MiB from its `Content-Length`, before reading the body,
+  and then closes the connection: a browser still sending the body may report a network error instead of the 413. The wizard checks 2 MiB a file
+  and 5 MiB in all before it sends them. The report lists every error of every row, without a cap: two 5,000-row files full of errors make
+  several MB of JSON. If the wizard can't show that many, cap the list on the server, with a flag saying more errors were left out (found with B7).
+- **Measure: the audit log catching up after a large import.** A commit of two 5,000-row files raises thousands of facts at once (§6).
+  B7 doesn't measure how long the audit log takes to append them; do it with the demo files (B8), and if it lags, an ADR decides on a batched fact (found with B7).
 - **Fix: a NUL in a query string is a 500.** Postgres refuses a NUL in a text parameter, so `GET /api/v1/audit/entries?action=%00` fails
   with a 500 instead of a 400: `ListAuditEntries`' validator checks the action's length only. B5's lists refuse control characters in their
   search and cursor (`validation.format`); do the same for the audit log's action filter, in a `fix/` branch (found with B5).

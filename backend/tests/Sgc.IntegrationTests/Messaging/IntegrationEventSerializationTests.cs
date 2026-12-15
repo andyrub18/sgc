@@ -59,6 +59,7 @@ public sealed class IntegrationEventSerializationTests
         new AssignmentEnded(
             AssignmentId.New(), new PositionReference(PositionId.New(), "CAI-PV", "Caissier"), new OrgUnitReference(OrgUnitId.New(), "PV", "Agence de Pétion-Ville"),
             UserId.New(), "Marie-Ange Pierre-Louis", AssignmentKind.Primary, At.AddYears(-2), At.AddMonths(2), At, AssignmentId.New(), UserId.New(), At),
+        new OrgChartImported(OrgChartImportId.New(), null, new ImportedFile(new string('c', 64), 7, 1, 52), UserId.New(), At),
     ];
 
     [Theory]

@@ -134,8 +134,8 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
   - Codes are `<module>.<resource>.<reason>` and keep their meaning once shipped: the web app shows its own FR/HT/EN message for each code.
   - The description is English, for developers, and reaches the client as `detail`. Never put an exception message, SQL, or data the caller may not see in it.
 - The Host calls `AddErrorHandling()` and, first in the pipeline, `UseErrorHandling()`. A status the framework sets gets the code `http.<reason>` (`http.not_found`).
-  The SPA has messages for those of 400, 404 and 500. When a feature lets users meet another (413 with uploads, 429 with rate limiting),
-  add the status to `ErrorMessagesTests`' `_frameworkStatuses` and the code's messages.
+  The SPA has messages for those of 400, 404, 413 (`http.payload_too_large`, the import's files) and 500. When a feature lets users meet another
+  (429 with rate limiting), add the status to `ErrorMessagesTests`' `_frameworkStatuses` and the code's messages.
   Outside Development, an unhandled exception is a 500 without its message or stack trace.
 - Next in the pipeline, `UseTenantResolution()` gives each request its tenant (ADR-0005). A request without an active tenant gets a 404 with the code `tenancy.tenant.not_found`.
   - The health endpoints short-circuit where routing runs (`MapDefaultEndpoints`), so liveness never needs the database. Routing runs first as long as the Host
@@ -169,6 +169,18 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
     - Such an endpoint reads its body twice, so it keeps it in memory, never on disk, up to `RequestValidationExtensions.MaxBodyLength` (1 MiB):
       a longer body gets 413. A feature that needs longer bodies raises it, and adds the 413's messages if users can meet it.
   - Put `Length` before `Matches`, so that oversized text never reaches the pattern. A null argument, such as an optional body that wasn't sent, isn't validated.
+- File uploads: a multipart form in the API group, as the org chart's import (B7, `ImportOrgChart`).
+  - The endpoint calls `.DisableAntiforgery()`: ASP.NET Core adds antiforgery metadata to form endpoints, the Host has no antiforgery middleware,
+    and the group's `X-CSRF: 1` is the CSRF defence (ADR-0006). The CSRF filter runs after binding, so the form is read before a request without the header is refused.
+  - Bind the files and fields with an `[AsParameters]` record whose parameters carry `[FromForm(Name = "camelCase")]` (`IFormFile?` for an optional file).
+    Its validator checks that the files it needs are there, and each file's size, with a code on the file's field.
+  - Limit the whole request with `.WithMetadata(new RequestSizeLimitAttribute(…))`, and declare `.ProducesProblem(StatusCodes.Status413PayloadTooLarge)`.
+    The server refuses a longer request from its `Content-Length` (413), before reading the body, then closes the connection: a browser still sending
+    may see a network error instead, so the SPA checks the sizes before sending.
+  - Give the form that limit as its section limit and memory threshold, `.WithFormOptions(multipartBodyLengthLimit: …, memoryBufferThreshold: …)`, so
+    every section stays in memory: nothing is buffered to disk, and the image's is read-only. A section over the form's limit gets a bare 400
+    (`http.bad_request`), which is why a file's own limit is the validator's.
+  - Read a file once into memory, and never save it to disk.
 - Lists: the contract F4 set (`GET /api/v1/audit/entries`, `ListAuditEntries`), for every list endpoint.
   - Keyset paging, never `OFFSET`. The request takes `pageSize` (1–100, with a default per list: 50 for the audit log) and an opaque `cursor`.
     The answer is `{ items, nextCursor }`, with `nextCursor` null on the last page. No total count: counting a large set costs as much as reading it,
@@ -242,6 +254,8 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
   - Infrastructure stores it with a converter to Npgsql's `LTree`, with a GiST index. EF Core first discovers the value object's type as an entity,
     and drops it only when it finalizes the model, after the tenancy rules: call `modelBuilder.Ignore<TPath>()` in `ConfigureModel`;
   - a subtree's paths change in one raw `UPDATE` through the DbContext, which matches `tenant_id` itself (`OrgStructure.MoveSubtreeAsync`).
+    The one exception is a write that holds the tenant's whole tree tracked, the import (B7): it creates units under units that move, in memory,
+    so each descendant takes its path from its parent with `OrgUnit.FollowParent`, parents first, and the save writes them through the change tracker.
 - A rule that reads other rows of the tenant (a unique code, the shape of a tree) is decided under a lock that serializes the writes it concerns:
   in a transaction, first take `pg_advisory_xact_lock(hashtextextended('<module>.<what>:' || tenant, 0))`, then read, decide and save
   (Organization's `OrgStructure.LockAsync`). A unique index backs a uniqueness rule anyway.
@@ -477,6 +491,8 @@ the backend, the web app, `deploy/`, `global.json`, `.editorconfig`, `LICENSE`, 
   `HostFactory` migrates every module the Host references, as the migration service does.
   Each `HostFactory` starts a whole Host, so add a case to these rather than a test per endpoint.
 - `ApiHost.SendAsync` writes a body with `JsonSerializerOptions.Web`, which doesn't know the strongly-typed ids: send an id as its `Guid` (`parentId = unit.Value`).
+  A body that is already `HttpContent`, such as a `MultipartFormDataContent`, goes as it is. To read the 413 of a request over the server's limit,
+  send it with `Expect: 100-continue` (`headers: headers => headers.ExpectContinue = true`): without it, the client meets the closed connection.
 - Each audit fact is its own message, so facts saved a few milliseconds apart may be appended in either order: sort entries by `OccurredAt` to check a sequence.
 - Name tests by behavior: `Submit_WhenVersionIsNotDraft_ReturnsNotEditable`.
 

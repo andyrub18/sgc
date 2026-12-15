@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Sgc.Modules.Organization.Contracts;
 using Sgc.Modules.Organization.Contracts.Queries;
 using Sgc.Modules.Organization.Features.Assignments;
+using Sgc.Modules.Organization.Features.Import;
 using Sgc.Modules.Organization.Features.Positions;
 using Sgc.Modules.Organization.Features.Units;
 using Sgc.Modules.Organization.Infrastructure;
@@ -46,11 +47,13 @@ public static class OrganizationModule
     /// <summary>
     /// Maps the module's HTTP endpoints, under <c>/api/v1/organization</c>: the org units' writes, <c>/units</c> (task B2),
     /// the positions' writes and unit heads, <c>/positions</c> and <c>/units/{id}/head</c> (B3), the assignments' writes,
-    /// <c>/positions/{id}/assignments</c> and <c>/assignments</c> (B4), and the org chart's reads on the same three resources (B5).
+    /// <c>/positions/{id}/assignments</c> and <c>/assignments</c> (B4), the org chart's reads on the same three resources (B5),
+    /// and the import from CSV files, <c>/import</c> (B7).
     /// </summary>
     public static IEndpointRouteBuilder MapOrganizationEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var organization = endpoints.MapApiGroup("organization");
+        organization.MapImportOrgChart();
         organization.MapGroup("/units")
             .MapListUnits()
             .MapGetUnit()

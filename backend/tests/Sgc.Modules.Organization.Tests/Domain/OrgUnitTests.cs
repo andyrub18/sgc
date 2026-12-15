@@ -266,6 +266,57 @@ public sealed class OrgUnitTests
         Assert.Throws<ArgumentException>(() => payroll.MoveUnder(finance, null, _admin, _at));
     }
 
+    // FollowParent (the import, B7)
+
+    [Fact]
+    public void FollowParent_AfterItsParentMoved_TakesThePathUnderIt_AndRaisesNothing()
+    {
+        var hr = Created(null, "RH", "Capital humain", "Direction");
+        var finance = Created(null, "FIN", "Finances", "Direction");
+        var payroll = Fresh(Created(hr, "PAIE", "Paie", "Service"));
+        Assert.True(hr.MoveUnder(finance, null, _admin, _at).IsSuccess);
+
+        Assert.True(payroll.FollowParent(hr));
+
+        Assert.Equal(finance.Path.Child(hr.Id).Child(payroll.Id), payroll.Path);
+        Assert.Equal(hr.Id, payroll.ParentId);
+        Assert.Empty(Events(payroll));
+    }
+
+    [Fact]
+    public void FollowParent_WhenThePathIsAlreadyRight_ReturnsFalse()
+    {
+        var hr = Created(null, "RH", "Capital humain", "Direction");
+        var payroll = Created(hr, "PAIE", "Paie", "Service");
+
+        Assert.False(payroll.FollowParent(hr));
+        Assert.False(hr.FollowParent(null));
+    }
+
+    [Fact]
+    public void FollowParent_ArchivedUnitsFollowToo()
+    {
+        var hr = Created(null, "RH", "Capital humain", "Direction");
+        var finance = Created(null, "FIN", "Finances", "Direction");
+        var old = Archived(Created(hr, "OLD", "Ancien service", "Service"));
+        Assert.True(hr.MoveUnder(finance, null, _admin, _at).IsSuccess);
+
+        Assert.True(old.FollowParent(hr));
+        Assert.Equal(hr.Path.Child(old.Id), old.Path);
+    }
+
+    [Fact]
+    public void FollowParent_GivenAnotherUnitThanItsParent_Throws()
+    {
+        var hr = Created(null, "RH", "Capital humain", "Direction");
+        var finance = Created(null, "FIN", "Finances", "Direction");
+        var payroll = Created(hr, "PAIE", "Paie", "Service");
+
+        Assert.Throws<ArgumentException>(() => payroll.FollowParent(finance));
+        Assert.Throws<ArgumentException>(() => payroll.FollowParent(null));
+        Assert.Throws<ArgumentException>(() => hr.FollowParent(finance));
+    }
+
     // Archive
 
     [Fact]

@@ -68,6 +68,22 @@ export interface paths {
         patch: operations["UpdateMyPreferences"];
         trace?: never;
     };
+    "/api/v1/organization/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ImportOrgChart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organization/units": {
         parameters: {
             query?: never;
@@ -435,6 +451,32 @@ export interface components {
             };
             /** @description The stable error code, such as tenancy.tenant.not_found or validation.failed. */
             code: string;
+        };
+        /** Format: binary */
+        IFormFile: string;
+        ImportError: {
+            file: components["schemas"]["ImportFile"];
+            /** Format: int32 */
+            line: null | number;
+            column: null | string;
+            code: string;
+        };
+        /** @enum {unknown} */
+        ImportFile: "units" | "positions";
+        ImportFileReport: {
+            sha256: string;
+            /** Format: int32 */
+            created: number;
+            /** Format: int32 */
+            updated: number;
+            /** Format: int32 */
+            unchanged: number;
+        };
+        ImportReport: {
+            saved: boolean;
+            units: null | components["schemas"]["ImportFileReport"];
+            positions: null | components["schemas"]["ImportFileReport"];
+            errors: components["schemas"]["ImportError"][];
         };
         JsonObject: {
             [key: string]: unknown;
@@ -833,6 +875,72 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ImportOrgChart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    units?: components["schemas"]["IFormFile"];
+                } & {
+                    positions?: components["schemas"]["IFormFile"];
+                } & {
+                    dryRun?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportReport"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

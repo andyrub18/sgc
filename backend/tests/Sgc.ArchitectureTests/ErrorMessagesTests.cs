@@ -22,9 +22,10 @@ namespace Sgc.ArchitectureTests;
 public sealed class ErrorMessagesTests
 {
     // The statuses the framework sets that a user can meet, which get a code from ErrorHandlingExtensions.DefaultCode:
-    // a malformed request, an unknown route, an unhandled exception. A 401 sends the SPA to sign-in instead of showing a message,
-    // and 405 or 415 come only from a client bug: those, like any code without a message, show the general one (err_unknown).
-    private static readonly int[] _frameworkStatuses = [400, 404, 500];
+    // a malformed request, an unknown route, a request over the server's limit (the import's files, B7), an unhandled exception.
+    // A 401 sends the SPA to sign-in instead of showing a message, and 405 or 415 come only from a client bug: those, like any code
+    // without a message, show the general one (err_unknown).
+    private static readonly int[] _frameworkStatuses = [400, 404, 413, 500];
 
     // Codes only the web app uses: a call that got no answer.
     private static readonly string[] _clientCodes = ["network.unreachable"];

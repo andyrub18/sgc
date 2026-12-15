@@ -135,7 +135,8 @@ internal sealed class OrgUnit : AggregateRoot, ITenantOwned
 
     /// <summary>
     /// Moves the unit under <paramref name="newParent"/>, or to the top, and raises <see cref="OrgUnitMoved"/> with the parent before and after.
-    /// The unit gets its new <see cref="Path"/>; its descendants' paths are Infrastructure's to rewrite, in the same transaction.
+    /// The unit gets its new <see cref="Path"/>; its descendants' paths are rewritten in the same transaction: by Infrastructure in one statement
+    /// (<c>MoveUnit</c>), or by <see cref="FollowParent"/> on each of them (the import, B7).
     /// A move under the current parent changes nothing and raises nothing.
     /// </summary>
     /// <param name="newParent">The unit to move it under, or <see langword="null"/> to make it a top-level unit.</param>
@@ -174,6 +175,31 @@ internal sealed class OrgUnit : AggregateRoot, ITenantOwned
         Path = newParent is null ? OrgUnitPath.Root(Id) : newParent.Path.Child(Id);
         Raise(new OrgUnitMoved(Id, Name, currentParent?.Reference(), newParent?.Reference(), movedBy, movedAt));
         return Result.Success();
+    }
+
+    /// <summary>
+    /// Takes the path under <paramref name="parent"/>'s, its parent's, after an ancestor moved: a unit's descendants move with it, as
+    /// <c>OrgStructure.MoveSubtreeAsync</c> moves them in one statement, and raise nothing. Archived units follow too. The import (task B7) calls it,
+    /// parents before children, since it moves units and creates others under them in memory.
+    /// </summary>
+    /// <param name="parent">The unit's parent, with its path as it is now, or <see langword="null"/> for a top-level unit.</param>
+    /// <returns>Whether the path changed.</returns>
+    /// <exception cref="ArgumentException"><paramref name="parent"/> isn't the unit's parent.</exception>
+    public bool FollowParent(OrgUnit? parent)
+    {
+        if (parent?.Id != ParentId)
+        {
+            throw new ArgumentException($"{parent?.Id.ToString() ?? "No unit"} isn't the parent of {Id}.", nameof(parent));
+        }
+
+        var path = parent is null ? OrgUnitPath.Root(Id) : parent.Path.Child(Id);
+        if (path == Path)
+        {
+            return false;
+        }
+
+        Path = path;
+        return true;
     }
 
     /// <summary>

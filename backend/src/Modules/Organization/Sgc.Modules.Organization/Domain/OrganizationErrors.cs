@@ -102,4 +102,39 @@ internal static class OrganizationErrors
     /// <summary>Ending only brings an assignment's end closer: a later end could overlap another assignment (owner's decision, 2026-12-14).</summary>
     public static readonly Error EndAfterCurrent =
         Error.Conflict("organization.assignment.end_after_current", "The assignment already ends earlier. Ending can only bring its end closer.");
+
+    // The import's codes (task B7). A request without any file is a validation error; the others are errors of a file's rows, which the report
+    // gives with the file, the line and the column.
+
+    /// <summary>The import's request has neither file: <c>units</c> and <c>positions</c> each get it.</summary>
+    public const string ImportFileRequired = "organization.import.file_required";
+
+    /// <summary>The file is over 2 MiB (the Phase 1 spec's 2 MB). A whole request over 5 MiB gets 413 from the server instead.</summary>
+    public const string ImportFileTooLarge = "organization.import.file_too_large";
+
+    /// <summary>The code is on an earlier row of the same file, whatever the case. The later row gets it.</summary>
+    public const string ImportDuplicateCode = "organization.import.duplicate_code";
+
+    /// <summary>
+    /// No row of the units file and no active unit of the tenant has the code in <c>parent_code</c> or <c>unit_code</c>. An archived unit's code
+    /// names nothing: its row would create a new unit.
+    /// </summary>
+    public const string ImportUnknownUnit = "organization.import.unknown_unit";
+
+    /// <summary>No row of the positions file and no active position of the tenant has the code in <c>reports_to_code</c>.</summary>
+    public const string ImportUnknownPosition = "organization.import.unknown_position";
+
+    /// <summary>
+    /// Following the parents, as the files would leave them, leads back to the unit: a unit would be its own ancestor. Each row of the loop gets it,
+    /// on <c>parent_code</c>.
+    /// </summary>
+    public const string ImportParentCycle = "organization.import.parent_cycle";
+
+    /// <summary>
+    /// Following the reporting lines, as the files would leave them, leads back to the position. Each row of the loop gets it, on <c>reports_to_code</c>.
+    /// </summary>
+    public const string ImportReportingCycle = "organization.import.reporting_cycle";
+
+    /// <summary>An earlier row of the positions file already makes another position the head of the same unit. The later row gets it.</summary>
+    public const string ImportTwoHeads = "organization.import.two_heads";
 }

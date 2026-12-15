@@ -30,6 +30,9 @@ internal sealed class OrganizationDbContext : ModuleDbContext
     /// <summary>The current tenant's assignments (B4).</summary>
     public DbSet<Assignment> Assignments => Set<Assignment>();
 
+    /// <summary>The current tenant's committed imports of the org chart (B7).</summary>
+    public DbSet<OrgChartImport> ChartImports => Set<OrgChartImport>();
+
     /// <summary>The current tenant's authz version, one row from its first change that can alter an access decision (B6).</summary>
     public DbSet<AuthzVersion> AuthzVersions => Set<AuthzVersion>();
 
