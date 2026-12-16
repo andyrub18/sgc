@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Sgc.Modules.Access.Contracts;
 using Sgc.Modules.Access.Features.Permissions;
+using Sgc.Modules.Access.Features.Roles;
 using Sgc.Modules.Access.Infrastructure;
 using Sgc.Shared.Infrastructure.Http;
 using Sgc.Shared.Infrastructure.Messaging;
@@ -38,14 +39,20 @@ public static class AccessModule
         services.AddModuleDbContext<AccessDbContext>(configuration, AccessDbContext.Schema);
 
     /// <summary>
-    /// Maps the module's HTTP endpoints, under <c>/api/v1/access</c>: the permission catalog, <c>/permissions</c> (task C1).
-    /// Roles (C2) and role assignments (C4) come next.
+    /// Maps the module's HTTP endpoints, under <c>/api/v1/access</c>: the permission catalog, <c>/permissions</c> (task C1),
+    /// and the roles, <c>/roles</c> (C2). Role assignments come with C4.
     /// </summary>
     public static IEndpointRouteBuilder MapAccessEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var access = endpoints.MapApiGroup("access");
         access.MapGroup("/permissions")
             .MapListPermissions();
+        access.MapGroup("/roles")
+            .MapListRoles()
+            .MapGetRole()
+            .MapCreateRole()
+            .MapChangeRole()
+            .MapDeleteRole();
         return endpoints;
     }
 }

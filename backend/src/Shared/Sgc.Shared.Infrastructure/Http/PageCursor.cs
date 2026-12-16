@@ -4,17 +4,18 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Unicode;
 
-namespace Sgc.Modules.Organization.Features;
+namespace Sgc.Shared.Infrastructure.Http;
 
 /// <summary>
 /// The text of a list's cursor (<c>.claude/rules/backend.md</c>, Lists): the previous page's last sort key, which each list writes as text,
-/// in base64url, so that it travels in a query string as it is. Clients treat it as opaque.
+/// in base64url, so that it travels in a query string as it is. Clients treat it as opaque. Organization's lists use it (B5), and Access's (C2).
 /// </summary>
-internal static class PageCursor
+public static class PageCursor
 {
     /// <summary>Longer than any key a list writes, base64url included: a position's id and title take at most 648 characters.</summary>
     public const int MaxLength = 1024;
 
+    /// <summary>Writes <paramref name="key"/>, a list's last sort key as text, as a cursor.</summary>
     public static string Encode(string key) => Base64Url.EncodeToString(Encoding.UTF8.GetBytes(key));
 
     /// <summary>Reads the key back: <see langword="false"/> for text that isn't base64url of UTF-8, or longer than <see cref="MaxLength"/>.</summary>

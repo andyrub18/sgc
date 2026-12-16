@@ -167,6 +167,8 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
     which is what the OpenAPI document lists as `required` (`HostServicesTests` checks that they agree). A member sent as `null` is present:
     so `{}` never stands for `null` where `null` means something (`POST /units/{id}/move` to the top, `PUT /units/{id}/head` to clear).
     - Give an optional member a default, last in the record: `CreateUnitRequest(string Code, …, OrgUnitId? ParentId = null)`.
+    - A member that may be empty but not `null`, such as a role's description or permissions (C2), gets `validation.required` for `null`
+      in its validator: `Length` lets `null` through, and `Required` refuses the empty value too.
     - Only the body's top-level members are checked. In a nested object, check what's needed in the validator, and don't give a nested
       nullable member a meaning for `null` (Phase 1 spec, Follow-ups).
     - Take the body as a parameter of its own: the build fails on a JSON body it can't find among the handler's parameters (inside `[AsParameters]`).
@@ -177,6 +179,7 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
     and the invitations (D3, D7) accept the same addresses. Two addresses are the same whatever the case of their ASCII letters:
     compare them with `EmailAddress.Comparer` or `Fold` in .NET, and with `lower(email COLLATE "C")` in a query (`EF.Functions.Collate(…, "C").ToLower()`),
     which lowers ASCII letters only: the database's own collation follows the locale an installation chose.
+    A role's name (C2) is unique the same way, with `Role.NameKey` in .NET (owner's decision, 2026-12-15).
 - File uploads: a multipart form in the API group, as the org chart's import (B7, `ImportOrgChart`).
   - The endpoint calls `.DisableAntiforgery()`: ASP.NET Core adds antiforgery metadata to form endpoints, the Host has no antiforgery middleware,
     and the group's `X-CSRF: 1` is the CSRF defence (ADR-0006). The CSRF filter runs after binding, so the form is read before a request without the header is refused.
@@ -197,6 +200,8 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
     so the SPA keeps the cursors it visited to go back.
   - The query reads one row more than the page to know whether another follows. The cursor is the last item's sort key as text (the audit log's `seq`),
     but clients treat it as opaque, so its form may change. One that doesn't parse is a 400 (`validation.format` on `cursor`).
+    A key of several columns, such as a name and an id, goes through `PageCursor` (Shared.Infrastructure, `Http`), base64url text,
+    and the query compares the row with `EF.Functions.GreaterThan(ValueTuple.Create(…), ValueTuple.Create(…))` (`ListPositions`, `ListRoles`).
   - Sort by an allow-listed column, with a unique key last (the id, or `seq`), so that no two rows tie across pages.
   - Filters are query parameters, checked by the request's validator: "any of" as a repeated parameter (`action=a&action=b`) with a cap;
     instants as ISO 8601 with an offset (a date alone or a time without an offset is a 400), a range as `from` included and `to` excluded.

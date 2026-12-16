@@ -348,18 +348,29 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   For the 403, the Phase 0 resolver now gives every signed-in user the catalog's EveryUser permissions, rather than every `….read` but the audit module's
   (project owner, 2026-12-15). For Phase 0's permissions that is the same set; it leaves out Phase 1's Tenant reads, `access.roles.read` and later
   `identity.users.read`, which were every user's until C7 otherwise. `sgc-admin` still holds everything.*
-- [ ] **C2 Roles, and the built-in Tenant Admin.** A `Role` has a name, a description, permissions, an optional template key, and a built-in flag.
+- [x] **C2 Roles, and the built-in Tenant Admin.** A `Role` has a name, a description, permissions, an optional template key, and a built-in flag.
   Endpoints under `/roles` list, read, create, change and delete, with `access.roles.read` and `access.roles.manage`.
   - A name is unique in the tenant. A permission must be in the catalog, and not an EveryUser one (400).
   - Tenant Admin has the fixed key `tenant_admin`. It can be renamed. It can't be deleted, and its permissions can't be changed (409).
     It holds every permission of the catalog by definition: nothing is stored. (ADR-0028 asks for a fixed key and doesn't name it.)
-  - A role with assignments can't be deleted (409).
+  - A role with assignments can't be deleted (409): moved to C4, which creates the assignments (project owner, 2026-12-15).
   - **Done when:** a permission registered after the role was created is held by Tenant Admin with no migration.
   - **Tests:** the standard four; the refusals above; the fact of a change carries the permissions before and after.
+
+  *Done: the list is paged as F4 sets (`pageSize` 1–100, 50 by default), by name then id. Two names are the same whatever the case of their
+  ASCII letters, as email addresses are: `Auditeur` and `AUDITEUR` are, `Équipe` and `équipe` aren't (project owner, 2026-12-15).
+  The check runs under a per-tenant lock, and a unique index on `lower(name COLLATE "C")` backs it. A name and a description are one line, trimmed,
+  of at most 100 and 500 characters, and the description may be empty. A request lists at most 500 permissions. A name given twice counts once,
+  and they're stored sorted. Tenant Admin's permissions, as the API and its facts list them, are the catalog's but the EveryUser ones, which no role holds.
+  A `PUT` on it sends that set, in any order, or gets 409 `access.role.permissions_fixed`. No endpoint creates Tenant Admin: `Role.CreateTenantAdmin`
+  is there for C3's step, and Tenant Admin is the role whose template key is `tenant_admin`: no column of its own says so, so the two can't disagree.
+  `PageCursor` moved to Shared.Infrastructure, for Organization's lists and this one.*
 - [ ] **C3 A tenant's default roles.** One internal step gives a tenant Tenant Admin and the five templates: Quality Manager, Author, Approver, Reader, Auditor.
   Each keeps its template key and is an editable copy. Their names are in the tenant's default language, from the backend's own texts in fr, ht and en.
   - The names are looked up by locale code: the runtime image has no ICU data (Phase 0 follow-up), so nothing here may need a `CultureInfo`.
   - The step can run again. It adds a template's new permissions to the roles that still carry its key. It removes and renames nothing.
+  - It takes the roles lock and checks names as C2's endpoints do (`LockRolesAsync`, `IsRoleNameTakenAsync`), so that a user creating a role
+    of the same name at that moment gets a 409, not the unique index's 500 (found with C2).
   - In Phase 1, Auditor holds `audit.read`, `audit.verify`, `access.roles.read` and `identity.users.read`.
     The other four are created empty and get their permissions with Phase 2's documents (§1).
   - Access's development seeder runs the step for the demo tenant at each start (A2).
@@ -375,7 +386,10 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   - **Last-admin protection (ADR-0028):** a tenant keeps at least one Tenant Admin assignment made directly to an active user, with no end.
     Revoking or end-dating the last one is refused (409 `access.role_assignment.last_admin`). Assignments to positions don't count.
     `IAccessQueries`, in Contracts, tells Identity whether a user holds that last assignment (D5).
+  - A role with assignments can't be deleted (409), moved from C2 (project owner, 2026-12-15). A foreign key from the assignments to the roles backs it.
   - A change bumps Access's authz version, a counter per tenant in the `access` schema, in the same transaction.
+    If C5's cache holds the roles' permissions, a change of a role's permissions (C2) bumps it too, and Tenant Admin's stay read from the catalog,
+    so that a permission a deployment adds is held at once (found with C2).
   - **Done when:** two administrators who revoke each other at the same moment leave one of the two assignments.
   - **Tests:** the standard four; Tenant Admin on a unit is refused; the last-admin refusals; the race above.
 - [ ] **C5 Evaluation.** `AccessPermissionResolver` implements `IPermissionResolver` as ADR-0007 and ADR-0028 set it.
@@ -624,3 +638,7 @@ Items discovered during Phase 1 that belong to later phases.
 - **Fix: a NUL in a query string is a 500.** Postgres refuses a NUL in a text parameter, so `GET /api/v1/audit/entries?action=%00` fails
   with a 500 instead of a 400: `ListAuditEntries`' validator checks the action's length only. B5's lists refuse control characters in their
   search and cursor (`validation.format`); do the same for the audit log's action filter, in a `fix/` branch (found with B5).
+- **Decide with the first permission removed or renamed: the roles that store it.** A role stores its permissions' names (C2), and nothing
+  checks them against the catalog once stored. A release that drops or renames one leaves the old name in the roles that hold it: `GET /roles`
+  lists it, and a `PUT` that sends back what it read gets 400 `access.role.permission_unknown`. A migration of the roles' data, or C3's step,
+  would rename or remove it (found with C2).

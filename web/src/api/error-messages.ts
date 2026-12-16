@@ -155,6 +155,15 @@ const messages = new Map<string, () => string>([
 		"organization.import.user_ambiguous",
 		m.err_organization_import_user_ambiguous,
 	],
+	["access.role.not_found", m.err_access_role_not_found],
+	["access.role.name_taken", m.err_access_role_name_taken],
+	["access.role.permissions_fixed", m.err_access_role_permissions_fixed],
+	["access.role.not_deletable", m.err_access_role_not_deletable],
+	["access.role.permission_unknown", m.err_access_role_permission_unknown],
+	[
+		"access.role.permission_every_user",
+		m.err_access_role_permission_every_user,
+	],
 ]);
 
 /** The codes that have their own message. */
