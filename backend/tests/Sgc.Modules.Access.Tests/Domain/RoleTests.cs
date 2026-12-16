@@ -251,6 +251,86 @@ public sealed class RoleTests
         Assert.Empty(Events(admin));
     }
 
+    // Template copies (C3)
+
+    [Fact]
+    public void CreateFromTemplate_CarriesItsKey_TakesTheTextsOfTheLocale_AndRaisesItsCreationWithNoActor()
+    {
+        var copy = RoleFromTemplate(Template("auditor", Read, Manage), "ht");
+
+        Assert.Equal(("Oditè", "Li li", "auditor", false), (copy.Name, copy.Description, copy.TemplateKey, copy.IsBuiltIn));
+        Assert.Equal([Manage, Read], copy.Permissions);
+        var created = Assert.IsType<RoleCreated>(Assert.Single(Events(copy)));
+        Assert.Equal(new RoleCreated(copy.Id, new RoleDetails("Oditè", "Li li", [Manage, Read]), "auditor", null, _at) { FactId = created.FactId }, created);
+    }
+
+    [Fact]
+    public void CreateFromTemplate_WhenTheNameIsTaken_ReturnsNameTaken()
+    {
+        Assert.Equal(AccessErrors.RoleNameTaken, Role.CreateFromTemplate(Template("auditor"), "fr", _catalog, nameTaken: true, _at).Error);
+    }
+
+    [Fact]
+    public void CreateFromTemplate_OfTenantAdmin_OrWithAPermissionOutsideTheCatalog_OrAnUnknownLocale_Throws()
+    {
+        Assert.Throws<ArgumentException>(() => Role.CreateFromTemplate(Template("tenant_admin"), "fr", _catalog, nameTaken: false, _at));
+        Assert.Throws<ArgumentException>(() => Role.CreateFromTemplate(Template("auditor", "documents.read"), "fr", _catalog, nameTaken: false, _at));
+        Assert.Throws<ArgumentException>(() => Role.CreateFromTemplate(Template(new string('k', 51)), "fr", _catalog, nameTaken: false, _at));
+        Assert.Throws<ArgumentException>(() => Role.CreateFromTemplate(Template("auditor"), "de", _catalog, nameTaken: false, _at));
+    }
+
+    [Fact]
+    public void ACopy_IsARoleLikeAnyOther_ThatTheTenantMayChangeOrDelete_AndItKeepsItsKey()
+    {
+        var copy = Fresh(RoleFromTemplate(Template("auditor", Read), "fr"));
+
+        Assert.True(copy.Change("Contrôle interne", "", [Read, Manage], _catalog, nameTaken: false, _admin, _at).IsSuccess);
+        Assert.Equal("auditor", copy.TemplateKey);
+        Assert.True(copy.Delete(_admin, _at).IsSuccess);
+    }
+
+    [Fact]
+    public void AddTemplatePermissions_AddsOnlyThoseItLacks_KeepsWhatTheTenantChanged_AndRaisesTheChangeWithNoActor()
+    {
+        // The tenant renamed its copy, took Read away and gave it Manage; the template then gains Assign, and lists Manage too.
+        var copy = RoleFromTemplate(Template("auditor", Read), "fr");
+        copy.Change("Contrôle interne", "Le nôtre", [Manage], _catalog, nameTaken: false, _admin, _at);
+        copy = Fresh(copy);
+
+        Assert.True(copy.AddTemplatePermissions([Assign, Manage], _catalog, _at));
+
+        Assert.Equal(("Contrôle interne", "Le nôtre"), (copy.Name, copy.Description));
+        Assert.Equal([Assign, Manage], copy.Permissions);
+        var changed = Assert.IsType<RoleChanged>(Assert.Single(Events(copy)));
+        Assert.Equal(
+            new RoleChanged(
+                copy.Id, new RoleDetails("Contrôle interne", "Le nôtre", [Manage]), new RoleDetails("Contrôle interne", "Le nôtre", [Assign, Manage]), null, _at)
+            { FactId = changed.FactId },
+            changed);
+    }
+
+    [Fact]
+    public void AddTemplatePermissions_ThatTheCopyHolds_ChangeNothingAndRaiseNothing()
+    {
+        var copy = Fresh(RoleFromTemplate(Template("auditor", Read, Manage), "fr"));
+
+        Assert.False(copy.AddTemplatePermissions([Read], _catalog, _at));
+        Assert.False(copy.AddTemplatePermissions([], _catalog, _at));
+
+        Assert.Equal([Manage, Read], copy.Permissions);
+        Assert.Empty(Events(copy));
+    }
+
+    [Fact]
+    public void AddTemplatePermissions_ToTenantAdmin_OrToARoleWithoutATemplate_OrOutsideTheCatalog_Throws()
+    {
+        var copy = RoleFromTemplate(Template("auditor"), "fr");
+
+        Assert.Throws<InvalidOperationException>(() => TenantAdmin().AddTemplatePermissions([Read], _catalog, _at));
+        Assert.Throws<InvalidOperationException>(() => Created("Auditeur", "", []).AddTemplatePermissions([Read], _catalog, _at));
+        Assert.Throws<ArgumentException>(() => copy.AddTemplatePermissions(["documents.read"], _catalog, _at));
+    }
+
     // Names
 
     [Theory]
@@ -267,6 +347,12 @@ public sealed class RoleTests
 
     private Role Created(string name, string description, string[] permissions) =>
         Role.Create(name, description, permissions, _catalog, nameTaken: false, _admin, _at).Value;
+
+    private static Role RoleFromTemplate(RoleTemplate template, string locale) =>
+        Role.CreateFromTemplate(template, locale, _catalog, nameTaken: false, _at).Value;
+
+    private static RoleTemplate Template(string key, params string[] permissions) =>
+        new(key, permissions, new Dictionary<string, RoleText> { ["fr"] = new("Auditeur", "Lit"), ["ht"] = new(" Oditè ", "Li li") });
 
     private static Role TenantAdmin() => Role.CreateTenantAdmin("Administrateur", "Tout", _catalog, nameTaken: false, createdBy: null, _at).Value;
 

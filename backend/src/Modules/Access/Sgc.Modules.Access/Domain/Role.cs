@@ -54,7 +54,10 @@ internal sealed class Role : AggregateRoot, ITenantOwned
     /// </summary>
     public IReadOnlyList<string> Permissions { get; private set; } = [];
 
-    /// <summary>The key of the template it came from (C3), such as <see cref="TenantAdminKey"/>, or <see langword="null"/> for a role the tenant created.</summary>
+    /// <summary>
+    /// The key of the template it came from (C3), such as <see cref="TenantAdminKey"/> or <c>auditor</c>, or <see langword="null"/> for a role the tenant created.
+    /// It never changes: a copy keeps it whatever the tenant changes, and gets its template's new permissions (<see cref="AddTemplatePermissions"/>).
+    /// </summary>
     public string? TemplateKey { get; private set; }
 
     /// <summary>
@@ -133,6 +136,78 @@ internal sealed class Role : AggregateRoot, ITenantOwned
         };
         role.Raise(new RoleCreated(role.Id, role.Details(catalog), TenantAdminKey, createdBy, createdAt));
         return role;
+    }
+
+    /// <summary>
+    /// Creates a tenant's copy of <paramref name="template"/>, which carries its key, with its permissions, and raises <see cref="RoleCreated"/>
+    /// with no actor: SGC itself creates it, as it gives a tenant its default roles (task C3). The copy is a role like any other: the tenant may
+    /// rename it, change its permissions or delete it.
+    /// </summary>
+    /// <param name="template">The template, other than Tenant Admin's.</param>
+    /// <param name="locale">The tenant's default language, whose name and description the copy gets.</param>
+    /// <param name="catalog">The permissions a role can hold: the catalog's, but those every user holds.</param>
+    /// <param name="nameTaken">Whether another role of the tenant has the template's name, whatever the case of its ASCII letters.</param>
+    /// <param name="createdAt">When it's created.</param>
+    /// <exception cref="ArgumentException">
+    /// The template is Tenant Admin's, its key is too long, its texts break a role's rules, or a permission isn't in <paramref name="catalog"/>.
+    /// </exception>
+    public static Result<Role> CreateFromTemplate(
+        RoleTemplate template, string locale, IReadOnlyCollection<string> catalog, bool nameTaken, DateTimeOffset createdAt)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        if (template.Key is TenantAdminKey || template.Key.Length is 0 or > TemplateKeyMaxLength)
+        {
+            throw new ArgumentException($"A copy's template key has 1 to {TemplateKeyMaxLength} characters, and isn't Tenant Admin's.", nameof(template));
+        }
+
+        var text = template.TextIn(locale);
+        var (validName, validDescription) = (ValidName(text.Name), ValidDescription(text.Description));
+        var validPermissions = ValidPermissions(template.Permissions, catalog);
+        if (nameTaken)
+        {
+            return AccessErrors.RoleNameTaken;
+        }
+
+        var role = new Role
+        {
+            Id = RoleId.New(),
+            Name = validName,
+            Description = validDescription,
+            Permissions = validPermissions,
+            TemplateKey = template.Key,
+        };
+        role.Raise(new RoleCreated(role.Id, role.Details(catalog), template.Key, CreatedBy: null, createdAt));
+        return role;
+    }
+
+    /// <summary>
+    /// Adds permissions that the role's template gained since it last gave the tenant its permissions (task C3), and raises <see cref="RoleChanged"/>
+    /// with no actor: SGC itself changes it. The role keeps the rest as the tenant left it: its name, its description and the permissions
+    /// an administrator gave or took away. Those it already holds change nothing, and raise nothing.
+    /// </summary>
+    /// <param name="permissions">The permissions the template gained.</param>
+    /// <param name="catalog">The permissions a role can hold: the catalog's, but those every user holds.</param>
+    /// <param name="changedAt">When it changes.</param>
+    /// <returns>Whether it added any: <see langword="false"/> when the role holds them all already, such as an administrator gave them.</returns>
+    /// <exception cref="ArgumentException">A permission isn't in <paramref name="catalog"/>.</exception>
+    /// <exception cref="InvalidOperationException">The role is Tenant Admin, which holds every permission already, or carries no template key.</exception>
+    public bool AddTemplatePermissions(IEnumerable<string> permissions, IReadOnlyCollection<string> catalog, DateTimeOffset changedAt)
+    {
+        if (IsBuiltIn || TemplateKey is null)
+        {
+            throw new InvalidOperationException("Only a template's copy gets its template's new permissions.");
+        }
+
+        var added = ValidPermissions(permissions, catalog).Except(Permissions, StringComparer.Ordinal).ToList();
+        if (added.Count == 0)
+        {
+            return false;
+        }
+
+        var before = Details(catalog);
+        Permissions = [.. Permissions.Union(added, StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        Raise(new RoleChanged(Id, before, Details(catalog), ChangedBy: null, changedAt));
+        return true;
     }
 
     /// <summary>

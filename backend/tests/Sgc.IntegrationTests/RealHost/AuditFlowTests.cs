@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Sgc.IntegrationTests.Persistence;
 using Sgc.Modules.Identity.Infrastructure.Authorization;
+using Sgc.Shared.Infrastructure.Persistence;
 
 namespace Sgc.IntegrationTests.RealHost;
 
@@ -17,7 +18,12 @@ public sealed class AuditFlowTests(RolesDatabase roles) : IClassFixture<RolesDat
     [Fact]
     public async Task ABrandingChange_IsAudited_AndTheChainVerifies_UntilARowIsChangedBehindTheApplicationsBack()
     {
-        await using var host = await HostFactory.StartAsync(roles);
+        // The development tenant's seeders would append their own facts while the Host starts, such as the default roles' (C3):
+        // without them, the chain holds this test's two entries.
+        await using var host = await HostFactory.StartAsync(roles, new HostFactoryOptions
+        {
+            ConfigureServices = services => services.Remove(services.Single(descriptor => descriptor.ImplementationType == typeof(DevelopmentTenantSeeding))),
+        });
         var userId = await host.SignInFirstTimeAsync("Marie-Ange Pierre-Louis");
         var admin = new TestUser(userId, TemporaryPermissionResolver.AdminRole);
 

@@ -69,6 +69,23 @@ public sealed class RoleFactsTests
     }
 
     [Fact]
+    public void Changed_BySgcItself_HasNoActor()
+    {
+        // A template's copy getting the permissions its template gained (C3).
+        IAuditFact fact = new RoleChanged(
+            _role, new RoleDetails("Auditeur", "Lit", ["audit.read"]), new RoleDetails("Auditeur", "Lit", ["audit.read", "audit.verify"]), null, _at);
+
+        AssertFact(
+            fact,
+            "access.role.changed",
+            "Auditeur",
+            """
+            {"before":{"name":"Auditeur","description":"Lit","permissions":["audit.read"]},"after":{"name":"Auditeur","description":"Lit","permissions":["audit.read","audit.verify"]}}
+            """,
+            actor: null);
+    }
+
+    [Fact]
     public void Deleted_IsTheAdministratorDeletingTheRole_WithItsLastDetails()
     {
         IAuditFact fact = new RoleDeleted(_role, new RoleDetails("Auditeur", "Lit", []), null, _admin, _at);

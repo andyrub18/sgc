@@ -68,6 +68,7 @@ public sealed class IntegrationEventSerializationTests
         new RoleChanged(
             RoleId.New(), new RoleDetails("Auditeur", "Lit", ["access.roles.read"]), new RoleDetails("Gestionnaire", "", ["access.roles.manage", "access.roles.read"]),
             UserId.New(), At),
+        new RoleChanged(RoleId.New(), new RoleDetails("Auditeur", "Lit", ["audit.read"]), new RoleDetails("Auditeur", "Lit", ["audit.read", "audit.verify"]), null, At),
         new RoleDeleted(RoleId.New(), new RoleDetails("Auditeur", "Lit", []), null, UserId.New(), At),
     ];
 
@@ -141,7 +142,8 @@ public sealed class IntegrationEventSerializationTests
             .Select(type => type.Name)
             .Order();
 
-        Assert.Equal(events, Events.Select(row => row.Data.GetType().Name).Order());
+        // An event may have several cases, such as RoleChanged with and without an actor.
+        Assert.Equal(events, Events.Select(row => row.Data.GetType().Name).Distinct().Order());
     }
 
     // The serializer of the Host's messaging (AddMessaging), built but never started: it needs no database.

@@ -69,6 +69,28 @@ public sealed class DevelopmentTenantSeedingTests(RolesDatabase roles) : IClassF
         Assert.Equal("Renamed", again.Single(user => user.Subject == admin.Subject).DisplayName);
     }
 
+    // Phase 1 task C3: Access's seeder gives the development tenant its default roles when the Host starts, named in its default language.
+    // The step refuses a permission outside the catalog, or one every user holds, so a started Host also shows that the templates' permissions are
+    // in the whole catalog of the real Host. What a second run does is DefaultRolesTests'.
+    [Fact]
+    public async Task TheDefaultRoles_AreSeededAtStart_InTheDevelopmentTenantsLanguage()
+    {
+        await using var host = await HostFactory.StartAsync(roles);
+
+        var seeded = await PostgresFixture.QueryAsync(
+            host.Database.Superuser,
+            "SELECT template_key, name, array_to_string(permissions, ' '), tenant_id FROM access.roles ORDER BY template_key",
+            reader => (reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetGuid(3)),
+            Ct);
+        Assert.Equal(
+            [
+                ("approver", "Approbateur", ""), ("auditor", "Auditeur", "access.roles.read audit.read audit.verify"), ("author", "Auteur", ""),
+                ("quality_manager", "Responsable qualité", ""), ("reader", "Lecteur", ""), ("tenant_admin", "Administrateur", ""),
+            ],
+            seeded.Select(role => (role.Item1, role.Item2, role.Item3)));
+        Assert.All(seeded, role => Assert.Equal(host.DemoTenantId.Value, role.Item4));
+    }
+
     // Every tenant's users with the development accounts' subjects, read past row-level security.
     private static async Task<List<(Guid Id, Guid TenantId, string Issuer, string Subject, string DisplayName, string Status, DateTimeOffset? LastSignedInAt)>>
         DevelopmentUsersAsync(TestDatabase database)
