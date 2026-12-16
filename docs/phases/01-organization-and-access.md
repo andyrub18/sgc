@@ -187,6 +187,7 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   `AddPermissions` takes each permission with its reach (`OrgUnit`, `Tenant`, `EveryUser`). No overload goes without one.
   The catalog serves a permission's reach and module. Phase 0's five permissions get the reaches in §3.
   - **Done when:** a registration without a reach doesn't compile. Nothing changes yet for a signed-in user: the Phase 0 resolver ignores the reach until C7.
+    (C1 changed that: the Phase 0 resolver now gives every user the EveryUser permissions.)
   - **Tests:** the catalog returns each reach; registering a name twice still throws.
 - [x] **A2 A development seeder can seed a tenant's data** (Phase 0 follow-up).
   A seeder names the tenant it seeds and runs inside it, through the internal `TenantContext.Set` that the message middleware uses. It can then save tenant-owned rows
@@ -336,10 +337,17 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
 
 ### C. Access module ([ADR-0007](../adr/0007-authorization-scoped-rbac-positions.md), [ADR-0028](../adr/0028-permission-reach-and-built-in-tenant-admin.md))
 
-- [ ] **C1 Scaffold the module** with `/new-module`: the `access` schema, its test project, the route group `/api/v1/access`, and its three permissions.
+- [x] **C1 Scaffold the module** with `/new-module`: the `access` schema, its test project, the route group `/api/v1/access`, and its three permissions.
   `GET /permissions` returns the catalog (name, module, reach) with `access.roles.read`.
   - **Done when:** the endpoint lists every registered permission, the new modules' included.
   - **Tests:** the happy path and the 403.
+
+  *Done: `GET /api/v1/access/permissions` returns `{ items }`, not paged: the catalog is fixed in code and small, as `GET /units` reads the whole tree.
+  Each item has its `name`, `module` and `reach` (`orgUnit`, `tenant`, `everyUser`), in the ordinal order of the names. The Host registers Access
+  after Organization, which it will ask. The `Initial` migration only creates the schema: roles come with C2.
+  For the 403, the Phase 0 resolver now gives every signed-in user the catalog's EveryUser permissions, rather than every `….read` but the audit module's
+  (project owner, 2026-12-15). For Phase 0's permissions that is the same set; it leaves out Phase 1's Tenant reads, `access.roles.read` and later
+  `identity.users.read`, which were every user's until C7 otherwise. `sgc-admin` still holds everything.*
 - [ ] **C2 Roles, and the built-in Tenant Admin.** A `Role` has a name, a description, permissions, an optional template key, and a built-in flag.
   Endpoints under `/roles` list, read, create, change and delete, with `access.roles.read` and `access.roles.manage`.
   - A name is unique in the tenant. A permission must be in the catalog, and not an EveryUser one (400).

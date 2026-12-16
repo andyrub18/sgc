@@ -6,15 +6,18 @@ using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Sgc.IntegrationTests.Access;
 using Sgc.IntegrationTests.Persistence;
 using Sgc.Modules.Identity.Infrastructure;
+using Sgc.Shared.Infrastructure.Security;
 using Sgc.Shared.Infrastructure.Validation;
+using static Sgc.IntegrationTests.Identity.KeycloakSignIn;
 
 namespace Sgc.IntegrationTests.RealHost;
 
 /// <summary>
-/// What the real Host sets up as it starts (task I2): Data Protection (C8, ADR-0020), and the OpenAPI document it serves (C6),
-/// whose required members the request validation enforces.
+/// What the real Host sets up as it starts (task I2): Data Protection (C8, ADR-0020), the OpenAPI document it serves (C6),
+/// whose required members the request validation enforces, and the permission catalog that its modules fill (Phase 1 task C1).
 /// </summary>
 public sealed class HostServicesTests(RolesDatabase roles) : IClassFixture<RolesDatabase>
 {
@@ -35,6 +38,21 @@ public sealed class HostServicesTests(RolesDatabase roles) : IClassFixture<Roles
             1,
             Assert.Single(await PostgresFixture.QueryAsync(
                 host.Database.Superuser, "SELECT count(*) FROM identity.data_protection_keys", reader => reader.GetInt64(0), Ct)));
+    }
+
+    // Phase 1 task C1: GET /api/v1/access/permissions lists the permissions of every module the Host runs, each with its reach.
+    // Each module's own unit test writes out its names and reaches (OrganizationModuleTests, AccessModuleTests).
+    [Fact]
+    public async Task ThePermissionCatalog_ListsThePermissionsOfEveryModule()
+    {
+        await using var host = await HostFactory.StartAsync(roles);
+
+        using var response = await host.SendAsync(HttpMethod.Get, ListPermissionsTests.Permissions, TestUser.Admin());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var items = ListPermissionsTests.PermissionFields(await ReadJsonAsync(response));
+        Assert.Equal(ListPermissionsTests.Expected(host.Services.GetRequiredService<PermissionCatalog>()), items);
+        Assert.Equal(["access", "audit", "identity", "organization", "tenancy"], items.Select(item => item.Module).Distinct());
     }
 
     // C6: the web client is generated from the document that the build writes, in Production (Sgc.Host.csproj). The Host must serve the same one

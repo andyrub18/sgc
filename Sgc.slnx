@@ -21,6 +21,10 @@
     <Project Path="backend/src/Sgc.ServiceDefaults/Sgc.ServiceDefaults.csproj" />
   </Folder>
   <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/Access/">
+    <Project Path="backend/src/Modules/Access/Sgc.Modules.Access.Contracts/Sgc.Modules.Access.Contracts.csproj" />
+    <Project Path="backend/src/Modules/Access/Sgc.Modules.Access/Sgc.Modules.Access.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Audit/">
     <Project Path="backend/src/Modules/Audit/Sgc.Modules.Audit.Contracts/Sgc.Modules.Audit.Contracts.csproj" />
     <Project Path="backend/src/Modules/Audit/Sgc.Modules.Audit/Sgc.Modules.Audit.csproj" />
@@ -44,6 +48,7 @@
   <Folder Name="/tests/">
     <Project Path="backend/tests/Sgc.ArchitectureTests/Sgc.ArchitectureTests.csproj" />
     <Project Path="backend/tests/Sgc.IntegrationTests/Sgc.IntegrationTests.csproj" />
+    <Project Path="backend/tests/Sgc.Modules.Access.Tests/Sgc.Modules.Access.Tests.csproj" />
     <Project Path="backend/tests/Sgc.Modules.Audit.Tests/Sgc.Modules.Audit.Tests.csproj" />
     <Project Path="backend/tests/Sgc.Modules.Identity.Tests/Sgc.Modules.Identity.Tests.csproj" />
     <Project Path="backend/tests/Sgc.Modules.Organization.Tests/Sgc.Modules.Organization.Tests.csproj" />

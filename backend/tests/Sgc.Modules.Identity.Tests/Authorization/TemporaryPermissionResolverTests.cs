@@ -1,48 +1,53 @@
 using System.Security.Claims;
+using Microsoft.Extensions.DependencyInjection;
 using Sgc.Modules.Identity.Contracts;
 using Sgc.Modules.Identity.Infrastructure.Authorization;
+using Sgc.Shared.Infrastructure.Security;
 
 namespace Sgc.Modules.Identity.Tests.Authorization;
 
 /// <summary>
-/// The Phase 0 permissions (task D4): <c>sgc-admin</c> holds them all, every signed-in user the read ones (not the audit log's) and their own account.
+/// The Phase 0 permissions (task D4): <c>sgc-admin</c> holds them all, every signed-in user the catalog's EveryUser ones (ADR-0028; Phase 1 task C1).
 /// </summary>
 public sealed class TemporaryPermissionResolverTests
 {
-    private readonly TemporaryPermissionResolver _resolver = new();
+    private readonly TemporaryPermissionResolver _resolver = new(Catalog());
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Theory]
     [InlineData("tenancy.branding.manage")]
     [InlineData("tenancy.branding.read")]
-    [InlineData("documents.publish")]
     [InlineData("audit.read")]
+    [InlineData("access.roles.read")]
+    [InlineData("documents.versions.read")]
+    [InlineData("documents.publish")]
     [InlineData(IdentityPermissions.ManageOwnAccount)]
     public async Task TheAdminRole_HoldsEveryPermission(string permission)
     {
+        // Outside the catalog too, as documents.publish: the Host's build refuses an endpoint that requires one.
         Assert.True(await _resolver.HasPermissionAsync(SignedIn("default-roles-sgc-dev", "sgc-admin"), permission, Ct));
     }
 
     [Theory]
     [InlineData("tenancy.branding.read")]
-    [InlineData("documents.versions.read")]
+    [InlineData("organization.read")]
     [InlineData(IdentityPermissions.ManageOwnAccount)]
-    public async Task EverySignedInUser_HoldsTheReadPermissions_AndTheirOwnAccount(string permission)
+    public async Task EverySignedInUser_HoldsTheEveryUserPermissions(string permission)
     {
         Assert.True(await _resolver.HasPermissionAsync(SignedIn(), permission, Ct));
     }
 
     [Theory]
     [InlineData("tenancy.branding.manage")]
+    [InlineData("organization.structure.manage")]
+    [InlineData("audit.verify")]
     [InlineData("documents.publish")]
     [InlineData("tenancy.branding.reader")]
-    [InlineData("tenancy.read_only.manage")]
     [InlineData("identity.users.manage")]
-    [InlineData("audit.verify")]
     public async Task ASignedInUser_WithoutTheAdminRole_HoldsNoOtherPermission(string permission)
     {
-        // Keycloak's default roles grant nothing in SGC.
+        // Keycloak's default roles grant nothing in SGC. A name outside the catalog is no user's.
         var user = SignedIn("default-roles-sgc-dev", "offline_access", "uma_authorization");
 
         Assert.False(await _resolver.HasPermissionAsync(user, permission, Ct));
@@ -50,10 +55,13 @@ public sealed class TemporaryPermissionResolverTests
 
     [Theory]
     [InlineData("audit.read")]
+    [InlineData("access.roles.read")]
+    [InlineData("documents.versions.read")]
     [InlineData("audit.entries.read")]
-    public async Task ASignedInUser_WithoutTheAdminRole_CantReadTheAuditLog(string permission)
+    public async Task ASignedInUser_WithoutTheAdminRole_HoldsNoReadPermissionThatIsntEveryUsers(string permission)
     {
-        // ADR-0007: the Auditor role adds audit.read to a read-only role.
+        // ADR-0007 and ADR-0028: the audit log and the roles are read at Tenant scope, a unit's documents on the unit, through a role.
+        // Until task C1, every read permission but the audit module's was every user's.
         Assert.False(await _resolver.HasPermissionAsync(SignedIn("default-roles-sgc-dev"), permission, Ct));
     }
 
@@ -86,6 +94,17 @@ public sealed class TemporaryPermissionResolverTests
 
         Assert.False(await _resolver.HasPermissionAsync(anonymous, permission, Ct));
         Assert.False(await _resolver.HasPermissionAsync(new ClaimsPrincipal(), permission, Ct));
+    }
+
+    // Phase 1's names and reaches (§3), and a read of a unit's resources, as Phase 2's documents will have.
+    private static PermissionCatalog Catalog()
+    {
+        using var provider = new ServiceCollection()
+            .AddPermissions(PermissionReach.EveryUser, "tenancy.branding.read", "organization.read", IdentityPermissions.ManageOwnAccount)
+            .AddPermissions(PermissionReach.Tenant, "tenancy.branding.manage", "audit.read", "audit.verify", "access.roles.read")
+            .AddPermissions(PermissionReach.OrgUnit, "organization.structure.manage", "documents.versions.read")
+            .BuildServiceProvider();
+        return provider.GetRequiredService<PermissionCatalog>();
     }
 
     // As the session builds it: the ID token's roles claim is the identity's role claim (D2).

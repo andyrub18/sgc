@@ -314,6 +314,20 @@
           "WolverineFx": "6.67.1"
         }
       },
+      "sgc.modules.access": {
+        "type": "Project",
+        "dependencies": {
+          "Sgc.Modules.Access.Contracts": "[1.0.0, )",
+          "Sgc.Shared.Infrastructure": "[1.0.0, )",
+          "Sgc.Shared.Kernel": "[1.0.0, )"
+        }
+      },
+      "sgc.modules.access.contracts": {
+        "type": "Project",
+        "dependencies": {
+          "Sgc.Shared.Kernel": "[1.0.0, )"
+        }
+      },
       "sgc.modules.audit": {
         "type": "Project",
         "dependencies": {

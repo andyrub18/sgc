@@ -153,7 +153,7 @@ public sealed class OrgUnitReadsTests(RolesDatabase roles) : IClassFixture<Roles
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    /// <summary>A read, as a user who holds only the read permissions: <c>organization.read</c> is every user's (EveryUser).</summary>
+    /// <summary>A read, as a user without SGC's role, who holds only the EveryUser permissions: <c>organization.read</c> is one.</summary>
     internal static async Task<JsonElement> GetOkAsync(ApiHost host, string path)
     {
         using var response = await host.SendAsync(HttpMethod.Get, path, TestUser.Reader());

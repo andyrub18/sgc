@@ -27,7 +27,7 @@ public sealed class CurrentUserTests(RolesDatabase roles, KeycloakFixture keyclo
         await SignInAsync(author, "author@demo.test");
 
         // The Host's catalog: Audit's, Identity's, Tenancy's and the probe's, which BffHost registers. sgc-admin holds all of them in Phase 0;
-        // another user, the read permissions except the audit module's (audit.read is the Auditor's, ADR-0007), and their own account (D4).
+        // another user, the EveryUser ones (ADR-0028): not audit.read, which is the Auditor's (ADR-0007), but their own account (D4).
         Assert.Equal(
             [
                 AuditPermissions.Read, AuditPermissions.Verify, IdentityPermissions.ManageOwnAccount, BffHost.ProbeManagePermission,

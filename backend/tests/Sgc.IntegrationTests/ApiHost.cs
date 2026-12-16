@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Sgc.IntegrationTests.Persistence;
+using Sgc.Modules.Access;
 using Sgc.Modules.Audit;
 using Sgc.Modules.Audit.Domain;
 using Sgc.Modules.Audit.Infrastructure;
@@ -57,14 +58,14 @@ internal sealed record TestUser(UserId Id, params string[] Roles)
     /// <summary>A user with the realm role <c>sgc-admin</c>, who holds every permission in Phase 0 (D4).</summary>
     public static TestUser Admin() => new(UserId.New(), TemporaryPermissionResolver.AdminRole);
 
-    /// <summary>A user without SGC's role, who holds the read permissions in Phase 0 (D4).</summary>
+    /// <summary>A user without SGC's role, who holds the EveryUser permissions in Phase 0 (D4, ADR-0028), such as <c>organization.read</c>.</summary>
     public static TestUser Reader() => new(UserId.New(), "default-roles-sgc-dev");
 }
 
 /// <summary>
 /// A Host on Kestrel, set up like the real one (Program.cs): error handling, tenant resolution, authentication and authorization, the API conventions,
-/// messaging, the Tenancy, Organization and Audit modules, and the Identity module's users and queries, connected as <c>sgc_app</c> to a database that
-/// the migration service's steps prepared.
+/// messaging, the Tenancy, Organization, Access and Audit modules, and the Identity module's users and queries,
+/// connected as <c>sgc_app</c> to a database that the migration service's steps prepared.
 /// </summary>
 /// <remarks>
 /// ADR-0006 (Testing): a test authentication handler signs requests in instead of Keycloak (<see cref="TestUser"/>, sent in headers).
@@ -109,6 +110,7 @@ internal sealed class ApiHost : IAsyncDisposable
                          .AddTenancyPersistence(migratorSettings)
                          .AddIdentityPersistence(migratorSettings)
                          .AddOrganizationPersistence(migratorSettings)
+                         .AddAccessPersistence(migratorSettings)
                          .AddAuditPersistence(migratorSettings)
                          .BuildServiceProvider())
         {
@@ -130,6 +132,7 @@ internal sealed class ApiHost : IAsyncDisposable
             .AddMessaging()
             .AddTenancyModule(builder.Configuration)
             .AddOrganizationModule(builder.Configuration)
+            .AddAccessModule(builder.Configuration)
             .AddAuditModule(builder.Configuration);
         builder.Services
             .AddAuthentication(TestAuthentication.SchemeName)
@@ -154,6 +157,7 @@ internal sealed class ApiHost : IAsyncDisposable
         app.UseAuthorization();
         app.MapTenancyEndpoints();
         app.MapOrganizationEndpoints();
+        app.MapAccessEndpoints();
         app.MapAuditEndpoints();
         await app.StartAsync(Ct);
 

@@ -1794,6 +1794,51 @@
         ]
       }
     },
+    "/api/v1/access/permissions": {
+      "get": {
+        "tags": [
+          "access"
+        ],
+        "operationId": "ListPermissions",
+        "responses": {
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionCatalogResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/audit/entries": {
       "get": {
         "tags": [
@@ -2915,6 +2960,47 @@
           }
         }
       },
+      "PermissionCatalogResponse": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PermissionResponse"
+            }
+          }
+        }
+      },
+      "PermissionReach": {
+        "enum": [
+          "orgUnit",
+          "tenant",
+          "everyUser"
+        ],
+        "description": "What a permission's resources belong to, and so how a user holds it (ADR-0028)."
+      },
+      "PermissionResponse": {
+        "required": [
+          "name",
+          "module",
+          "reach"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "module": {
+            "type": "string"
+          },
+          "reach": {
+            "$ref": "#/components/schemas/PermissionReach"
+          }
+        }
+      },
       "PositionHolder": {
         "required": [
           "assignmentId",
@@ -3387,6 +3473,9 @@
     }
   },
   "tags": [
+    {
+      "name": "access"
+    },
     {
       "name": "audit"
     },

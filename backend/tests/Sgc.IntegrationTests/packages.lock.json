@@ -939,12 +939,27 @@
       "sgc.host": {
         "type": "Project",
         "dependencies": {
+          "Sgc.Modules.Access": "[1.0.0, )",
           "Sgc.Modules.Audit": "[1.0.0, )",
           "Sgc.Modules.Identity": "[1.0.0, )",
           "Sgc.Modules.Organization": "[1.0.0, )",
           "Sgc.Modules.Tenancy": "[1.0.0, )",
           "Sgc.ServiceDefaults": "[1.0.0, )",
           "Sgc.Shared.Infrastructure": "[1.0.0, )"
+        }
+      },
+      "sgc.modules.access": {
+        "type": "Project",
+        "dependencies": {
+          "Sgc.Modules.Access.Contracts": "[1.0.0, )",
+          "Sgc.Shared.Infrastructure": "[1.0.0, )",
+          "Sgc.Shared.Kernel": "[1.0.0, )"
+        }
+      },
+      "sgc.modules.access.contracts": {
+        "type": "Project",
+        "dependencies": {
+          "Sgc.Shared.Kernel": "[1.0.0, )"
         }
       },
       "sgc.modules.audit": {

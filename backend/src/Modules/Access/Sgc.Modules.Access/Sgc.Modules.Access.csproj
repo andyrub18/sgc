@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- For `dotnet ef migrations` only: not shipped. Directory.Build.props prunes it from every other project's packages (I6). -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PrunePackageReference Remove="Microsoft.EntityFrameworkCore.Design" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Shared\Sgc.Shared.Kernel\Sgc.Shared.Kernel.csproj" />
+    <ProjectReference Include="..\..\..\Shared\Sgc.Shared.Infrastructure\Sgc.Shared.Infrastructure.csproj" />
+    <ProjectReference Include="..\Sgc.Modules.Access.Contracts\Sgc.Modules.Access.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Domain unit tests, and integration tests of the persistence and the endpoints. -->
+    <InternalsVisibleTo Include="Sgc.Modules.Access.Tests" />
+    <InternalsVisibleTo Include="Sgc.IntegrationTests" />
+  </ItemGroup>
+</Project>
