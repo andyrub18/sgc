@@ -1,3 +1,4 @@
+using Sgc.Modules.Access;
 using Sgc.Modules.Audit;
 using Sgc.Modules.Identity;
 using Sgc.Modules.Organization;
@@ -33,11 +34,11 @@ builder.Services
     .AddDatabaseHealthCheck()
 
     // The modules, after messaging. In Development, their seeders of the development tenant run in this order once Wolverine has started,
-    // so each may use the data of the modules above it (Phase 1 task A2). Organization asks Identity, and Access, when it comes,
-    // goes after Organization, which it asks.
+    // so each may use the data of the modules above it (Phase 1 task A2). Organization asks Identity, and Access will ask both (C4, C5).
     .AddTenancyModule(builder.Configuration)
     .AddIdentityModule(builder.Configuration)
     .AddOrganizationModule(builder.Configuration)
+    .AddAccessModule(builder.Configuration)
     .AddAuditModule(builder.Configuration);
 
 var app = builder.Build();
@@ -58,6 +59,7 @@ app.MapApiDocumentation();
 app.MapTenancyEndpoints();
 app.MapIdentityEndpoints();
 app.MapOrganizationEndpoints();
+app.MapAccessEndpoints();
 app.MapAuditEndpoints();
 
 // The SPA, which the image's build puts in wwwroot (ADR-0012). Last: a page that no endpoint matched gets index.html.

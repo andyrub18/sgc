@@ -1,0 +1,51 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Sgc.Modules.Access.Contracts;
+using Sgc.Modules.Access.Features.Permissions;
+using Sgc.Modules.Access.Infrastructure;
+using Sgc.Shared.Infrastructure.Http;
+using Sgc.Shared.Infrastructure.Messaging;
+using Sgc.Shared.Infrastructure.Persistence;
+using Sgc.Shared.Infrastructure.Security;
+using Sgc.Shared.Infrastructure.Validation;
+
+namespace Sgc.Modules.Access;
+
+/// <summary>
+/// Entry point of the Access module: the permission catalog, roles, scoped role assignments and the evaluation of a user's permissions (Phase 1, ADR-0002, ADR-0007).
+/// This is the module's only public type besides its Contracts and its message handler adapters (ADR-0019).
+/// </summary>
+public static class AccessModule
+{
+    /// <summary>
+    /// Registers the module's services, its persistence included, its permissions in the catalog with the reach of Phase 1 §3 (ADR-0007, ADR-0028),
+    /// its request validators and its message handler adapters.
+    /// </summary>
+    public static IServiceCollection AddAccessModule(this IServiceCollection services, IConfiguration configuration) =>
+        services
+            .AddAccessPersistence(configuration)
+            .AddPermissions(PermissionReach.Tenant, AccessPermissions.RolesRead, AccessPermissions.RolesManage, AccessPermissions.AssignmentsManage)
+            .AddRequestValidators(typeof(AccessModule).Assembly)
+            .AddMessageHandlers(typeof(AccessModule).Assembly);
+
+    /// <summary>
+    /// Registers the module's DbContext and development seeders, and nothing else: the migration service calls only this,
+    /// so it never builds services meant for the Host. Its migrations create the <c>access</c> schema.
+    /// </summary>
+    public static IServiceCollection AddAccessPersistence(this IServiceCollection services, IConfiguration configuration) =>
+        services.AddModuleDbContext<AccessDbContext>(configuration, AccessDbContext.Schema);
+
+    /// <summary>
+    /// Maps the module's HTTP endpoints, under <c>/api/v1/access</c>: the permission catalog, <c>/permissions</c> (task C1).
+    /// Roles (C2) and role assignments (C4) come next.
+    /// </summary>
+    public static IEndpointRouteBuilder MapAccessEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        var access = endpoints.MapApiGroup("access");
+        access.MapGroup("/permissions")
+            .MapListPermissions();
+        return endpoints;
+    }
+}

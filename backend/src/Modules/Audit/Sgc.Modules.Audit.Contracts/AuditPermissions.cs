@@ -2,7 +2,7 @@ namespace Sgc.Modules.Audit.Contracts;
 
 /// <summary>
 /// The Audit module's permissions (ADR-0007). Reading the audit log is the Auditor's own permission, beyond a read-only role:
-/// in Phase 0, only <c>sgc-admin</c> holds these (D4's resolver leaves the audit module out of the read permissions).
+/// until the Access module's resolver (Phase 1, C7), only <c>sgc-admin</c> holds these, as they have Tenant reach (ADR-0028).
 /// </summary>
 public static class AuditPermissions
 {

@@ -17,6 +17,7 @@
     <ProjectReference Include="..\..\src\Modules\Tenancy\Sgc.Modules.Tenancy\Sgc.Modules.Tenancy.csproj" />
     <ProjectReference Include="..\..\src\Modules\Identity\Sgc.Modules.Identity\Sgc.Modules.Identity.csproj" />
     <ProjectReference Include="..\..\src\Modules\Organization\Sgc.Modules.Organization\Sgc.Modules.Organization.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Access\Sgc.Modules.Access\Sgc.Modules.Access.csproj" />
     <ProjectReference Include="..\..\src\Modules\Audit\Sgc.Modules.Audit\Sgc.Modules.Audit.csproj" />
   </ItemGroup>
   <ItemGroup>

@@ -276,6 +276,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/access/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListPermissions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit/entries": {
         parameters: {
             query?: never;
@@ -541,6 +557,19 @@ export interface components {
             depth: number;
             head: null | components["schemas"]["PositionReference"];
             positions: components["schemas"]["UnitPosition"][];
+        };
+        PermissionCatalogResponse: {
+            items: components["schemas"]["PermissionResponse"][];
+        };
+        /**
+         * @description What a permission's resources belong to, and so how a user holds it (ADR-0028).
+         * @enum {unknown}
+         */
+        PermissionReach: "orgUnit" | "tenant" | "everyUser";
+        PermissionResponse: {
+            name: string;
+            module: string;
+            reach: components["schemas"]["PermissionReach"];
         };
         PositionHolder: {
             assignmentId: components["schemas"]["AssignmentId"];
@@ -1984,6 +2013,44 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListPermissions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionCatalogResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

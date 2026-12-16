@@ -13,6 +13,7 @@
     <ProjectReference Include="..\Modules\Tenancy\Sgc.Modules.Tenancy\Sgc.Modules.Tenancy.csproj" />
     <ProjectReference Include="..\Modules\Identity\Sgc.Modules.Identity\Sgc.Modules.Identity.csproj" />
     <ProjectReference Include="..\Modules\Organization\Sgc.Modules.Organization\Sgc.Modules.Organization.csproj" />
+    <ProjectReference Include="..\Modules\Access\Sgc.Modules.Access\Sgc.Modules.Access.csproj" />
     <ProjectReference Include="..\Modules\Audit\Sgc.Modules.Audit\Sgc.Modules.Audit.csproj" />
   </ItemGroup>
 </Project>

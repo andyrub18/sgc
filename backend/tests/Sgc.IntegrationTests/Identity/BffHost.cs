@@ -64,7 +64,7 @@ internal sealed class BffHost : IAsyncDisposable
     public static readonly Uri PublicOrigin = new("http://localhost:3000");
 
     /// <summary>
-    /// The permission of <c>GET /api/v1/probe/managed</c>: not a read permission, so only <c>sgc-admin</c> holds it in Phase 0 (D4).
+    /// The permission of <c>GET /api/v1/probe/managed</c>: registered with Tenant reach, so only <c>sgc-admin</c> holds it in Phase 0 (D4, ADR-0028).
     /// It's in the Host's permission catalog, as a module's would be (D5).
     /// </summary>
     public const string ProbeManagePermission = "probe.things.manage";

@@ -128,8 +128,9 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
     A name registered twice throws, whatever its reach. The Host's build refuses an endpoint whose permission isn't in the catalog (`TryWriteApiDocumentAsync`).
     `GET /bff/user` lists the catalog's permissions that the user holds, so the SPA can hide what they can't do.
   - `IPermissionResolver` decides, in the request's scope. `AddPermissionAuthorization<TResolver>()` registers the only one. Until the Access module (Phase 1),
-    Identity's `TemporaryPermissionResolver` gives every permission to the Keycloak realm role `sgc-admin`, and to every signed-in user the read permissions
-    (except the audit module's, ADR-0007) and `identity.me.manage`. It ignores the reach until the Access module's resolver replaces it (Phase 1, C7).
+    Identity's `TemporaryPermissionResolver` gives every permission to the Keycloak realm role `sgc-admin`, and to every signed-in user the catalog's
+    EveryUser permissions, as Access's will (owner's decision, 2026-12-15): a Tenant read, such as `audit.read` or `access.roles.read`, is `sgc-admin`'s.
+    It reads no scope until the Access module's resolver replaces it (Phase 1, C7).
   - A resource check in a handler (`IAuthorizationService` with the resource) needs its own requirement and handler: the permission handler grants nothing on a resource.
 - Errors are RFC 9457 ProblemDetails with a stable `code`. A handler gets an expected failure as a `Result`/`Result<T>` holding an `Error`
   (`Error.NotFound("documents.document.not_found", "…")`) and returns `error.ToProblem()`: `Invalid` → 400, `NotFound` → 404, `Conflict` → 409, `Forbidden` → 403.
@@ -189,6 +190,8 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
     (`http.bad_request`), which is why a file's own limit is the validator's.
   - Read a file once into memory, and never save it to disk.
 - Lists: the contract F4 set (`GET /api/v1/audit/entries`, `ListAuditEntries`), for every list endpoint.
+  The exceptions answer `{ items }` without paging: a set read whole to be drawn whole, the org chart's units (`GET /units`, B5),
+  and a set fixed in code, the permission catalog (`GET /access/permissions`, C1).
   - Keyset paging, never `OFFSET`. The request takes `pageSize` (1–100, with a default per list: 50 for the audit log) and an opaque `cursor`.
     The answer is `{ items, nextCursor }`, with `nextCursor` null on the last page. No total count: counting a large set costs as much as reading it,
     so the SPA keeps the cursors it visited to go back.
@@ -219,8 +222,8 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
   The cookie stays in one chunk, under 4 KB (`BffAuthenticationTests`): put a claim in the session only when the Host reads it.
 - An endpoint outside `/api` that changes state requires `X-CSRF: 1` with `.RequireCsrfHeader()`, as `POST /bff/logout` does.
 - Sign-in is tested against a real Keycloak with the development realm (`KeycloakFixture`). Other integration tests replace it with a test authentication handler (ADR-0006):
-  `ApiHost` (Sgc.IntegrationTests) copies the Host's middleware order with the Tenancy, Organization and Audit modules, the Phase 0 resolver, and Identity's users and `IIdentityQueries`,
-  and signs requests in as `TestUser.Admin()` or `TestUser.Reader()`. It doesn't add `AddIdentityModule`, whose resolver would be a second one.
+  `ApiHost` (Sgc.IntegrationTests) copies the Host's middleware order with the Tenancy, Organization, Access and Audit modules, the Phase 0 resolver, and Identity's users and `IIdentityQueries`,
+  and signs requests in as `TestUser.Admin()` (every permission) or `TestUser.Reader()` (the EveryUser ones). It doesn't add `AddIdentityModule`, whose resolver would be a second one.
   `BffHost` runs the Audit module too, so both append real audit entries (`AuditEntriesAsync`). With `RecordEvents`, recording handlers run beside the audit module's
   and fill `RecordedEvents`.
   `BffHost` and `HostFactory` start in Development, so Identity's `DevelopmentUsersSeeder` adds the realm's `admin`, `author` and `reader@demo.test`

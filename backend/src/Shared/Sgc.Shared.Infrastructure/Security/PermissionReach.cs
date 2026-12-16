@@ -1,10 +1,10 @@
 namespace Sgc.Shared.Infrastructure.Security;
 
 /// <summary>
-/// What a permission's resources belong to, and so how a user holds it (ADR-0028). A module names it when it registers the permission
-/// with <see cref="PermissionAuthorization.AddPermissions"/>: there's no default.
+/// What a permission's resources belong to, and so how a user holds it (ADR-0028).
 /// </summary>
 /// <remarks>
+/// A module names it when it registers the permission with <see cref="PermissionAuthorization.AddPermissions"/>: there's no default.
 /// It's distinct from a role assignment's scope (the tenant, or an org unit): the reach is fixed in code, the scope is chosen by the tenant.
 /// The values start at 1, so that <c>default</c> is no reach.
 /// </remarks>
