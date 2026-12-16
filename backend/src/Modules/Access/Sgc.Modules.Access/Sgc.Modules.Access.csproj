@@ -11,6 +11,8 @@
     <ProjectReference Include="..\..\..\Shared\Sgc.Shared.Kernel\Sgc.Shared.Kernel.csproj" />
     <ProjectReference Include="..\..\..\Shared\Sgc.Shared.Infrastructure\Sgc.Shared.Infrastructure.csproj" />
     <ProjectReference Include="..\Sgc.Modules.Access.Contracts\Sgc.Modules.Access.Contracts.csproj" />
+    <!-- The user who changes a role, for its audit facts (IIdentityQueries); later whether a principal exists and is active (C4). -->
+    <ProjectReference Include="..\..\Identity\Sgc.Modules.Identity.Contracts\Sgc.Modules.Identity.Contracts.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Domain unit tests, and integration tests of the persistence and the endpoints. -->

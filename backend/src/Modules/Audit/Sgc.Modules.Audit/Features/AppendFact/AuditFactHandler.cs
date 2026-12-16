@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Sgc.Modules.Access.Contracts.Events;
 using Sgc.Modules.Identity.Contracts.Events;
 using Sgc.Modules.Organization.Contracts.Events;
 using Sgc.Modules.Tenancy.Contracts.Events;
@@ -66,5 +67,17 @@ public static class AuditFactHandler
 
     /// <summary>Appends <c>organization.chart.imported</c>.</summary>
     public static Task HandleAsync(OrgChartImported message, IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
+
+    /// <summary>Appends <c>access.role.created</c>.</summary>
+    public static Task HandleAsync(RoleCreated message, IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
+
+    /// <summary>Appends <c>access.role.changed</c>.</summary>
+    public static Task HandleAsync(RoleChanged message, IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
+
+    /// <summary>Appends <c>access.role.deleted</c>.</summary>
+    public static Task HandleAsync(RoleDeleted message, IServiceProvider services, CancellationToken ct) =>
         services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
 }

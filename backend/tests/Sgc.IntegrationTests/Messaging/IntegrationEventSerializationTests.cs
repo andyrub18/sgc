@@ -3,6 +3,8 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Sgc.Modules.Access.Contracts;
+using Sgc.Modules.Access.Contracts.Events;
 using Sgc.Modules.Audit.Contracts;
 using Sgc.Modules.Identity.Contracts.Events;
 using Sgc.Modules.Organization.Contracts;
@@ -62,6 +64,11 @@ public sealed class IntegrationEventSerializationTests
             UserId.New(), "Marie-Ange Pierre-Louis", AssignmentKind.Primary, At.AddYears(-2), At.AddMonths(2), At, AssignmentId.New(), UserId.New(), At),
         new OrgChartImported(
             OrgChartImportId.New(), null, new ImportedFile(new string('c', 64), 7, 1, 52), new ImportedFile(new string('d', 64), 6, 0, 0), UserId.New(), At),
+        new RoleCreated(RoleId.New(), new RoleDetails("Administrateur", "Toute l'organisation", ["access.roles.manage", "access.roles.read"]), "tenant_admin", null, At),
+        new RoleChanged(
+            RoleId.New(), new RoleDetails("Auditeur", "Lit", ["access.roles.read"]), new RoleDetails("Gestionnaire", "", ["access.roles.manage", "access.roles.read"]),
+            UserId.New(), At),
+        new RoleDeleted(RoleId.New(), new RoleDetails("Auditeur", "Lit", []), null, UserId.New(), At),
     ];
 
     [Theory]
@@ -127,7 +134,7 @@ public sealed class IntegrationEventSerializationTests
     [Fact]
     public void EveryEventOfTheModules_HasACaseAbove()
     {
-        Type[] contracts = [typeof(UserSignedIn), typeof(TenantBrandingChanged), typeof(OrgUnitCreated)];
+        Type[] contracts = [typeof(UserSignedIn), typeof(TenantBrandingChanged), typeof(OrgUnitCreated), typeof(RoleCreated)];
         var events = contracts
             .SelectMany(type => type.Assembly.GetTypes())
             .Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IIntegrationEvent).IsAssignableFrom(type))

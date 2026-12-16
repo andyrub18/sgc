@@ -7,6 +7,7 @@ using Sgc.Modules.Identity.Contracts.Queries;
 using Sgc.Modules.Organization.Contracts;
 using Sgc.Modules.Organization.Domain;
 using Sgc.Modules.Organization.Infrastructure;
+using Sgc.Shared.Infrastructure.Http;
 using Sgc.Shared.Infrastructure.Security;
 using Sgc.Shared.Infrastructure.Tenancy;
 
