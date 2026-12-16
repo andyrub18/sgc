@@ -10,4 +10,12 @@ public interface ITenancyQueries
     /// <param name="ct">The request's or the message's cancellation token.</param>
     /// <exception cref="InvalidOperationException">The scope has no tenant.</exception>
     Task<TenantBranding> GetBrandingAsync(CancellationToken ct);
+
+    /// <summary>
+    /// The current tenant's default language, as a locale code of <c>Locales.Supported</c> (<c>fr</c>, <c>ht</c> or <c>en</c>): the language of a user
+    /// who hasn't picked one, and of the texts SGC writes for the tenant, such as its default roles' names (Phase 1 task C3).
+    /// </summary>
+    /// <param name="ct">The request's or the message's cancellation token.</param>
+    /// <exception cref="InvalidOperationException">The scope has no tenant.</exception>
+    Task<string> GetDefaultLocaleAsync(CancellationToken ct);
 }

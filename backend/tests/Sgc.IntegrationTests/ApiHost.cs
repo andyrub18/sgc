@@ -148,6 +148,10 @@ internal sealed class ApiHost : IAsyncDisposable
             builder.Services.AddMessageHandlers(typeof(ApiHost).Assembly).AddSingleton<RecordedEvents>();
         }
 
+        // Unlike the real Host in Development, it runs no seeder of the development tenant, such as Access's default roles (C3):
+        // an endpoint's tests start from an empty tenant. DefaultRolesTests runs that step itself.
+        builder.Services.Remove(builder.Services.Single(descriptor => descriptor.ImplementationType == typeof(DevelopmentTenantSeeding)));
+
         options.ConfigureServices?.Invoke(builder.Services);
 
         var app = builder.Build();

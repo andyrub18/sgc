@@ -12,4 +12,6 @@ internal sealed class AccessDbContext(DbContextOptions<AccessDbContext> options,
     internal const string Schema = "access";
 
     public DbSet<Role> Roles => Set<Role>();
+
+    public DbSet<RoleTemplateGrant> RoleTemplateGrants => Set<RoleTemplateGrant>();
 }

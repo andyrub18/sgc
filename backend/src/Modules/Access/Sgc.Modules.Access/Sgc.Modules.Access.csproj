@@ -13,6 +13,8 @@
     <ProjectReference Include="..\Sgc.Modules.Access.Contracts\Sgc.Modules.Access.Contracts.csproj" />
     <!-- The user who changes a role, for its audit facts (IIdentityQueries); later whether a principal exists and is active (C4). -->
     <ProjectReference Include="..\..\Identity\Sgc.Modules.Identity.Contracts\Sgc.Modules.Identity.Contracts.csproj" />
+    <!-- The tenant's default language, which names its default roles (C3). -->
+    <ProjectReference Include="..\..\Tenancy\Sgc.Modules.Tenancy.Contracts\Sgc.Modules.Tenancy.Contracts.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Domain unit tests, and integration tests of the persistence and the endpoints. -->

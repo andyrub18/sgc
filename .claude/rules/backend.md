@@ -229,6 +229,7 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
 - Sign-in is tested against a real Keycloak with the development realm (`KeycloakFixture`). Other integration tests replace it with a test authentication handler (ADR-0006):
   `ApiHost` (Sgc.IntegrationTests) copies the Host's middleware order with the Tenancy, Organization, Access and Audit modules, the Phase 0 resolver, and Identity's users and `IIdentityQueries`,
   and signs requests in as `TestUser.Admin()` (every permission) or `TestUser.Reader()` (the EveryUser ones). It doesn't add `AddIdentityModule`, whose resolver would be a second one.
+  It runs no seeder of the development tenant, such as Access's default roles (C3), so an endpoint's tests start from an empty tenant.
   `BffHost` runs the Audit module too, so both append real audit entries (`AuditEntriesAsync`). With `RecordEvents`, recording handlers run beside the audit module's
   and fill `RecordedEvents`.
   `BffHost` and `HostFactory` start in Development, so Identity's `DevelopmentUsersSeeder` adds the realm's `admin`, `author` and `reader@demo.test`

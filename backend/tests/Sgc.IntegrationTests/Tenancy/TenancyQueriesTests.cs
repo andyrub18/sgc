@@ -39,6 +39,32 @@ public sealed class TenancyQueriesTests(RolesDatabase roles) : IClassFixture<Rol
         await Assert.ThrowsAsync<InvalidOperationException>(() => scope.ServiceProvider.GetRequiredService<ITenancyQueries>().GetBrandingAsync(Ct));
     }
 
+    [Fact]
+    public async Task GetDefaultLocale_ReturnsTheScopesTenantsDefaultLanguage()
+    {
+        await using var demo = await ApiHost.StartAsync(roles);
+        await using var acme = await ApiHost.StartAsync(roles, new ApiHostOptions { Database = demo.Database, TenantSlug = "acme" });
+        await PostgresFixture.ExecuteAsync(demo.Database.Superuser, "UPDATE tenancy.tenants SET default_locale = 'ht' WHERE slug = 'acme'", Ct);
+
+        Assert.Equal("fr", await DefaultLocaleAsync(demo));
+        Assert.Equal("ht", await DefaultLocaleAsync(acme));
+    }
+
+    [Fact]
+    public async Task GetDefaultLocale_WithoutATenant_Throws()
+    {
+        await using var host = await ApiHost.StartAsync(roles);
+        await using var scope = host.CreateScope(tenantId: null);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => scope.ServiceProvider.GetRequiredService<ITenancyQueries>().GetDefaultLocaleAsync(Ct));
+    }
+
+    private static async Task<string> DefaultLocaleAsync(ApiHost host)
+    {
+        await using var scope = host.CreateScope(host.TenantId);
+        return await scope.ServiceProvider.GetRequiredService<ITenancyQueries>().GetDefaultLocaleAsync(Ct);
+    }
+
     private static async Task<TenantBranding> BrandingAsync(ApiHost host)
     {
         await using var scope = host.CreateScope(host.TenantId);

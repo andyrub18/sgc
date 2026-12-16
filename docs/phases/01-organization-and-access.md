@@ -133,6 +133,7 @@ A module references only other modules' Contracts ([ADR-0002](../adr/0002-modula
 | Organization | Identity | Users by id and by email: holders' names, the people file |
 | Access | Organization | A user's assignments, the paths of scope units, Organization's authz version |
 | Access | Identity | Whether a principal exists and is active |
+| Access | Tenancy | The tenant's default language, which names its default roles (C3) |
 | Identity | Access | Whether a user holds the last Tenant Admin assignment that counts (ADR-0028) |
 | Identity | Organization | The positions shown in the users list |
 | Audit | Organization, Access | Their audit facts, as in Phase 0 |
@@ -365,7 +366,7 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   A `PUT` on it sends that set, in any order, or gets 409 `access.role.permissions_fixed`. No endpoint creates Tenant Admin: `Role.CreateTenantAdmin`
   is there for C3's step, and Tenant Admin is the role whose template key is `tenant_admin`: no column of its own says so, so the two can't disagree.
   `PageCursor` moved to Shared.Infrastructure, for Organization's lists and this one.*
-- [ ] **C3 A tenant's default roles.** One internal step gives a tenant Tenant Admin and the five templates: Quality Manager, Author, Approver, Reader, Auditor.
+- [x] **C3 A tenant's default roles.** One internal step gives a tenant Tenant Admin and the five templates: Quality Manager, Author, Approver, Reader, Auditor.
   Each keeps its template key and is an editable copy. Their names are in the tenant's default language, from the backend's own texts in fr, ht and en.
   - The names are looked up by locale code: the runtime image has no ICU data (Phase 0 follow-up), so nothing here may need a `CultureInfo`.
   - The step can run again. It adds a template's new permissions to the roles that still carry its key. It removes and renames nothing.
@@ -376,6 +377,16 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   - Access's development seeder runs the step for the demo tenant at each start (A2).
   - **Done when:** a second run changes nothing, and a run after a template gained a permission adds it to an edited copy without touching the rest.
   - **Tests:** the above; a role whose key was removed is left alone; the three languages name the same roles.
+
+  *Done: `access.role_template_grants` remembers what each template gave a tenant: that its copy was created, and the permissions it gave.
+  A run creates the copies of templates it never gave, and gives a copy only the permissions its template gained since. So a copy the tenant deleted
+  isn't created again, and a permission an administrator took away isn't given again (project owner, 2026-12-15). A template that a later release adds
+  is created once for existing tenants, and a role whose template SGC no longer ships is left alone. Tenant Admin has no grant: it's created once.
+  A template whose name another role already has is skipped, and tried again at the next run: Tenant Admin too, so a tenant that named a role
+  `Administrateur` before the step has no Tenant Admin until it renames that role. SGC's facts have no actor:
+  `RoleChanged.ChangedBy` became nullable for the permissions a template adds. The texts are a table in code (`RoleTemplates`), by locale code.
+  Auditor holds `audit.read`, `audit.verify` and `access.roles.read`: `identity.users.read` waits for D6, which registers it.
+  Only the development seeder runs the step so far (Follow-ups). `ApiHost` runs no seeder of the development tenant.*
 - [ ] **C4 Role assignments, and last-admin protection.** A `RoleAssignment` gives a role to a principal (`User` or `Position`), on a scope
   (the tenant, or an org unit with or without its sub-units), from `valid_from` to an optional `valid_to`.
   Endpoints under `/role-assignments` list (by role, principal or unit, keyset paging), create, change the end, and revoke,
@@ -477,6 +488,7 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   - **Tests:** the standard four; the two refusals; the next request of an open session gets 401; reactivating a user who never signed in gives `Invited`.
 - [ ] **D6 The users list, a user, and the lookup.**
   - `GET /api/v1/users`: keyset paging, a status filter and a search on name and email in SQL, with `identity.users.read`.
+    Registering that permission, add it to Auditor's template (`RoleTemplates`, C3): the step's next run gives it to the tenants' Auditor copies.
     Each row carries the user's current positions, asked from `IOrganizationQueries` once per page.
   - `GET /api/v1/users/{id}`: the user, with the last sign-in.
   - `GET /api/v1/users/lookup?q=`: id, name and email of at most 20 users who aren't deactivated, from 2 characters, with `identity.users.lookup`.
@@ -642,3 +654,7 @@ Items discovered during Phase 1 that belong to later phases.
   checks them against the catalog once stored. A release that drops or renames one leaves the old name in the roles that hold it: `GET /roles`
   lists it, and a `PUT` that sends back what it read gets 400 `access.role.permission_unknown`. A migration of the roles' data, or C3's step,
   would rename or remove it (found with C2).
+- **Decide with the first real tenant creation: who runs the default roles' step.** Only Access's development seeder runs it (C3), for the demo tenant
+  at each start. A tenant created for real (the SaaS control plane, an on-premise installation) needs it run at its creation, and every tenant needs it
+  after a release whose templates changed: a step per tenant at startup, or a job. Until then a production tenant has no Tenant Admin.
+  An ADR (`/adr`) records the choice, and answers ADR-0028's follow-up on how an upgrade adds a release's new permissions (found with C3).

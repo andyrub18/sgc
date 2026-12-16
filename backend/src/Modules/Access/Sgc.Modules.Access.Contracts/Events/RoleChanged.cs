@@ -10,9 +10,11 @@ namespace Sgc.Modules.Access.Contracts.Events;
 /// <param name="RoleId">The role.</param>
 /// <param name="Before">Its name, description and permissions before the change.</param>
 /// <param name="After">Its name, description and permissions after the change. At least one of them differs from <paramref name="Before"/>.</param>
-/// <param name="ChangedBy">The user who changed it.</param>
+/// <param name="ChangedBy">
+/// The user who changed it, or <see langword="null"/> when SGC itself did, as it gives a template's copy the permissions the template gained (task C3).
+/// </param>
 /// <param name="OccurredAt">When it changed.</param>
-public sealed record RoleChanged(RoleId RoleId, RoleDetails Before, RoleDetails After, UserId ChangedBy, DateTimeOffset OccurredAt) : IAuditFact
+public sealed record RoleChanged(RoleId RoleId, RoleDetails Before, RoleDetails After, UserId? ChangedBy, DateTimeOffset OccurredAt) : IAuditFact
 {
     /// <inheritdoc />
     public Guid FactId { get; init; } = Guid.CreateVersion7();
