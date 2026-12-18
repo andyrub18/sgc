@@ -110,6 +110,9 @@ internal sealed class RoleAssignmentNames
         };
     }
 
+    /// <summary>The unit of a position among the assignments' principals, with its current code and name, or <see langword="null"/> when it isn't one.</summary>
+    public OrgUnitReference? PositionUnit(PositionId position) => _positions.GetValueOrDefault(position)?.Unit;
+
     /// <summary>The assignment's unit, with its current code and name, or <see langword="null"/> at Tenant scope.</summary>
     public OrgUnitReference? Unit(RoleAssignment assignment)
     {

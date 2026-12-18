@@ -303,6 +303,29 @@ public sealed class ApiConventionsTests
     }
 
     [Fact]
+    public async Task OpenApiDocument_DescribesAnEnumWhoseFirstUseIsNullable_WithItsNamesOnly_AndTheNullableUseAsNullOrTheEnum()
+    {
+        // Every use of an enum shares its component, so the first one met, here a nullable property, must not make it nullable everywhere:
+        // a client generated from the document would take null as one of its names.
+        var document = await DocumentAsync();
+        var schemas = document["components"]!["schemas"]!;
+
+        Assert.Equal(["low", "high"], schemas["ThingGrade"]!["enum"]!.AsArray().Select(name => (string?)name));
+        var grade = schemas["Graded"]!["properties"]!["grade"]!["oneOf"]!.AsArray();
+        Assert.Equal(["null", null], grade.Select(option => (string?)option!["type"]));
+        Assert.Equal("#/components/schemas/ThingGrade", (string?)grade[1]!["$ref"]);
+        Assert.Equal("#/components/schemas/ThingGrade", (string?)schemas["Graded"]!["properties"]!["other"]!["$ref"]);
+
+        // A nullable member with a default value is described inline, with its own schema, so that one lists null.
+
+        // A nullable member with a default value is one too, even when it's the enum's first use.
+        Assert.Equal(["light", "dark"], schemas["ThingShade"]!["enum"]!.AsArray().Select(name => (string?)name));
+        var shade = schemas["Graded"]!["properties"]!["shade"]!["oneOf"]!.AsArray();
+        Assert.Equal(["null", null], shade.Select(option => (string?)option!["type"]));
+        Assert.Equal("#/components/schemas/ThingShade", (string?)shade[1]!["$ref"]);
+    }
+
+    [Fact]
     public async Task OpenApiDocument_DescribesIdsAsUuidStrings()
     {
         var document = await DocumentAsync();
@@ -616,6 +639,7 @@ public sealed class ApiConventionsTests
         things.MapPost("/sized", (Sized sized) => TypedResults.Ok(sized)).WithName("EchoSized").ProducesValidationProblem();
         things.MapPost("/linked", (Linked linked) => TypedResults.Ok(linked)).WithName("EchoLinked").ProducesValidationProblem();
         things.MapPost("/scheduled", (Scheduled scheduled) => TypedResults.Ok(scheduled)).WithName("EchoScheduled").ProducesValidationProblem();
+        things.MapPost("/graded", (Graded graded) => TypedResults.Ok(graded)).WithName("EchoGraded").ProducesValidationProblem();
 
         app.MapGet("/outside", () => "outside").WithName("Outside");
     }
@@ -639,6 +663,21 @@ public sealed class ApiConventionsTests
     {
         Small,
         ExtraLarge,
+    }
+
+    // ThingGrade's first use is nullable; ThingShade's only use is nullable, with a default value.
+    internal sealed record Graded(ThingGrade? Grade, ThingGrade Other, ThingShade? Shade = null);
+
+    internal enum ThingGrade
+    {
+        Low,
+        High,
+    }
+
+    internal enum ThingShade
+    {
+        Light,
+        Dark,
     }
 
     internal sealed record TenantRequest(TenantId Tenant);

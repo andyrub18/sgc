@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using Sgc.Modules.Access.Contracts;
+using Sgc.Modules.Organization.Contracts;
 using Sgc.Shared.Infrastructure.Security;
 
 namespace Sgc.Modules.Access.Infrastructure.Authorization;
@@ -58,6 +60,38 @@ internal sealed record EffectiveAssignments(IReadOnlyList<EffectiveAssignment> A
                 giving.Where(assignment => !assignment.IncludeSubUnits).Select(assignment => assignment.ScopePath!));
     }
 
+    /// <summary>
+    /// Why the user holds <paramref name="permission"/> or not at <paramref name="now"/> (Phase 1 task C8): each assignment in force whose role holds it,
+    /// with the reason it gives nothing here, or <see langword="null"/> when it gives it. Here is the endpoint's question when <paramref name="on"/> is
+    /// <see langword="null"/>, as <see cref="Holds"/> answers it, and a resource check's on that unit otherwise, as <see cref="ScopeOf"/> covers it:
+    /// so one of them gives it exactly when those say the user holds it. An EveryUser permission is in no role (ADR-0028): none is listed.
+    /// </summary>
+    /// <param name="permission">The permission.</param>
+    /// <param name="on">The org unit asked about, for an OrgUnit permission; <see langword="null"/> for the endpoint's question. Ignored for other reaches.</param>
+    /// <param name="now">The instant of the question.</param>
+    public IReadOnlyList<AssignmentVerdict> Explain(PermissionDefinition permission, OrgUnitResource? on, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(permission);
+        if (permission.Reach == PermissionReach.EveryUser)
+        {
+            return [];
+        }
+
+        return
+        [
+            .. Assignments
+                .Where(assignment => assignment.IsCurrentAt(now) && assignment.Gives(permission.Name))
+                .Select(assignment => new AssignmentVerdict(assignment, permission.Reach switch
+                {
+                    PermissionReach.Tenant when !assignment.IsTenantWide => NotGivenReason.TenantScopeRequired,
+                    // The tenant's top level is in no unit's scope: only Tenant scope covers it, as the resource check logs it (C6).
+                    PermissionReach.OrgUnit when on is not null && !assignment.Scope.Covers(on) =>
+                        on.Path is null ? NotGivenReason.TenantScopeRequired : NotGivenReason.OutsideScope,
+                    _ => (NotGivenReason?)null,
+                })),
+        ];
+    }
+
     /// <summary>The permissions of <paramref name="catalog"/> that <see cref="Holds"/> grants at <paramref name="now"/>, in the catalog's ordinal order.</summary>
     public IReadOnlyList<string> HeldPermissions(PermissionCatalog catalog, DateTimeOffset now)
     {
@@ -66,7 +100,7 @@ internal sealed record EffectiveAssignments(IReadOnlyList<EffectiveAssignment> A
     }
 }
 
-/// <summary>One role assignment as it counts for a user: what it gives, its scope, and when it's in force.</summary>
+/// <summary>One role assignment as it counts for a user: what it gives, its scope, and when it's in force, and where it comes from.</summary>
 /// <param name="Permissions">
 /// The permissions its role gives, or <see langword="null"/> for Tenant Admin, which holds every permission of the catalog (ADR-0028): read from the
 /// catalog at each check, never cached, so a permission a deployment adds is Tenant Admin's at once.
@@ -78,8 +112,23 @@ internal sealed record EffectiveAssignments(IReadOnlyList<EffectiveAssignment> A
 [ImmutableObject(true)]
 internal sealed record EffectiveAssignment(IReadOnlyList<string>? Permissions, string? ScopePath, bool IncludeSubUnits, DateTimeOffset From, DateTimeOffset? To)
 {
+    /// <summary>The role assignment it comes from.</summary>
+    public RoleAssignmentId Source { get; init; }
+
+    /// <summary>
+    /// For a role assignment made to a position, the user's assignment to that position that it counts through; <see langword="null"/> for one made
+    /// to the user directly.
+    /// </summary>
+    public AssignmentId? Through { get; init; }
+
     /// <summary>Whether its scope is the tenant.</summary>
     public bool IsTenantWide => ScopePath is null;
+
+    /// <summary>Its scope alone: the tenant, or its unit with or without the unit's sub-units.</summary>
+    public PermissionScope Scope =>
+        ScopePath is not { } path ? PermissionScope.Tenant
+        : IncludeSubUnits ? PermissionScope.OnUnits([path], [])
+        : PermissionScope.OnUnits([], [path]);
 
     /// <summary>Whether it's in force at <paramref name="now"/>: started, and not ended, the end excluded.</summary>
     public bool IsCurrentAt(DateTimeOffset now) => From <= now && (To is null || now < To);
@@ -114,4 +163,24 @@ internal sealed record EffectiveAssignment(IReadOnlyList<string>? Permissions, s
 
         return to is { } end && end <= from ? null : new EffectiveAssignment(permissions, scopePath, includeSubUnits, from, to);
     }
+}
+
+/// <summary>An assignment in force whose role holds a permission, and the reason it gives nothing where the question asks (<see cref="EffectiveAssignments.Explain"/>).</summary>
+/// <param name="Assignment">The assignment.</param>
+/// <param name="NotGiven">Why it gives nothing there, or <see langword="null"/> when it gives the permission.</param>
+internal sealed record AssignmentVerdict(EffectiveAssignment Assignment, NotGivenReason? NotGiven);
+
+/// <summary>Why a role assignment whose role holds a permission gives the user nothing where the question asks (Phase 1 task C8).</summary>
+internal enum NotGivenReason
+{
+    /// <summary>
+    /// The assignment is on an org unit, where the question needs Tenant scope: a Tenant-reach permission (ADR-0028), or an OrgUnit one asked on the tenant's top level.
+    /// </summary>
+    TenantScopeRequired = 1,
+
+    /// <summary>An OrgUnit-reach permission, and the assignment's scope doesn't cover the unit asked about.</summary>
+    OutsideScope = 2,
+
+    /// <summary>The user is deactivated, and holds nothing: the reason of an assignment that would give the permission otherwise.</summary>
+    UserDeactivated = 3,
 }

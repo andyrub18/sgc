@@ -372,6 +372,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/access/explain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ExplainPermission"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit/entries": {
         parameters: {
             query?: never;
@@ -557,6 +573,18 @@ export interface components {
             /** Format: date-time */
             endsAt?: null | string;
         };
+        ExplainedRoleAssignment: {
+            roleAssignment: components["schemas"]["RoleAssignmentResponse"];
+            positionAssignment: null | components["schemas"]["PositionAssignmentResponse"];
+            /** Format: date-time */
+            givesFrom: string;
+            /** Format: date-time */
+            givesTo: null | string;
+            gives: boolean;
+            reason: null | components["schemas"]["NotGivenReason"];
+        };
+        /** @enum {unknown} */
+        ExplanationBasis: "roleAssignments" | "everyUser" | "deactivated";
         HolderUser: {
             id: components["schemas"]["UserId"];
             displayName: string;
@@ -617,6 +645,8 @@ export interface components {
         MoveUnitRequest: {
             parentId: null | components["schemas"]["OrgUnitId"];
         };
+        /** @enum {unknown} */
+        NotGivenReason: "tenantScopeRequired" | "outsideScope" | "userDeactivated";
         /** Format: uuid */
         OrgUnitId: string;
         OrgUnitReference: {
@@ -671,6 +701,14 @@ export interface components {
         PermissionCatalogResponse: {
             items: components["schemas"]["PermissionResponse"][];
         };
+        PermissionExplanation: {
+            permission: string;
+            reach: components["schemas"]["PermissionReach"];
+            unit: null | components["schemas"]["OrgUnitReference"];
+            held: boolean;
+            basis: components["schemas"]["ExplanationBasis"];
+            roleAssignments: components["schemas"]["ExplainedRoleAssignment"][];
+        };
         /**
          * @description What a permission's resources belong to, and so how a user holds it (ADR-0028).
          * @enum {unknown}
@@ -680,6 +718,15 @@ export interface components {
             name: string;
             module: string;
             reach: components["schemas"]["PermissionReach"];
+        };
+        PositionAssignmentResponse: {
+            id: components["schemas"]["AssignmentId"];
+            kind: components["schemas"]["AssignmentKind"];
+            positionUnit: components["schemas"]["OrgUnitReference"];
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: null | string;
         };
         PositionHolder: {
             assignmentId: components["schemas"]["AssignmentId"];
@@ -2774,6 +2821,66 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ExplainPermission: {
+        parameters: {
+            query?: {
+                userId?: components["schemas"]["UserId"];
+                permission?: string;
+                unitId?: components["schemas"]["OrgUnitId"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PermissionExplanation"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
