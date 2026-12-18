@@ -1,12 +1,8 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Sgc.IntegrationTests.Persistence;
-using Sgc.Modules.Access.Infrastructure.Authorization;
 using Sgc.Shared.Infrastructure.Security;
-using Sgc.Shared.Kernel;
 using static Sgc.IntegrationTests.Access.AccessPermissionResolverTests;
 using static Sgc.IntegrationTests.Identity.KeycloakSignIn;
 
@@ -17,7 +13,6 @@ namespace Sgc.IntegrationTests.RealHost;
 /// for a large catalog as for a small one, with the Access module's resolver.
 /// </summary>
 /// <remarks>
-/// The real Host still registers Phase 0's resolver until task C7: each Host here replaces it with Access's, the change C7 makes.
 /// Each request carries a trace of its own (<c>traceparent</c>), which its Npgsql spans share, so only its own statements are counted.
 /// </remarks>
 public sealed class CurrentUserPermissionsTests(RolesDatabase roles) : IClassFixture<RolesDatabase>
@@ -54,37 +49,23 @@ public sealed class CurrentUserPermissionsTests(RolesDatabase roles) : IClassFix
             await using var host = await HostFactory.StartAsync(roles, new HostFactoryOptions
             {
                 ConfigureServices = services =>
-                {
-                    services.Replace(ServiceDescriptor.Scoped<IPermissionResolver, AccessPermissionResolver>());
-                    services.AddPermissions(PermissionReach.OrgUnit, Enumerable.Range(0, addedPermissions).Select(i => $"test.resource_{i}.manage"));
-                },
+                    services.AddPermissions(PermissionReach.OrgUnit, Enumerable.Range(0, addedPermissions).Select(i => $"test.resource_{i}.manage")),
             });
-            var marie = await host.SignInFirstTimeAsync("Marie Joseph");
-
-            // The demo tenant's Tenant Admin, which Access's seeder created at startup (C3), given to Marie. No endpoint can yet:
-            // with Access's resolver, nobody holds access.assignments.manage before a first assignment.
-            await PostgresFixture.ExecuteAsync(
-                host.Database.Superuser,
-                $"""
-                INSERT INTO access.role_assignments (id, tenant_id, role_id, principal_type, principal_id, unit_id, include_sub_units, valid_from, valid_to)
-                SELECT '{Guid.CreateVersion7()}', tenant_id, id, 'User', '{marie}', NULL, false, now() - interval '1 day', NULL
-                FROM access.roles WHERE tenant_id = '{host.DemoTenantId}' AND template_key = 'tenant_admin'
-                """,
-                Ct);
 
             // Once first, so that what a Host does once (loading types, caching the tenant, filling the cache) isn't counted.
-            await GetCurrentUserAsync(host, marie, ActivityTraceId.CreateRandom());
+            // The demo tenant's administrator holds Tenant Admin, the role of the demo tenant that Access's seeder created at startup (C3).
+            await GetCurrentUserAsync(host, ActivityTraceId.CreateRandom());
             var trace = ActivityTraceId.CreateRandom();
-            var permissions = await GetCurrentUserAsync(host, marie, trace);
+            var permissions = await GetCurrentUserAsync(host, trace);
             return (spans.Count(span => span.TraceId == trace && IsStatement(span)), permissions);
         }
     }
 
-    // How many permissions GET /bff/user lists for the user.
-    private static async Task<int> GetCurrentUserAsync(HostFactory host, UserId user, ActivityTraceId trace)
+    // How many permissions GET /bff/user lists for the administrator.
+    private static async Task<int> GetCurrentUserAsync(HostFactory host, ActivityTraceId trace)
     {
         using var response = await host.SendAsync(
-            HttpMethod.Get, "/bff/user", new TestUser(user), headers: headers => headers.Add("traceparent", $"00-{trace}-{ActivitySpanId.CreateRandom()}-01"));
+            HttpMethod.Get, "/bff/user", TestUser.Admin(), headers: headers => headers.Add("traceparent", $"00-{trace}-{ActivitySpanId.CreateRandom()}-01"));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return (await ReadJsonAsync(response)).GetProperty("permissions").GetArrayLength();
     }

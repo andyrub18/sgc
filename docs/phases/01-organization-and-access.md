@@ -470,7 +470,7 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   `canManageStructure` and `canManageAssignments` to each unit and `canManageTopLevel` to the tree, in the same statement: each flag is an `EXISTS`
   on the units the scope covers (`path <@ ANY(@subtrees) OR path = ANY(@units)`). `EffectiveAssignments.HoldsOn` became `ScopeOf`.
   The tests run Access's resolver for users of the tenant and keep Phase 0's for `TestUser.Admin()`, which sets them up (`AdminOrAccessResolver`, which C7 deletes).*
-- [ ] **C7 Switch over.** The Host registers Access's resolver. `TemporaryPermissionResolver` is deleted, with its tests and the five `PHASE-1` markers in `backend/src`.
+- [x] **C7 Switch over.** The Host registers Access's resolver. `TemporaryPermissionResolver` is deleted, with its tests and the five `PHASE-1` markers in `backend/src`.
   - Register `AccessPermissionResolver` once per request, with `IPermissionResolver` forwarded to it, so that C6's resource checks reuse the read
     the endpoint's check made before the handler wrote (C5). `AddPermissionAuthorization<T>` registers the type as `IPermissionResolver` only.
   - The three endpoints marked for Tenant scope (`UpdateBranding`, `ListAuditEntries`, `VerifyChain`) need nothing more: their permissions' reach does it.
@@ -483,6 +483,18 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   - **Done when:** `git grep -P "PHASE-1|TemporaryPermissionResolver|sgc-admin(?!-api)" -- . ':!docs'` finds nothing, and Phase 0's exit demo still passes.
   - **Tests:** a role with `tenancy.branding.manage` assigned on a unit can't change the branding, and one with `audit.read` on a unit can't read the log;
     a user with no role gets 403 on every endpoint whose permission isn't EveryUser.
+
+  *Done: `AddAccessModule` calls `AddPermissionAuthorization<AccessPermissionResolver>()`, which registers the resolver once per request and forwards
+  `IPermissionResolver` to the same instance; a second registration still throws. Identity no longer registers a resolver. The session drops
+  the identity provider's `roles` claim, and the dev realm has no role or roles mapper of its own: its users keep the realm's default roles only.
+  Access's development seeder gives `admin@demo.test` Tenant Admin at Tenant scope after the default roles, through `RoleAssignment.Grant`, so the grant
+  has its audit fact with no actor. It does so once: if the account ever had that grant, even revoked, it gives nothing, as C3 keeps an administrator's
+  removal of a default role. The tests' `TestUser` is a class of its own: each tenant a test host serves gets its own administrator and reader,
+  added as users by the database's superuser, and the administrator gets Tenant Admin through a role assignment (`TestUser.AddToTenantAsync`).
+  Their ids are `host.AdminId` and `host.ReaderId`. `BffHost` runs the Organization and Access modules, for the resolver and the seeder.
+  The no-role test reads the real Host's endpoints and the catalog's reaches. A session whose user the tenant doesn't have, or a deactivated user's,
+  now gets 403 `authorization.permission_missing` on every endpoint, `GET /bff/user` included, where it got 404 `identity.user.not_found`, which
+  the SPA reads as signed out: D5's session validation turns it into a 401.*
 - [ ] **C8 (stretch) "Why can Jean do this?"** `GET /explain?userId=&permission=&unitId=` lists the role assignments that give it:
   the role, the principal (the user, or which position) and the scope. It needs `access.roles.read`.
   - **Tests:** the standard four; one case for each kind of principal.
@@ -532,6 +544,8 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
     It withdraws an invitation too: the link stops working (ADR-0027).
   - The session cookie's validation reads the user's status on each request, by primary key, and ends the session of a user who isn't `Active` (Phase 0 follow-up).
     C5's resolver reads it on each request too, and gives a deactivated user nothing: the two reads could share one per request.
+    It ends the session of a user the tenant doesn't have too: since C7 such a session gets 403 on `GET /bff/user`, which the SPA doesn't read
+    as signed out, where it got 404 `identity.user.not_found`.
   - Refused with 409: deactivating oneself, and deactivating the user who holds the last Tenant Admin assignment that counts (`IAccessQueries`, ADR-0028).
     A deactivation and a revoke of another admin's assignment sent at the same moment could each pass, since each reads what the other module
     committed: serialize them, such as with Access's roles lock taken in both transactions (found with C4).

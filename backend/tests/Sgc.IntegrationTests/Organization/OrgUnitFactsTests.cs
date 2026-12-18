@@ -38,7 +38,7 @@ public sealed class OrgUnitFactsTests(RolesDatabase roles) : IClassFixture<Roles
         Assert.Equal(
             ["organization.unit.created", "organization.unit.created", "organization.unit.changed", "organization.unit.moved", "organization.unit.archived"],
             entries.Select(entry => entry.Action));
-        Assert.All(entries, entry => Assert.Equal((UserId?)admin.Id, entry.ActorUserId));
+        Assert.All(entries, entry => Assert.Equal((UserId?)host.AdminId, entry.ActorUserId));
         Assert.Equal(
             [
                 ("org_unit", dg.ToString(), "Direction générale"), ("org_unit", drh.ToString(), "Ressources humaines"),

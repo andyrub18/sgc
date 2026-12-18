@@ -104,7 +104,9 @@ internal static partial class BffEndpoints
 
     /// <summary>
     /// <c>GET /bff/user</c>: what the SPA's shell needs from one call (ADR-0006). The signed-in user's SGC record, the request's tenant's branding (D5),
-    /// and the permissions the user holds (D5). A 401 means no session, and a 404 that the session's user has no record in the request's tenant.
+    /// and the permissions the user holds (D5). A 401 means no session. A session whose user the request's tenant doesn't have, or a deactivated user's,
+    /// gets 403 <c>authorization.permission_missing</c>: such a user holds no permission, not even <c>identity.me.manage</c> (Phase 1 task C7).
+    /// The 404 is left for a user who disappears between that check and the read. D5's session validation will make both a 401.
     /// </summary>
     /// <remarks>
     /// The permissions are worked out on each request, never kept in the session cookie, which stays in one chunk (ADR-0021), in one pass

@@ -25,8 +25,7 @@ internal static class SpaRequest
 
         if (user is not null)
         {
-            request.Headers.Add(TestAuthentication.UserHeader, user.Id.ToString());
-            request.Headers.Add(TestAuthentication.RolesHeader, string.Join(',', user.Roles));
+            request.Headers.Add(TestAuthentication.UserHeader, user.Header);
         }
 
         request.Content = body switch

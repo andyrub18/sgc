@@ -43,7 +43,7 @@ public sealed class TenantBrandingChangedTests(RolesDatabase roles) : IClassFixt
         Assert.Equal(host.TenantId, changed.TenantId);
         Assert.Equal(new TenantBranding("Organisation démo", "#1d4ed8"), changed.Before);
         Assert.Equal(new TenantBranding("Banque Acme", "#f59e0b"), changed.After);
-        Assert.Equal(admin.Id, changed.ChangedBy);
+        Assert.Equal(host.AdminId, changed.ChangedBy);
         Assert.InRange(changed.OccurredAt, before, clock.GetUtcNow());
     }
 

@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Sgc.IntegrationTests.Access;
 using Sgc.IntegrationTests.Persistence;
 using Sgc.Modules.Organization.Contracts;
 using Sgc.Modules.Organization.Contracts.Queries;
@@ -357,7 +356,6 @@ public sealed class UnitChecksTests(RolesDatabase roles) : IClassFixture<RolesDa
         {
             ConfigureServices = services =>
             {
-                AdminOrAccessResolver.Register(services);
                 if (logs is not null)
                 {
                     services.AddSingleton<ILoggerProvider>(logs);
@@ -377,7 +375,7 @@ public sealed class UnitChecksTests(RolesDatabase roles) : IClassFixture<RolesDa
     }
 
     // A user whom a role with the permissions is given directly, on the unit or at Tenant scope.
-    private static async Task<TestUser> ManagerAsync(ApiHost host, OrgUnitId? unit, bool includeSubUnits, params string[] permissions)
+    internal static async Task<TestUser> ManagerAsync(ApiHost host, OrgUnitId? unit, bool includeSubUnits, params string[] permissions)
     {
         var user = await UserAsync(host, "Marie Joseph");
         var role = await Access.RolesTests.RoleAsync(host, $"Gestion {user}", permissions);

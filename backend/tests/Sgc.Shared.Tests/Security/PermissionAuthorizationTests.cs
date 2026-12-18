@@ -146,6 +146,26 @@ public sealed class PermissionAuthorizationTests
     }
 
     [Fact]
+    public async Task AddPermissionAuthorization_RegistersTheResolverOncePerRequest_WithTheInterfaceForwardedToIt()
+    {
+        await using var provider = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<ResolverCalls>()
+            .AddPermissionAuthorization<RecordingResolver>()
+            .BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+        await using var request = provider.CreateAsyncScope();
+        await using var another = provider.CreateAsyncScope();
+
+        // What the endpoint's check read, the handler's own check on a resource reads again from the same instance (C5, C6).
+        var resolver = request.ServiceProvider.GetRequiredService<RecordingResolver>();
+        await request.ServiceProvider.GetRequiredService<IAuthorizationService>().AuthorizeAsync(SignedIn(), resource: null, new PermissionRequirement(Manage));
+
+        Assert.Same(resolver, request.ServiceProvider.GetRequiredService<IPermissionResolver>());
+        Assert.Same(resolver, Assert.Single(provider.GetRequiredService<ResolverCalls>().Calls).Resolver);
+        Assert.NotSame(resolver, another.ServiceProvider.GetRequiredService<IPermissionResolver>());
+    }
+
+    [Fact]
     public void AddPermissionAuthorization_RefusesASecondResolver()
     {
         var services = new ServiceCollection().AddSingleton<ResolverCalls>().AddPermissionAuthorization<RecordingResolver>();

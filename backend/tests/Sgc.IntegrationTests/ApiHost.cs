@@ -18,14 +18,12 @@ using Sgc.Modules.Audit.Infrastructure;
 using Sgc.Modules.Identity;
 using Sgc.Modules.Identity.Contracts.Queries;
 using Sgc.Modules.Identity.Infrastructure;
-using Sgc.Modules.Identity.Infrastructure.Authorization;
 using Sgc.Modules.Organization;
 using Sgc.Modules.Tenancy;
 using Sgc.Shared.Infrastructure;
 using Sgc.Shared.Infrastructure.Http;
 using Sgc.Shared.Infrastructure.Messaging;
 using Sgc.Shared.Infrastructure.Persistence;
-using Sgc.Shared.Infrastructure.Security;
 using Sgc.Shared.Infrastructure.Tenancy;
 using Sgc.Shared.Kernel;
 using Wolverine.Tracking;
@@ -50,18 +48,6 @@ internal sealed record ApiHostOptions
     public bool RecordEvents { get; init; }
 }
 
-/// <summary>A signed-in user of <see cref="ApiHost"/>: SGC's claims, as sign-in adds them (D3), and Keycloak's realm roles.</summary>
-/// <param name="Id">The user's id in SGC.</param>
-/// <param name="Roles">The realm roles in the session's <c>roles</c> claim.</param>
-internal sealed record TestUser(UserId Id, params string[] Roles)
-{
-    /// <summary>A user with the realm role <c>sgc-admin</c>, who holds every permission in Phase 0 (D4).</summary>
-    public static TestUser Admin() => new(UserId.New(), TemporaryPermissionResolver.AdminRole);
-
-    /// <summary>A user without SGC's role, who holds the EveryUser permissions in Phase 0 (D4, ADR-0028), such as <c>organization.read</c>.</summary>
-    public static TestUser Reader() => new(UserId.New(), "default-roles-sgc-dev");
-}
-
 /// <summary>
 /// A Host on Kestrel, set up like the real one (Program.cs): error handling, tenant resolution, authentication and authorization, the API conventions,
 /// messaging, the Tenancy, Organization, Access and Audit modules, and the Identity module's users and queries,
@@ -69,8 +55,9 @@ internal sealed record TestUser(UserId Id, params string[] Roles)
 /// </summary>
 /// <remarks>
 /// ADR-0006 (Testing): a test authentication handler signs requests in instead of Keycloak (<see cref="TestUser"/>, sent in headers).
-/// Permissions are decided by the Phase 0 resolver, and the session's user id is read through Identity's <see cref="IIdentityQueries"/>, as in the Host.
-/// Sign-in itself is tested against Keycloak (<c>BffHost</c>).
+/// Permissions are decided by the Access module's resolver, from role assignments (C7), and the session's user id is read through Identity's
+/// <see cref="IIdentityQueries"/>, as in the Host. Each tenant it serves has its administrator, with Tenant Admin, and its reader, with no role
+/// (<see cref="TestUser.AddToTenantAsync"/>). Sign-in itself is tested against Keycloak (<c>BffHost</c>).
 /// </remarks>
 internal sealed class ApiHost : IAsyncDisposable
 {
@@ -89,6 +76,12 @@ internal sealed class ApiHost : IAsyncDisposable
 
     /// <summary>The id of the tenant that every request resolves to.</summary>
     public TenantId TenantId { get; }
+
+    /// <summary>The id of the tenant's administrator, whom <see cref="TestUser.Admin"/> signs in as, such as an audit entry's actor.</summary>
+    public UserId AdminId => TestUser.AdminIn(TenantId);
+
+    /// <summary>The id of the tenant's reader, a user with no role, whom <see cref="TestUser.Reader"/> signs in as.</summary>
+    public UserId ReaderId => TestUser.ReaderIn(TenantId);
 
     /// <summary>The events handled so far, on a Host that records them (<see cref="ApiHostOptions.RecordEvents"/>).</summary>
     public RecordedEvents Events => _app.Services.GetRequiredService<RecordedEvents>();
@@ -119,6 +112,7 @@ internal sealed class ApiHost : IAsyncDisposable
 
         var tenantId = TenantId.From(Assert.Single(await PostgresFixture.QueryAsync(
             database.Superuser, $"SELECT id FROM tenancy.tenants WHERE slug = '{options.TenantSlug}'", reader => reader.GetGuid(0), Ct)));
+        await TestUser.AddToTenantAsync(database.Superuser, tenantId, Ct);
 
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -138,9 +132,6 @@ internal sealed class ApiHost : IAsyncDisposable
             .AddAuthentication(TestAuthentication.SchemeName)
             .AddScheme<AuthenticationSchemeOptions, TestAuthentication>(TestAuthentication.SchemeName, configureOptions: null);
 
-        // PHASE-1: the Access module's resolver, as in the Host.
-        builder.Services.AddPermissionAuthorization<TemporaryPermissionResolver>();
-
         // The part of the Identity module that other modules use, and the users it reads (AddIdentityModule would add its own authentication).
         builder.Services.AddIdentityPersistence(builder.Configuration).AddScoped<IIdentityQueries, IdentityQueries>();
         if (options.RecordEvents)
@@ -149,7 +140,7 @@ internal sealed class ApiHost : IAsyncDisposable
         }
 
         // Unlike the real Host in Development, it runs no seeder of the development tenant, such as Access's default roles (C3):
-        // an endpoint's tests start from an empty tenant. DefaultRolesTests runs that step itself.
+        // an endpoint's tests start from a tenant with its administrator and reader only. DefaultRolesTests runs that step itself.
         builder.Services.Remove(builder.Services.Single(descriptor => descriptor.ImplementationType == typeof(DevelopmentTenantSeeding)));
 
         options.ConfigureServices?.Invoke(builder.Services);

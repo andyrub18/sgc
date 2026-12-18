@@ -41,25 +41,33 @@ public static partial class PermissionAuthorization
     }
 
     /// <summary>
-    /// Registers authorization with the permission check: <typeparamref name="TResolver"/> as the scoped <see cref="IPermissionResolver"/>,
-    /// the 403 with its own code for a missing permission, and the <see cref="PermissionCatalog"/>. Register it once, in the module that owns permissions.
+    /// Registers authorization with the permission check: <typeparamref name="TResolver"/>, once per request, with <see cref="IPermissionResolver"/>
+    /// forwarded to it, the 403 with its own code for a missing permission, and the <see cref="PermissionCatalog"/>.
+    /// Register it once, in the module that owns permissions: the Access module (Phase 1 task C7).
     /// </summary>
+    /// <remarks>
+    /// One instance serves the whole request, whichever of the two types it's asked for: what it read for the endpoint's check,
+    /// a resource check in the handler reads again for free (C5, C6).
+    /// </remarks>
     /// <exception cref="InvalidOperationException">A resolver is already registered. Otherwise the last one would win without a word,
-    /// and the Phase 0 resolver could stay in force beside the Access module's (Phase 1).</exception>
+    /// and a test's resolver could stay in force beside the module's.</exception>
     public static IServiceCollection AddPermissionAuthorization<TResolver>(this IServiceCollection services)
         where TResolver : class, IPermissionResolver
     {
         ArgumentNullException.ThrowIfNull(services);
-        if (services.FirstOrDefault(service => service.ServiceType == typeof(IPermissionResolver)) is { } registered)
+        if (services.Any(service => service.ServiceType == typeof(IPermissionResolver)))
         {
+            // The resolver's own registration names it: IPermissionResolver's forwards to it.
+            var registered = services.Select(service => service.ImplementationType).FirstOrDefault(type => type?.IsAssignableTo(typeof(IPermissionResolver)) == true);
             throw new InvalidOperationException(
-                $"An IPermissionResolver is already registered ({registered.ImplementationType?.Name ?? "a factory or an instance"}): register only one.");
+                $"An IPermissionResolver is already registered ({registered?.Name ?? "a factory or an instance"}): register only one.");
         }
 
         services.AddAuthorization();
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAuthorizationHandler, PermissionAuthorizationHandler>());
         services.Replace(ServiceDescriptor.Singleton<IAuthorizationMiddlewareResultHandler, PermissionDeniedResultHandler>());
-        services.AddScoped<IPermissionResolver, TResolver>();
+        services.AddScoped<TResolver>();
+        services.AddScoped<IPermissionResolver>(provider => provider.GetRequiredService<TResolver>());
         AddPermissionCatalog(services);
         return services;
     }

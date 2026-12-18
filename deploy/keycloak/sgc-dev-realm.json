@@ -23,14 +23,6 @@
     "ssl": "false",
     "starttls": "false"
   },
-  "roles": {
-    "realm": [
-      {
-        "name": "sgc-admin",
-        "description": "Phase 0 only: every SGC permission (task D4). Phase 1 replaces it with roles assigned in SGC (ADR-0007)."
-      }
-    ]
-  },
   "clients": [
     {
       "clientId": "sgc-web",
@@ -57,24 +49,7 @@
       "attributes": {
         "pkce.code.challenge.method": "S256",
         "post.logout.redirect.uris": "http://localhost:3000/signout-callback-oidc##https://localhost:7180/signout-callback-oidc##http://localhost:5180/signout-callback-oidc"
-      },
-      "protocolMappers": [
-        {
-          "name": "realm roles in the ID token",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-usermodel-realm-role-mapper",
-          "consentRequired": false,
-          "config": {
-            "claim.name": "roles",
-            "multivalued": "true",
-            "jsonType.label": "String",
-            "id.token.claim": "true",
-            "access.token.claim": "false",
-            "userinfo.token.claim": "false",
-            "introspection.token.claim": "false"
-          }
-        }
-      ]
+      }
     }
   ],
   "users": [
@@ -87,7 +62,7 @@
       "lastName": "Démo",
       "enabled": true,
       "credentials": [{ "type": "password", "value": "sgc-dev-2026", "temporary": false }],
-      "realmRoles": ["default-roles-sgc-dev", "sgc-admin"]
+      "realmRoles": ["default-roles-sgc-dev"]
     },
     {
       "id": "9fe88cdb-9e58-4d5c-9b26-f0d93fa2b63a",

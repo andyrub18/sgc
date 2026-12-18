@@ -13,7 +13,7 @@ namespace Sgc.IntegrationTests.Access;
 
 /// <summary>
 /// The role assignments (Phase 1 task C4): <c>GET /api/v1/access/role-assignments</c>, <c>POST</c>, <c>PUT /{id}/end</c> and <c>POST /{id}/revoke</c>,
-/// with <c>access.roles.read</c> and <c>access.assignments.manage</c> (<c>sgc-admin</c>'s until C7), in the request's tenant only,
+/// with <c>access.roles.read</c> and <c>access.assignments.manage</c> (Tenant Admin's: <c>TestUser.Admin()</c>), in the request's tenant only,
 /// and last-admin protection (ADR-0028). The audit entries are in <see cref="RoleAssignmentFactsTests"/>, the authz version in
 /// <see cref="AccessAuthzVersionTests"/>.
 /// </summary>
@@ -305,7 +305,9 @@ public sealed class RoleAssignmentsTests(RolesDatabase roles) : IClassFixture<Ro
         Assert.InRange(revoked.GetProperty("validTo").GetDateTimeOffset(), before.AddTicks(-10), TimeProvider.System.GetUtcNow());
         Assert.Equal(withdrawn.GetProperty("validFrom").GetDateTimeOffset(), withdrawn.GetProperty("validTo").GetDateTimeOffset());
         Assert.Equal(2, (await StoredAsync(host)).Count);
-        Assert.Equal([current.Value], Items(await GetOkAsync(host, RoleAssignments)).Select(item => item.GetProperty("id").GetGuid()));
+        Assert.Equal(
+            [current.Value, (await AdminAssignmentAsync(host)).Value], // and the tenant's administrator's, since 2000
+            Items(await GetOkAsync(host, RoleAssignments)).Select(item => item.GetProperty("id").GetGuid()));
 
         using var again = await host.SendAsync(HttpMethod.Post, $"{RoleAssignments}/{current}/revoke", TestUser.Admin());
         Assert.Equal("access.role_assignment.ended", (await ReadProblemAsync(again, 409)).GetProperty("code").GetString());
@@ -320,6 +322,7 @@ public sealed class RoleAssignmentsTests(RolesDatabase roles) : IClassFixture<Ro
         var tenantAdmin = await TenantAdminAsync(host);
         var marie = await UserAsync(host, "Marie Joseph");
         var maries = await GrantAsync(host, tenantAdmin, "user", marie.Value, validFrom: Past);
+        await AdminStopsCountingAsync(host);
 
         using var revoke = await host.SendAsync(HttpMethod.Post, $"{RoleAssignments}/{maries}/revoke", TestUser.Admin());
         using var end = await host.SendAsync(HttpMethod.Put, $"{RoleAssignments}/{maries}/end", TestUser.Admin(), new { validTo = Future });
@@ -343,6 +346,7 @@ public sealed class RoleAssignmentsTests(RolesDatabase roles) : IClassFixture<Ro
         await using var host = await ApiHost.StartAsync(roles);
         var tenantAdmin = await TenantAdminAsync(host);
         var maries = await GrantAsync(host, tenantAdmin, "user", (await UserAsync(host, "Marie Joseph")).Value, validFrom: Past);
+        await AdminStopsCountingAsync(host);
         var director = await PositionAsync(host, await UnitAsync(host, "DG"), "DIR");
         var toAPosition = await GrantAsync(host, tenantAdmin, "position", director.Value, validFrom: Past);
         var future = await GrantAsync(host, tenantAdmin, "user", (await UserAsync(host, "Jean Pierre")).Value, validFrom: Future);
@@ -368,6 +372,7 @@ public sealed class RoleAssignmentsTests(RolesDatabase roles) : IClassFixture<Ro
         await using var host = await ApiHost.StartAsync(roles);
         var tenantAdmin = await TenantAdminAsync(host);
         var survivor = await GrantAsync(host, tenantAdmin, "user", (await UserAsync(host, "Administrateur 0")).Value, validFrom: Past);
+        await AdminStopsCountingAsync(host);
 
         for (var round = 1; round <= 5; round++)
         {
@@ -416,7 +421,7 @@ public sealed class RoleAssignmentsTests(RolesDatabase roles) : IClassFixture<Ro
         var secondPage = await GetOkAsync(host, $"{RoleAssignments}?pageSize=3&cursor={Uri.EscapeDataString(firstPage.GetProperty("nextCursor").GetString()!)}");
 
         Assert.Equal([fourth.Value, third.Value, second.Value], Ids(firstPage));
-        Assert.Equal([first.Value], Ids(secondPage));
+        Assert.Equal([first.Value, (await AdminAssignmentAsync(host)).Value], Ids(secondPage)); // the tenant's administrator's, since 2000
         Assert.Equal(JsonValueKind.Null, secondPage.GetProperty("nextCursor").ValueKind);
         Assert.Equal(
             [("future", "Poste DIR"), ("current", "Marie Joseph"), ("current", "Poste DIR")],
@@ -460,7 +465,7 @@ public sealed class RoleAssignmentsTests(RolesDatabase roles) : IClassFixture<Ro
         using var delete = await host.SendAsync(HttpMethod.Delete, $"{Roles}/{auditor}", TestUser.Admin());
 
         Assert.Equal("access.role.has_assignments", (await ReadProblemAsync(delete, 409)).GetProperty("code").GetString());
-        Assert.Single(Items(await GetOkAsync(host, Roles)));
+        Assert.Contains(auditor.Value, Ids(await GetOkAsync(host, Roles)));
     }
 
     // Authorization and tenancy
@@ -536,7 +541,7 @@ public sealed class RoleAssignmentsTests(RolesDatabase roles) : IClassFixture<Ro
         Assert.Equal("access.role_assignment.user_not_found", (await ReadProblemAsync(toTheirUser, 404)).GetProperty("code").GetString());
         Assert.Equal("access.role_assignment.position_not_found", (await ReadProblemAsync(toTheirPosition, 404)).GetProperty("code").GetString());
         Assert.Equal("access.role_assignment.unit_not_found", (await ReadProblemAsync(onTheirUnit, 404)).GetProperty("code").GetString());
-        Assert.Empty(Items(await GetOkAsync(acme, RoleAssignments)));
+        Assert.Equal([(await AdminAssignmentAsync(acme)).Value], Ids(await GetOkAsync(acme, RoleAssignments)));
         Assert.Equal(before, await StoredAsync(demo));
     }
 
@@ -571,9 +576,21 @@ public sealed class RoleAssignmentsTests(RolesDatabase roles) : IClassFixture<Ro
         return await ReadJsonAsync(response);
     }
 
-    // Every tenant's role assignments, read past row-level security, in a stable order.
+    /// <summary>The assignment that gives the tenant's administrator Tenant Admin, since 2000 and with no end (<see cref="TestUser.AddToTenantAsync"/>).</summary>
+    internal static async Task<RoleAssignmentId> AdminAssignmentAsync(ApiHost host) =>
+        RoleAssignmentId.From(Assert.Single(await PostgresFixture.QueryAsync(
+            host.Database.Superuser, $"SELECT id FROM access.role_assignments WHERE principal_id = '{host.AdminId}'", reader => reader.GetGuid(0), Ct)));
+
+    /// <summary>
+    /// Gives the tenant's administrator's assignment an end in the future: it keeps giving Tenant Admin, and stops counting for last-admin protection
+    /// (ADR-0028), which only an assignment with no end does. Another assignment must count already, or the end is refused: a test's own admins then
+    /// are the only ones that count.
+    /// </summary>
+    internal static async Task AdminStopsCountingAsync(ApiHost host) => await ChangeEndAsync(host, await AdminAssignmentAsync(host), Future);
+
+    // Every tenant's role assignments, read past row-level security, in a stable order, but those of the tenants' administrators (TestUser.AddToTenantAsync).
     internal static async Task<List<StoredRoleAssignment>> StoredAsync(ApiHost host) =>
-        await PostgresFixture.QueryAsync(
+        (await PostgresFixture.QueryAsync(
             host.Database.Superuser,
             "SELECT id, tenant_id, role_id, principal_type, principal_id, unit_id, include_sub_units, valid_from, valid_to FROM access.role_assignments ORDER BY id",
             reader => new StoredRoleAssignment(
@@ -586,7 +603,9 @@ public sealed class RoleAssignmentsTests(RolesDatabase roles) : IClassFixture<Ro
                 reader.GetBoolean(6),
                 reader.GetFieldValue<DateTimeOffset>(7),
                 reader.IsDBNull(8) ? null : reader.GetFieldValue<DateTimeOffset>(8)),
-            Ct);
+            Ct))
+        .Where(assignment => assignment.PrincipalId != TestUser.AdminIn(TenantId.From(assignment.TenantId)).Value)
+        .ToList();
 
     private static IEnumerable<(HttpMethod Method, string Path, object? Body)> Endpoints(RoleId role, UserId user, RoleAssignmentId assignment) =>
     [

@@ -9,9 +9,8 @@ using Sgc.Shared.Infrastructure.Tenancy;
 namespace Sgc.IntegrationTests;
 
 /// <summary>
-/// Signs a request in from its headers, with the claims that the session carries after a real sign-in: <c>sub</c>, SGC's <c>sgc:user_id</c>
-/// and <c>sgc:tenant_id</c> (the request's tenant, already resolved), and the realm roles as <c>roles</c>, the role claim type (D2).
-/// A request without the user header is anonymous.
+/// Signs a request in from its header (<see cref="TestUser"/>), with the claims that the session carries after a real sign-in: <c>sub</c>,
+/// and SGC's <c>sgc:user_id</c> and <c>sgc:tenant_id</c> (the request's tenant, already resolved; D3). A request without the header is anonymous.
 /// </summary>
 internal sealed class TestAuthentication(
     IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, ITenantContext tenantContext)
@@ -21,23 +20,21 @@ internal sealed class TestAuthentication(
 
     public const string UserHeader = "X-Test-User";
 
-    public const string RolesHeader = "X-Test-Roles";
-
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        if (!Request.Headers.TryGetValue(UserHeader, out var userId))
+        if (!Request.Headers.TryGetValue(UserHeader, out var header))
         {
             return Task.FromResult(AuthenticateResult.NoResult());
         }
 
+        var userId = TestUser.SignedInAs(header.ToString(), tenantContext.TenantId).ToString();
         List<Claim> claims =
         [
-            new("sub", userId.ToString()),
-            new(SgcClaimTypes.UserId, userId.ToString()),
+            new("sub", userId),
+            new(SgcClaimTypes.UserId, userId),
             new(SgcClaimTypes.TenantId, tenantContext.TenantId.ToString()),
-            .. Request.Headers[RolesHeader].ToString().Split(',', StringSplitOptions.RemoveEmptyEntries).Select(role => new Claim("roles", role)),
         ];
-        var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, SchemeName, nameType: "name", roleType: "roles"));
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, SchemeName, nameType: "name", roleType: null));
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, SchemeName)));
     }
 }

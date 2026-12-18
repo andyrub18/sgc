@@ -15,7 +15,6 @@ using Sgc.Modules.Audit.Infrastructure;
 using Sgc.Modules.Identity.Contracts.Events;
 using Sgc.Modules.Identity.Domain;
 using Sgc.Modules.Identity.Infrastructure;
-using Sgc.Modules.Identity.Infrastructure.Authorization;
 using Sgc.Modules.Tenancy.Contracts;
 using Sgc.Modules.Tenancy.Contracts.Events;
 using Sgc.Modules.Tenancy.Infrastructure;
@@ -55,6 +54,7 @@ public sealed class AuditFactTests(RolesDatabase roles) : IClassFixture<RolesDat
         await using var host = await ApiHost.StartAsync(
             roles, new ApiHostOptions { RecordEvents = true, ConfigureServices = services => services.AddSingleton<TimeProvider>(clock) });
         var user = await SignInFirstTimeAsync(host, "Marie-Ange Pierre-Louis");
+        await TestUser.GiveTenantAdminAsync(host.Database.Superuser, host.TenantId, user.Id, Ct);
         const string trace = "4bf92f3577b34da6a3ce929d0e0e4736";
         const string userAgent = "Mozilla/5.0 (X11; Linux x86_64) Firefox/146.0";
         var before = clock.GetUtcNow();
@@ -64,7 +64,7 @@ public sealed class AuditFactTests(RolesDatabase roles) : IClassFixture<RolesDat
             using var response = await host.SendAsync(
                 HttpMethod.Put,
                 BrandingPath,
-                new TestUser(user.Id, TemporaryPermissionResolver.AdminRole),
+                new TestUser(user.Id),
                 new { displayName = "Banque Acme", accentColor = "#f59e0b" },
                 headers: headers =>
                 {

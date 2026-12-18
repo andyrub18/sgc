@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -13,6 +14,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Sgc.IntegrationTests.Persistence;
+using Sgc.Modules.Access;
 using Sgc.Modules.Audit;
 using Sgc.Modules.Audit.Domain;
 using Sgc.Modules.Audit.Infrastructure;
@@ -20,6 +22,7 @@ using Sgc.Modules.Identity;
 using Sgc.Modules.Identity.Domain;
 using Sgc.Modules.Identity.Infrastructure;
 using Sgc.Modules.Identity.Infrastructure.Authentication;
+using Sgc.Modules.Organization;
 using Sgc.Modules.Tenancy;
 using Sgc.Shared.Infrastructure;
 using Sgc.Shared.Infrastructure.Http;
@@ -52,9 +55,13 @@ internal sealed record BffHostOptions
 
 /// <summary>
 /// A Host on Kestrel, set up like the real one (Program.cs): error handling, tenant resolution, authentication and authorization,
-/// the Tenancy and Identity modules and messaging, connected as <c>sgc_app</c> to a database that the migration service's steps prepared.
+/// the Tenancy, Identity, Organization, Access and Audit modules and messaging, connected as <c>sgc_app</c> to a database that the migration service's steps prepared.
 /// Its OpenID Connect provider is the Keycloak of <see cref="KeycloakFixture"/>, with the development realm.
 /// </summary>
+/// <remarks>
+/// It starts in Development, so the development tenant's seeders run as in the Host: Identity's adds the realm's accounts (D1), and Access's
+/// gives the tenant its default roles (C3) and <c>admin@demo.test</c> Tenant Admin (C7), which the audit log records.
+/// </remarks>
 internal sealed class BffHost : IAsyncDisposable
 {
     /// <summary>The tenant of the development environment (E1).</summary>
@@ -64,8 +71,8 @@ internal sealed class BffHost : IAsyncDisposable
     public static readonly Uri PublicOrigin = new("http://localhost:3000");
 
     /// <summary>
-    /// The permission of <c>GET /api/v1/probe/managed</c>: registered with Tenant reach, so only <c>sgc-admin</c> holds it in Phase 0 (D4, ADR-0028).
-    /// It's in the Host's permission catalog, as a module's would be (D5).
+    /// The permission of <c>GET /api/v1/probe/managed</c>: registered with Tenant reach, so a role assignment at Tenant scope gives it,
+    /// such as <c>admin@demo.test</c>'s Tenant Admin (D4, ADR-0028, C7). It's in the Host's permission catalog, as a module's would be (D5).
     /// </summary>
     public const string ProbeManagePermission = "probe.things.manage";
 
@@ -108,6 +115,8 @@ internal sealed class BffHost : IAsyncDisposable
                          .AddLogging()
                          .AddTenancyPersistence(migratorSettings)
                          .AddIdentityPersistence(migratorSettings)
+                         .AddOrganizationPersistence(migratorSettings)
+                         .AddAccessPersistence(migratorSettings)
                          .AddAuditPersistence(migratorSettings)
                          .BuildServiceProvider())
         {
@@ -131,6 +140,8 @@ internal sealed class BffHost : IAsyncDisposable
             .AddMessaging()
             .AddTenancyModule(builder.Configuration)
             .AddIdentityModule(builder.Configuration)
+            .AddOrganizationModule(builder.Configuration)
+            .AddAccessModule(builder.Configuration)
             .AddAuditModule(builder.Configuration)
             .AddPermissions(PermissionReach.Tenant, ProbeManagePermission);
         if (options.RecordEvents)
@@ -217,6 +228,13 @@ internal sealed class BffHost : IAsyncDisposable
                 new("Bff:PublicOrigin", PublicOrigin.GetLeftPart(UriPartial.Authority)),
             ])
             .Build();
+
+    /// <summary>The Host's permission catalog (D5): every module's permissions, and the probe's.</summary>
+    public PermissionCatalog Catalog() => _app.Services.GetRequiredService<PermissionCatalog>();
+
+    /// <summary>The OpenID Connect handler's options, as the Identity module configured them.</summary>
+    public OpenIdConnectOptions OpenIdConnectOptions() =>
+        _app.Services.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get(BffAuthentication.OpenIdConnectScheme);
 
     private CookieAuthenticationOptions CookieOptions() =>
         _app.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(BffAuthentication.CookieScheme);

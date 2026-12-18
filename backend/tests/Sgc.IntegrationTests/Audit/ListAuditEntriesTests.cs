@@ -3,9 +3,12 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Sgc.IntegrationTests.Persistence;
+using Sgc.Modules.Audit.Contracts;
 using Sgc.Modules.Audit.Domain;
 using Sgc.Modules.Audit.Infrastructure;
 using Sgc.Shared.Kernel;
+using static Sgc.IntegrationTests.Organization.PositionsTests;
+using static Sgc.IntegrationTests.Organization.UnitChecksTests;
 
 namespace Sgc.IntegrationTests.Audit;
 
@@ -229,6 +232,27 @@ public sealed class ListAuditEntriesTests(RolesDatabase roles) : IClassFixture<R
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, withoutCsrf.StatusCode);
         Assert.Equal("csrf.header_missing", await CodeAsync(withoutCsrf));
+    }
+
+    // Entries belong to no org unit: audit.read and audit.verify have Tenant reach (ADR-0028), so an Auditor assigned on a unit, even with its
+    // sub-units, neither reads the log nor verifies its chain, and the same role at Tenant scope does both (Phase 1 task C7).
+    [Fact]
+    public async Task ARoleAssignedOnAUnit_NeitherReadsNorVerifiesTheLog_ButAtTenantScopeDoesBoth()
+    {
+        await using var host = await ApiHost.StartAsync(roles);
+        var unit = await UnitAsync(host, "AUD");
+        var onUnit = await ManagerAsync(host, unit, includeSubUnits: true, AuditPermissions.Read, AuditPermissions.Verify);
+        var onTenant = await ManagerAsync(host, unit: null, includeSubUnits: false, AuditPermissions.Read, AuditPermissions.Verify);
+
+        foreach (var path in (string[])[Path, "/api/v1/audit/verify"])
+        {
+            using var refused = await host.SendAsync(HttpMethod.Get, path, onUnit);
+            using var allowed = await host.SendAsync(HttpMethod.Get, path, onTenant);
+
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+            Assert.Equal("authorization.permission_missing", await CodeAsync(refused));
+            Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+        }
     }
 
     [Fact]

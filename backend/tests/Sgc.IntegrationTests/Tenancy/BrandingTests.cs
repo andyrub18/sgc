@@ -3,14 +3,17 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Sgc.IntegrationTests.Persistence;
+using Sgc.Modules.Tenancy.Contracts;
 using Sgc.Modules.Tenancy.Infrastructure;
 using static Sgc.IntegrationTests.Identity.KeycloakSignIn;
+using static Sgc.IntegrationTests.Organization.PositionsTests;
+using static Sgc.IntegrationTests.Organization.UnitChecksTests;
 
 namespace Sgc.IntegrationTests.Tenancy;
 
 /// <summary>
 /// <c>GET</c> and <c>PUT /api/v1/tenant/branding</c> (task E2): every signed-in user reads the request's tenant's branding,
-/// and only a user with <c>tenancy.branding.manage</c> (<c>sgc-admin</c> in Phase 0) changes it.
+/// and only a user with <c>tenancy.branding.manage</c> at Tenant scope (Tenant Admin's: <c>TestUser.Admin()</c>) changes it.
 /// </summary>
 public sealed class BrandingTests(RolesDatabase roles) : IClassFixture<RolesDatabase>
 {
@@ -53,6 +56,27 @@ public sealed class BrandingTests(RolesDatabase roles) : IClassFixture<RolesData
 
         Assert.Equal("authorization.permission_missing", (await ReadProblemAsync(response, 403)).GetProperty("code").GetString());
         Assert.Equal(("Organisation démo", "#1d4ed8"), await StoredBrandingAsync(host.Database, "demo"));
+    }
+
+    // The branding is the whole tenant's: tenancy.branding.manage has Tenant reach (ADR-0028), so a role assigned on a unit doesn't give it,
+    // even with its sub-units, and the same role at Tenant scope does (Phase 1 task C7).
+    [Fact]
+    public async Task Put_ByARoleAssignedOnAUnit_Gets403WithItsCode_AndChangesNothing_ButAtTenantScopeSaves()
+    {
+        await using var host = await ApiHost.StartAsync(roles);
+        var unit = await UnitAsync(host, "DG");
+        var onUnit = await ManagerAsync(host, unit, includeSubUnits: true, TenancyPermissions.BrandingManage);
+        var onTenant = await ManagerAsync(host, unit: null, includeSubUnits: false, TenancyPermissions.BrandingManage);
+
+        using var refused = await host.SendAsync(HttpMethod.Put, Path, onUnit, new { displayName = "Banque Acme", accentColor = "#f59e0b" });
+
+        Assert.Equal("authorization.permission_missing", (await ReadProblemAsync(refused, 403)).GetProperty("code").GetString());
+        Assert.Equal(("Organisation démo", "#1d4ed8"), await StoredBrandingAsync(host.Database, "demo"));
+
+        using var saved = await host.SendAsync(HttpMethod.Put, Path, onTenant, new { displayName = "Banque Acme", accentColor = "#f59e0b" });
+
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Assert.Equal(("Banque Acme", "#f59e0b"), await StoredBrandingAsync(host.Database, "demo"));
     }
 
     [Fact]

@@ -8,7 +8,7 @@ namespace Sgc.IntegrationTests.Organization;
 
 /// <summary>
 /// The org units' writes (task B2): <c>POST /api/v1/organization/units</c>, <c>PUT /{id}</c>, <c>POST /{id}/move</c> and <c>POST /{id}/archive</c>.
-/// Only a user with <c>organization.structure.manage</c> (<c>sgc-admin</c> until C7) makes them, in the request's tenant, and the stored paths
+/// Only a user with <c>organization.structure.manage</c> (Tenant Admin's: <c>TestUser.Admin()</c>) makes them, in the request's tenant, and the stored paths
 /// keep the tree whole. What the audit log records is in <see cref="OrgUnitFactsTests"/>.
 /// </summary>
 public sealed class OrgUnitsTests(RolesDatabase roles) : IClassFixture<RolesDatabase>

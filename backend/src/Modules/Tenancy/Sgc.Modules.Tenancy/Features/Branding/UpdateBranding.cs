@@ -23,8 +23,7 @@ internal static class UpdateBranding
 {
     public static RouteGroupBuilder MapUpdateBranding(this RouteGroupBuilder tenant)
     {
-        // PHASE-1: require the permission at Tenant scope (Access module). RequirePermission accepts it in any scope (ADR-0007),
-        // and the branding is tenant-wide: a role assigned on one org unit mustn't change it.
+        // The branding is tenant-wide: the permission's Tenant reach (ADR-0028) keeps a role assigned on one org unit from changing it.
         tenant.MapPut("/branding", HandleAsync)
             .RequirePermission(TenancyPermissions.BrandingManage)
             .WithName("UpdateTenantBranding")

@@ -34,7 +34,8 @@ builder.Services
     .AddDatabaseHealthCheck()
 
     // The modules, after messaging. In Development, their seeders of the development tenant run in this order once Wolverine has started,
-    // so each may use the data of the modules above it (Phase 1 task A2). Organization asks Identity, and Access will ask both (C4, C5).
+    // so each may use the data of the modules above it (Phase 1 task A2). Organization asks Identity, and Access asks both (C4, C5):
+    // Access's seeder gives Tenant Admin to a user that Identity's seeded (C7).
     .AddTenancyModule(builder.Configuration)
     .AddIdentityModule(builder.Configuration)
     .AddOrganizationModule(builder.Configuration)

@@ -22,7 +22,7 @@ namespace Sgc.IntegrationTests.Access;
 /// The Access module's permission resolver (ADR-0007, ADR-0028; Phase 1 task C5), on real role assignments and positions: what each principal,
 /// scope and date gives under a fake clock, what changes the answer on the next request, and what a request costs in SQL.
 /// </summary>
-/// <remarks>The Host still runs Phase 0's resolver (task C7 switches): each test asks Access's resolver itself, in a scope of its own, as a request would.</remarks>
+/// <remarks>Each test asks the Host's resolver itself, in a scope of its own, as a request would.</remarks>
 public sealed class AccessPermissionResolverTests(RolesDatabase roles) : IClassFixture<RolesDatabase>
 {
     private const string Structure = "organization.structure.manage"; // OrgUnit
@@ -376,9 +376,8 @@ public sealed class AccessPermissionResolverTests(RolesDatabase roles) : IClassF
         }
     }
 
-    /// <summary>Access's resolver in <paramref name="scope"/>, as the Host will register it (task C7).</summary>
-    internal static AccessPermissionResolver Resolver(AsyncServiceScope scope) =>
-        ActivatorUtilities.CreateInstance<AccessPermissionResolver>(scope.ServiceProvider);
+    /// <summary>Access's resolver in <paramref name="scope"/>, as the Host registers it, once per request (task C7).</summary>
+    internal static AccessPermissionResolver Resolver(AsyncServiceScope scope) => scope.ServiceProvider.GetRequiredService<AccessPermissionResolver>();
 
     /// <summary>A signed-in user, with the session's claim that names them in SGC (ADR-0006).</summary>
     internal static ClaimsPrincipal SignedIn(UserId user) => new(new ClaimsIdentity([new Claim(SgcClaimTypes.UserId, user.ToString())], "Test"));

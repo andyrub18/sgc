@@ -26,9 +26,10 @@ public sealed class AccessQueriesTests(RolesDatabase roles) : IClassFixture<Role
         var tenantAdmin = await TenantAdminAsync(host);
         var marie = await UserAsync(host, "Marie Joseph");
         var jean = await UserAsync(host, "Jean Pierre");
-        Assert.False(await HoldsLastAsync(host, marie)); // nobody holds it yet
+        Assert.False(await HoldsLastAsync(host, marie)); // the tenant's administrator holds it (TestUser)
 
         await GrantAsync(host, tenantAdmin, "user", marie.Value, validFrom: Past);
+        await AdminStopsCountingAsync(host);
         await GrantAsync(host, tenantAdmin, "user", jean.Value, validFrom: "2030-01-01T00:00:00Z"); // not started
         await GrantAsync(host, tenantAdmin, "position", (await PositionAsync(host, await UnitAsync(host, "DG"), "DIR")).Value, validFrom: Past);
 
@@ -53,6 +54,7 @@ public sealed class AccessQueriesTests(RolesDatabase roles) : IClassFixture<Role
         await using var acme = await ApiHost.StartAsync(roles, new ApiHostOptions { Database = demo.Database, TenantSlug = "acme" });
         var marie = await UserAsync(demo, "Marie Joseph");
         await GrantAsync(demo, await TenantAdminAsync(demo), "user", marie.Value, validFrom: Past);
+        await AdminStopsCountingAsync(demo);
         await GrantAsync(acme, await TenantAdminAsync(acme), "user", (await UserAsync(acme, "Rose Célestin")).Value, validFrom: Past);
 
         Assert.True(await HoldsLastAsync(demo, marie));

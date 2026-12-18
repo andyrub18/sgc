@@ -30,7 +30,6 @@ public sealed class AccessAuthzVersionTests(RolesDatabase roles) : IClassFixture
         var auditor = await RoleAsync(host, "Auditeur", AuditRead);
         var marie = await UserAsync(host, "Marie Joseph");
         var version = await VersionAsync(host);
-        Assert.Equal(0, version);
 
         var assignment = await GrantAsync(host, auditor, "user", marie.Value);
         version = await AssertBumpedAsync(host, version);
@@ -53,6 +52,7 @@ public sealed class AccessAuthzVersionTests(RolesDatabase roles) : IClassFixture
         var tenantAdmin = await TenantAdminAsync(host);
         var marie = await UserAsync(host, "Marie Joseph");
         var maries = await GrantAsync(host, tenantAdmin, "user", marie.Value, validFrom: "2025-01-06T08:00:00-05:00");
+        await AdminStopsCountingAsync(host);
         var version = await VersionAsync(host);
 
         var other = await RoleAsync(host, "Gestionnaire");

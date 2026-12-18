@@ -14,7 +14,7 @@ namespace Sgc.IntegrationTests.Organization;
 
 /// <summary>
 /// The assignments' writes (task B4): <c>POST /api/v1/organization/positions/{id}/assignments</c> and <c>POST /assignments/{id}/end</c>.
-/// Only a user with <c>organization.assignments.manage</c> (<c>sgc-admin</c> until C7) makes them, in the request's tenant,
+/// Only a user with <c>organization.assignments.manage</c> (Tenant Admin's: <c>TestUser.Admin()</c>) makes them, in the request's tenant,
 /// for a user of that tenant. The audit entries are in <see cref="AssignmentFactsTests"/>.
 /// </summary>
 public sealed class AssignmentsTests(RolesDatabase roles) : IClassFixture<RolesDatabase>

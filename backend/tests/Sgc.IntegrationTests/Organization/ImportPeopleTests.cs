@@ -76,7 +76,7 @@ public sealed class ImportPeopleTests(RolesDatabase roles) : IClassFixture<Roles
         // The users' own first sign-ins aside, the administrator did it all.
         var entries = (await host.AuditEntriesAsync()).Where(entry => entry.Action.StartsWith("organization.", StringComparison.Ordinal)).ToList();
         Assert.Equal(3, entries.Count(entry => entry.Action == "organization.assignment.started"));
-        Assert.All(entries, entry => Assert.Equal((UserId?)admin.Id, entry.ActorUserId));
+        Assert.All(entries, entry => Assert.Equal((UserId?)host.AdminId, entry.ActorUserId));
         AssertData(
             $$"""
             {"units":{"sha256":"{{Sha256(UnitsCsv)}}","created":1,"updated":0,"unchanged":0},

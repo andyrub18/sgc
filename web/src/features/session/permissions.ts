@@ -2,7 +2,7 @@ import type { CurrentUser } from "./queries";
 
 /**
  * The permissions the SPA asks about, as `/bff/user` lists them (D5). The API checks them again: the SPA only hides what the user can't do.
- * In Phase 0, `sgc-admin` holds them all.
+ * A user holds them through the roles assigned to them in SGC (ADR-0007): Tenant Admin holds them all.
  */
 export const permissions = {
 	auditRead: "audit.read",

@@ -15,7 +15,7 @@ namespace Sgc.IntegrationTests.Access;
 
 /// <summary>
 /// The roles (Phase 1 task C2): <c>GET /api/v1/access/roles</c>, a page at a time, <c>GET /{id}</c>, <c>POST</c>, <c>PUT /{id}</c> and <c>DELETE /{id}</c>,
-/// with <c>access.roles.read</c> and <c>access.roles.manage</c> (<c>sgc-admin</c>'s until C7), in the request's tenant only.
+/// with <c>access.roles.read</c> and <c>access.roles.manage</c> (Tenant Admin's: <c>TestUser.Admin()</c>), in the request's tenant only.
 /// Tenant Admin (ADR-0028) holds the catalog as it is, can be renamed, but not deleted or given other permissions.
 /// The audit entries are in <see cref="RoleFactsTests"/>.
 /// </summary>
@@ -28,6 +28,8 @@ public sealed class RolesTests(RolesDatabase roles) : IClassFixture<RolesDatabas
     private const string Manage = "access.roles.manage";
 
     private const string Assign = "access.assignments.manage";
+
+    private const string TenantAdminDescription = "Détient toutes les permissions, y compris celles des versions à venir. Ne peut pas être supprimé.";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -46,7 +48,7 @@ public sealed class RolesTests(RolesDatabase roles) : IClassFixture<RolesDatabas
         var id = IdOf(created);
         Assert.Equal($"{Roles}/{id}", response.Headers.Location?.OriginalString);
         Assert.Equal(("Auditeur", "Lit les rôles", $"{Manage} {Read}", null, false), Fields(created));
-        Assert.Equal(new StoredRole(id, "Auditeur", "Lit les rôles", [Manage, Read], null, host.TenantId.Value), Assert.Single(await StoredAsync(host)));
+        Assert.Equal(new StoredRole(id, "Auditeur", "Lit les rôles", [Manage, Read], null, host.TenantId.Value), Assert.Single(await CreatedAsync(host)));
     }
 
     [Fact]
@@ -75,11 +77,12 @@ public sealed class RolesTests(RolesDatabase roles) : IClassFixture<RolesDatabas
         var second = await GetOkAsync(host, $"{Roles}?pageSize=2&cursor={Uri.EscapeDataString(first.GetProperty("nextCursor").GetString()!)}");
         var third = await GetOkAsync(host, $"{Roles}?pageSize=2&cursor={Uri.EscapeDataString(second.GetProperty("nextCursor").GetString()!)}");
 
-        Assert.Equal(["Agent", "Auditeur", "Caissier", "Directeur", "Gestionnaire"], Names(all));
+        // Tenant Admin, "Administrateur", is the tenant's from the start.
+        Assert.Equal(["Administrateur", "Agent", "Auditeur", "Caissier", "Directeur", "Gestionnaire"], Names(all));
         Assert.Equal(JsonValueKind.Null, all.GetProperty("nextCursor").ValueKind);
-        Assert.Equal(["Agent", "Auditeur"], Names(first));
-        Assert.Equal(["Caissier", "Directeur"], Names(second));
-        Assert.Equal(["Gestionnaire"], Names(third));
+        Assert.Equal(["Administrateur", "Agent"], Names(first));
+        Assert.Equal(["Auditeur", "Caissier"], Names(second));
+        Assert.Equal(["Directeur", "Gestionnaire"], Names(third));
         Assert.Equal(JsonValueKind.Null, third.GetProperty("nextCursor").ValueKind);
     }
 
@@ -97,7 +100,7 @@ public sealed class RolesTests(RolesDatabase roles) : IClassFixture<RolesDatabas
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(("Gestionnaire", "", $"{Manage} {Read}", null, false), Fields(await ReadJsonAsync(response)));
         Assert.Equal(HttpStatusCode.OK, none.StatusCode);
-        Assert.Equal(new StoredRole(auditor, "Gestionnaire", "", [], null, host.TenantId.Value), Assert.Single(await StoredAsync(host)));
+        Assert.Equal(new StoredRole(auditor, "Gestionnaire", "", [], null, host.TenantId.Value), Assert.Single(await CreatedAsync(host)));
     }
 
     [Fact]
@@ -114,7 +117,7 @@ public sealed class RolesTests(RolesDatabase roles) : IClassFixture<RolesDatabas
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Equal("access.role.not_found", (await ReadProblemAsync(again, 404)).GetProperty("code").GetString());
         Assert.Equal("access.role.not_found", (await ReadProblemAsync(get, 404)).GetProperty("code").GetString());
-        Assert.Equal([manager], (await StoredAsync(host)).Select(role => role.Id));
+        Assert.Equal([manager], (await CreatedAsync(host)).Select(role => role.Id));
     }
 
     [Fact]
@@ -164,7 +167,7 @@ public sealed class RolesTests(RolesDatabase roles) : IClassFixture<RolesDatabas
         // Only ASCII letters fold (owner's decision, 2026-12-15): É and é are different letters.
         Assert.Equal(HttpStatusCode.Created, otherCase.StatusCode);
         Assert.Equal(HttpStatusCode.OK, ownCase.StatusCode);
-        Assert.Equal(["Équipe QUALITÉ", "équipe qualité"], (await StoredAsync(host)).Select(role => role.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["Équipe QUALITÉ", "équipe qualité"], (await CreatedAsync(host)).Select(role => role.Name).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -192,18 +195,18 @@ public sealed class RolesTests(RolesDatabase roles) : IClassFixture<RolesDatabas
             }
         }
 
-        Assert.Equal(5, (await StoredAsync(host)).Count);
+        Assert.Equal(5, (await CreatedAsync(host)).Count);
     }
 
     [Fact]
     public async Task TheUniqueIndexes_RefuseADuplicateName_AndASecondTenantAdmin_PastTheHandlersChecks()
     {
+        // The tenant has its Tenant Admin from the start.
         await using var host = await ApiHost.StartAsync(roles);
         await using var scope = host.CreateScope(host.TenantId);
         var db = scope.ServiceProvider.GetRequiredService<AccessDbContext>();
         string[] catalog = [Read];
         db.Roles.Add(Role.Create("Auditeur", "", [], catalog, nameTaken: false, UserId.New(), DateTimeOffset.UnixEpoch).Value);
-        db.Roles.Add(Role.CreateTenantAdmin("Administrateur", "", catalog, nameTaken: false, null, DateTimeOffset.UnixEpoch).Value);
         await db.SaveChangesAsync(Ct);
 
         db.Roles.Add(Role.Create("AUDITEUR", "", [], catalog, nameTaken: false, UserId.New(), DateTimeOffset.UnixEpoch).Value);
@@ -229,11 +232,11 @@ public sealed class RolesTests(RolesDatabase roles) : IClassFixture<RolesDatabas
         await using var scope = host.CreateScope(tenantId: null);
         var catalog = scope.ServiceProvider.GetRequiredService<PermissionCatalog>();
         var expected = catalog.Permissions.Where(permission => permission.Reach != PermissionReach.EveryUser).Select(permission => permission.Name).ToArray();
-        Assert.Equal(("Administrateur", "Toute l'organisation", string.Join(' ', expected), "tenant_admin", true), Fields(role));
+        Assert.Equal(("Administrateur", TenantAdminDescription, string.Join(' ', expected), "tenant_admin", true), Fields(role));
         Assert.Contains(Assign, expected);
         Assert.DoesNotContain("organization.read", expected); // EveryUser
         Assert.Equal(Fields(role), Fields(Assert.Single(Items(await GetOkAsync(host, Roles)))));
-        Assert.Equal(new StoredRole(admin, "Administrateur", "Toute l'organisation", [], "tenant_admin", host.TenantId.Value), Assert.Single(await StoredAsync(host)));
+        Assert.Equal(new StoredRole(admin, "Administrateur", TenantAdminDescription, [], "tenant_admin", host.TenantId.Value), Assert.Single(await StoredAsync(host)));
     }
 
     [Fact]
@@ -385,6 +388,7 @@ public sealed class RolesTests(RolesDatabase roles) : IClassFixture<RolesDatabas
         var demoAuditor = await RoleAsync(demo, "Auditeur", Read);
         var demoAdmin = await TenantAdminAsync(demo);
         var acmeAuditor = await RoleAsync(acme, "Auditeur", Manage);
+        var acmeAdmin = await TenantAdminAsync(acme);
         var before = await StoredAsync(demo);
 
         foreach (var role in new[] { demoAuditor, demoAdmin })
@@ -397,7 +401,7 @@ public sealed class RolesTests(RolesDatabase roles) : IClassFixture<RolesDatabas
             Assert.Equal("access.role.not_found", (await ReadProblemAsync(delete, 404)).GetProperty("code").GetString());
         }
 
-        Assert.Equal([acmeAuditor], Items(await GetOkAsync(acme, Roles)).Select(IdOf));
+        Assert.Equal([acmeAdmin, acmeAuditor], Items(await GetOkAsync(acme, Roles)).Select(IdOf));
         Assert.Equal(before, await StoredAsync(demo));
         Assert.Equal(2, before.Count(role => role.Name == "Auditeur"));
     }
@@ -418,11 +422,43 @@ public sealed class RolesTests(RolesDatabase roles) : IClassFixture<RolesDatabas
         return IdOf(await ReadJsonAsync(response));
     }
 
+    /// <summary>The tenant's Tenant Admin, which <see cref="TestUser.AddToTenantAsync"/> gives every tenant a host serves, with no audit entry.</summary>
+    internal static async Task<RoleId> TenantAdminAsync(ApiHost host) =>
+        RoleId.From(Assert.Single(await PostgresFixture.QueryAsync(
+            host.Database.Superuser,
+            $"SELECT id FROM access.roles WHERE tenant_id = '{host.TenantId}' AND template_key = '{Role.TenantAdminKey}'",
+            reader => reader.GetGuid(0),
+            Ct)));
+
     /// <summary>
-    /// Creates the tenant's Tenant Admin as SGC will when it gives a tenant its default roles (C3), and waits for its audit entry:
-    /// no endpoint creates one.
+    /// Removes the tenant's roles and role assignments, Tenant Admin's included, and gives its administrator a role of the test's own with
+    /// <c>access.roles.read</c> and <c>access.roles.manage</c>: a tenant as it was before SGC gave it its default roles (C3), whose administrator
+    /// can still read and change them. The database's superuser does it: no event and no audit entry.
     /// </summary>
-    internal static async Task<RoleId> TenantAdminAsync(ApiHost host)
+    internal static async Task WithoutTenantAdminAsync(ApiHost host)
+    {
+        var tenant = host.TenantId.Value;
+        await PostgresFixture.ExecuteAsync(
+            host.Database.Superuser,
+            $$"""
+            DELETE FROM access.role_assignments WHERE tenant_id = '{{tenant}}';
+            DELETE FROM access.roles WHERE tenant_id = '{{tenant}}';
+            INSERT INTO access.roles (id, tenant_id, name, description, permissions, template_key)
+            VALUES ('{{Guid.CreateVersion7()}}', '{{tenant}}', 'Rôles (test)', '', ARRAY['{{Manage}}', '{{Read}}'], NULL);
+            INSERT INTO access.role_assignments (id, tenant_id, role_id, principal_type, principal_id, unit_id, include_sub_units, valid_from, valid_to)
+            SELECT '{{Guid.CreateVersion7()}}', '{{tenant}}', id, 'User', '{{host.AdminId}}', NULL, false, '2000-01-01T00:00:00Z', NULL
+            FROM access.roles WHERE tenant_id = '{{tenant}}';
+            INSERT INTO access.authz_versions (tenant_id, version) VALUES ('{{tenant}}', nextval('access.authz_version_seq'))
+            ON CONFLICT (tenant_id) DO UPDATE SET version = excluded.version;
+            """,
+            Ct);
+    }
+
+    /// <summary>
+    /// Creates the tenant's Tenant Admin as SGC does when it gives a tenant its default roles (C3), and waits for its audit entry:
+    /// no endpoint creates one. The tenant has none: see <see cref="WithoutTenantAdminAsync"/>.
+    /// </summary>
+    internal static async Task<RoleId> CreateTenantAdminAsync(ApiHost host)
     {
         RoleId id = default;
         await host.TrackAsync(async () =>
@@ -475,6 +511,9 @@ public sealed class RolesTests(RolesDatabase roles) : IClassFixture<RolesDatabas
         Assert.Equal("validation.failed", problem.GetProperty("code").GetString());
         return [.. problem.GetProperty("errors").EnumerateObject().Select(field => (field.Name, Assert.Single(field.Value.EnumerateArray()).GetString())).Order()];
     }
+
+    // The roles a test created: every tenant's but the Tenant Admin each starts with (TestUser.AddToTenantAsync).
+    private static async Task<List<StoredRole>> CreatedAsync(ApiHost host) => [.. (await StoredAsync(host)).Where(role => role.TemplateKey != Role.TenantAdminKey)];
 
     // Every tenant's roles, read past row-level security, in a stable order.
     private static async Task<List<StoredRole>> StoredAsync(ApiHost host) =>

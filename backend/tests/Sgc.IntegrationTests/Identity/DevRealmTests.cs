@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Sgc.Modules.Access.Infrastructure;
 using Sgc.Modules.Identity.Infrastructure;
 
 namespace Sgc.IntegrationTests.Identity;
@@ -72,16 +73,11 @@ public sealed class DevRealmTests
     }
 
     [Fact]
-    public void TheWebClient_PutsTheRealmRolesInTheIdToken_AsRoles()
+    public void TheRealm_HasNoRoleOfItsOwn_AndTheWebClientPutsNoneInItsTokens()
     {
-        // Task D4 maps the realm role sgc-admin to every permission. The Host keeps no access token (ADR-0006), so the role comes in the ID token.
-        var mapper = Assert.Single(WebClient.GetProperty("protocolMappers").EnumerateArray());
-        var config = mapper.GetProperty("config");
-
-        Assert.Equal("oidc-usermodel-realm-role-mapper", mapper.GetProperty("protocolMapper").GetString());
-        Assert.Equal("roles", config.GetProperty("claim.name").GetString());
-        Assert.Equal("true", config.GetProperty("multivalued").GetString());
-        Assert.Equal("true", config.GetProperty("id.token.claim").GetString());
+        // SGC assigns its roles itself (ADR-0007, Phase 1 task C7): a realm role would decide nothing, and the session would carry it for nothing.
+        Assert.False(Root.TryGetProperty("roles", out _));
+        Assert.False(WebClient.TryGetProperty("protocolMappers", out _));
     }
 
     [Fact]
@@ -95,7 +91,7 @@ public sealed class DevRealmTests
     }
 
     [Fact]
-    public void TheDevUsers_CanSignIn_AndOnlyTheAdminHasSgcAdmin()
+    public void TheDevUsers_CanSignIn_WithTheRealmsDefaultRolesOnly()
     {
         var users = Root.GetProperty("users").EnumerateArray().ToDictionary(user => user.GetProperty("username").GetString()!);
 
@@ -110,8 +106,7 @@ public sealed class DevRealmTests
             Assert.False(credential.GetProperty("temporary").GetBoolean());
         }
 
-        var admins = users.Where(user => user.Value.GetProperty("realmRoles").EnumerateArray().Any(role => role.GetString() == "sgc-admin")).Select(user => user.Key);
-        Assert.Equal(["admin@demo.test"], admins);
+        Assert.All(users.Values, user => Assert.Equal(["default-roles-sgc-dev"], user.GetProperty("realmRoles").EnumerateArray().Select(role => role.GetString())));
     }
 
     // Phase 1 task D1 (ADR-0027): Identity's seeder keys the accounts SGC knows on the ids the file gives them, so the file and the seeder
@@ -132,6 +127,9 @@ public sealed class DevRealmTests
                 $"{user.GetProperty("firstName").GetString()} {user.GetProperty("lastName").GetString()}"));
         Assert.Equal(DevelopmentUsersSeeder.Accounts.OrderBy(account => account.Email), known.OrderBy(account => account.Email));
         Assert.DoesNotContain(DevelopmentUsersSeeder.Accounts, account => account.Email == "outsider@demo.test");
+
+        // Access's seeder gives Tenant Admin to one of them (C7).
+        Assert.Contains(DevelopmentUsersSeeder.Accounts, account => account.Email == DevelopmentRolesSeeder.AdministratorEmail);
     }
 
     /// <summary>
