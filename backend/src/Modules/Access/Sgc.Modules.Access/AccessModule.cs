@@ -28,7 +28,8 @@ public static class AccessModule
     /// <summary>
     /// Registers the module's services, its persistence included, its permissions in the catalog with the reach of Phase 1 §3 (ADR-0007, ADR-0028),
     /// its request validators, its message handler adapters, the step that gives a tenant its default roles (task C3),
-    /// which runs for the development tenant at each start in Development, and its answers to other modules (<see cref="IAccessQueries"/>, C4).
+    /// which runs for the development tenant at each start in Development, its answers to other modules (<see cref="IAccessQueries"/>, C4),
+    /// and the cache of users' effective assignments (HybridCache, ADR-0007), which its permission resolver reads (C5). Task C7 registers that resolver.
     /// </summary>
     public static IServiceCollection AddAccessModule(this IServiceCollection services, IConfiguration configuration)
     {
@@ -41,6 +42,7 @@ public static class AccessModule
         services.TryAddSingleton(RoleTemplates.Default);
         services.AddScoped<DefaultRoles>();
         services.AddScoped<IAccessQueries, AccessQueries>();
+        services.AddHybridCache();
         return services.AddDevelopmentTenantSeeder<DevelopmentRolesSeeder>();
     }
 

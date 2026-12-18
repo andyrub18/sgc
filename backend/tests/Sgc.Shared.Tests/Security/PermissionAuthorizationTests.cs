@@ -293,6 +293,8 @@ public sealed class PermissionAuthorizationTests
     private sealed class GrantingResolver : IPermissionResolver
     {
         public ValueTask<bool> HasPermissionAsync(ClaimsPrincipal user, string permission, CancellationToken ct) => ValueTask.FromResult(true);
+
+        public ValueTask<IReadOnlyList<string>> ListPermissionsAsync(ClaimsPrincipal user, CancellationToken ct) => throw new NotSupportedException();
     }
 
     /// <summary>Grants the permissions the user's claims list, and records each call.</summary>
@@ -309,5 +311,7 @@ public sealed class PermissionAuthorizationTests
 
             return ValueTask.FromResult(granted);
         }
+
+        public ValueTask<IReadOnlyList<string>> ListPermissionsAsync(ClaimsPrincipal user, CancellationToken ct) => throw new NotSupportedException();
     }
 }

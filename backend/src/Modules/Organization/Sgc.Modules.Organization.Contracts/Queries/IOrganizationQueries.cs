@@ -12,6 +12,8 @@ namespace Sgc.Modules.Organization.Contracts.Queries;
 /// under <see cref="GetAuthzVersionAsync"/> (ADR-0007). Read the version first, then the data it covers: a change that commits in between
 /// then caches newer data under the older version, which the next request replaces, and never older data under the newer one.
 /// A version read inside a change's transaction, before its commit, is never another change's: if that change rolls back, no reader sees it again.
+/// Inside a change's own transaction, read before its first write: a move writes the subtree's paths before the save that bumps the version,
+/// so a read in between would take the new paths under the old version.
 /// </para>
 /// <para>
 /// A path (<see cref="OpenAssignment.UnitPath"/>, <see cref="OrgUnitSummary.Path"/>) is an <c>ltree</c> written as text: the ids of the unit's

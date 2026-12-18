@@ -33,4 +33,17 @@ internal sealed class TemporaryPermissionResolver(PermissionCatalog catalog) : I
 
         return ValueTask.FromResult(granted);
     }
+
+    /// <inheritdoc />
+    /// <remarks><c>sgc-admin</c>'s "every permission" is the whole catalog.</remarks>
+    public ValueTask<IReadOnlyList<string>> ListPermissionsAsync(ClaimsPrincipal user, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+
+        IReadOnlyList<string> held = user.Identity?.IsAuthenticated != true ? []
+            : user.IsInRole(AdminRole) ? catalog.Names
+            : [.. catalog.Permissions.Where(permission => permission.Reach == PermissionReach.EveryUser).Select(permission => permission.Name)];
+
+        return ValueTask.FromResult(held);
+    }
 }

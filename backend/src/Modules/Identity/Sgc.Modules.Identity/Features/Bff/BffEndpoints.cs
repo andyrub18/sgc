@@ -107,7 +107,9 @@ internal static partial class BffEndpoints
     /// and the permissions the user holds (D5). A 401 means no session, and a 404 that the session's user has no record in the request's tenant.
     /// </summary>
     /// <remarks>
-    /// The permissions are worked out on each request, never kept in the session cookie, which stays in one chunk (ADR-0021).
+    /// The permissions are worked out on each request, never kept in the session cookie, which stays in one chunk (ADR-0021), in one pass
+    /// (<see cref="IPermissionResolver.ListPermissionsAsync"/>), so the response costs the same whatever the catalog's size (Phase 1 task C5).
+    /// Each follows its reach (ADR-0028): an OrgUnit permission held in any scope, a Tenant one at Tenant scope, an EveryUser one always.
     /// They're for the UI to hide what the user can't do: every endpoint still checks its own.
     /// </remarks>
     private static async Task<Results<Ok<CurrentUserResponse>, ProblemHttpResult>> CurrentUserAsync(
@@ -115,7 +117,6 @@ internal static partial class BffEndpoints
         HttpContext context,
         IdentityDbContext db,
         ITenancyQueries tenancy,
-        PermissionCatalog catalog,
         IPermissionResolver resolver,
         CancellationToken ct)
     {
@@ -148,26 +149,7 @@ internal static partial class BffEndpoints
             record.Theme,
             record.TourCompleted,
             new CurrentTenantResponse(branding.DisplayName, branding.AccentColor),
-            await HeldPermissionsAsync(user, catalog, resolver, ct)));
-    }
-
-    /// <summary>
-    /// The catalog's permissions that <paramref name="user"/> holds in any scope (the endpoint-level check, ADR-0007), in the catalog's ordinal order.
-    /// The resolver answers for one permission at a time, so it's asked for each: <c>sgc-admin</c>'s "every permission" is the whole catalog.
-    /// </summary>
-    private static async Task<List<string>> HeldPermissionsAsync(
-        ClaimsPrincipal user, PermissionCatalog catalog, IPermissionResolver resolver, CancellationToken ct)
-    {
-        var held = new List<string>();
-        foreach (var permission in catalog.Names)
-        {
-            if (await resolver.HasPermissionAsync(user, permission, ct))
-            {
-                held.Add(permission);
-            }
-        }
-
-        return held;
+            await resolver.ListPermissionsAsync(user, ct)));
     }
 
     /// <summary>
@@ -206,7 +188,7 @@ internal sealed record SignOutResponse(string RedirectUrl);
 /// <param name="Theme">The theme the user picked (<c>light</c> or <c>dark</c>), or <see langword="null"/> before they pick one.</param>
 /// <param name="TourCompleted">Whether the user finished or dismissed the product tour.</param>
 /// <param name="Tenant">The request's tenant, as the UI shows it.</param>
-/// <param name="Permissions">The names of the permissions the user holds in any scope, such as <c>tenancy.branding.manage</c>, in ordinal order.
+/// <param name="Permissions">The names of the permissions the user holds, each as its reach says (ADR-0028), such as <c>tenancy.branding.manage</c>, in ordinal order.
 /// For showing or hiding what the user can do: the API still checks each request.</param>
 internal sealed record CurrentUserResponse(
     UserId Id,
