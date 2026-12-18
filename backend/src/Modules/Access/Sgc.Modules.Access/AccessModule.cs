@@ -7,6 +7,7 @@ using Sgc.Modules.Access.Contracts;
 using Sgc.Modules.Access.Contracts.Queries;
 using Sgc.Modules.Access.Domain;
 using Sgc.Modules.Access.Features.DefaultRoles;
+using Sgc.Modules.Access.Features.Explain;
 using Sgc.Modules.Access.Features.Permissions;
 using Sgc.Modules.Access.Features.RoleAssignments;
 using Sgc.Modules.Access.Features.Roles;
@@ -59,7 +60,7 @@ public static class AccessModule
 
     /// <summary>
     /// Maps the module's HTTP endpoints, under <c>/api/v1/access</c>: the permission catalog, <c>/permissions</c> (task C1),
-    /// the roles, <c>/roles</c> (C2), and the role assignments, <c>/role-assignments</c> (C4).
+    /// the roles, <c>/roles</c> (C2), the role assignments, <c>/role-assignments</c> (C4), and why a user holds a permission, <c>/explain</c> (C8).
     /// </summary>
     public static IEndpointRouteBuilder MapAccessEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -77,6 +78,8 @@ public static class AccessModule
             .MapCreateRoleAssignment()
             .MapChangeRoleAssignmentEnd()
             .MapRevokeRoleAssignment();
+        access.MapGroup("/explain")
+            .MapExplainPermission();
         return endpoints;
     }
 }

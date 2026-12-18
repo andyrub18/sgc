@@ -2597,6 +2597,94 @@
         ]
       }
     },
+    "/api/v1/access/explain": {
+      "get": {
+        "tags": [
+          "access"
+        ],
+        "operationId": "ExplainPermission",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/UserId"
+            }
+          },
+          {
+            "name": "permission",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "unitId",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/OrgUnitId"
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionExplanation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "csrf": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/audit/entries": {
       "get": {
         "tags": [
@@ -3372,6 +3460,63 @@
           }
         }
       },
+      "ExplainedRoleAssignment": {
+        "required": [
+          "roleAssignment",
+          "positionAssignment",
+          "givesFrom",
+          "givesTo",
+          "gives",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "roleAssignment": {
+            "$ref": "#/components/schemas/RoleAssignmentResponse"
+          },
+          "positionAssignment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PositionAssignmentResponse"
+              }
+            ]
+          },
+          "givesFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "givesTo": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "gives": {
+            "type": "boolean"
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NotGivenReason"
+              }
+            ]
+          }
+        }
+      },
+      "ExplanationBasis": {
+        "enum": [
+          "roleAssignments",
+          "everyUser",
+          "deactivated"
+        ]
+      },
       "HolderUser": {
         "required": [
           "id",
@@ -3608,6 +3753,13 @@
             ]
           }
         }
+      },
+      "NotGivenReason": {
+        "enum": [
+          "tenantScopeRequired",
+          "outsideScope",
+          "userDeactivated"
+        ]
       },
       "OrgUnitId": {
         "type": "string",
@@ -3852,6 +4004,47 @@
           }
         }
       },
+      "PermissionExplanation": {
+        "required": [
+          "permission",
+          "reach",
+          "unit",
+          "held",
+          "basis",
+          "roleAssignments"
+        ],
+        "type": "object",
+        "properties": {
+          "permission": {
+            "type": "string"
+          },
+          "reach": {
+            "$ref": "#/components/schemas/PermissionReach"
+          },
+          "unit": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrgUnitReference"
+              }
+            ]
+          },
+          "held": {
+            "type": "boolean"
+          },
+          "basis": {
+            "$ref": "#/components/schemas/ExplanationBasis"
+          },
+          "roleAssignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExplainedRoleAssignment"
+            }
+          }
+        }
+      },
       "PermissionReach": {
         "enum": [
           "orgUnit",
@@ -3876,6 +4069,38 @@
           },
           "reach": {
             "$ref": "#/components/schemas/PermissionReach"
+          }
+        }
+      },
+      "PositionAssignmentResponse": {
+        "required": [
+          "id",
+          "kind",
+          "positionUnit",
+          "startsAt",
+          "endsAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AssignmentId"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AssignmentKind"
+          },
+          "positionUnit": {
+            "$ref": "#/components/schemas/OrgUnitReference"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

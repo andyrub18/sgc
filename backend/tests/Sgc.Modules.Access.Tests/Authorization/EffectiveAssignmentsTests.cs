@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Sgc.Modules.Access.Infrastructure.Authorization;
 using Sgc.Shared.Infrastructure.Security;
@@ -230,6 +231,81 @@ public sealed class EffectiveAssignmentsTests
     {
         Assert.Null(EffectiveAssignment.ThroughPosition(
             [_structure.Name], scopePath: null, includeSubUnits: false, Day(validFrom), Day(validTo), Day(holdsFrom), Day(holdsTo)));
+    }
+
+    [Fact]
+    public void Explain_GivesThePermission_ExactlyWhereTheResolverSaysItsHeld()
+    {
+        // C8: the explainer and the checks can't disagree. The endpoint's question without a unit, a resource check's on one.
+        // A role with both permissions, Tenant Admin's (null: the catalog's), and one with neither; in force, ended, or not yet started.
+        (string? Scope, bool IncludeSubUnits)[] scopes = [(null, false), ("bank", true), ("bank", false), ("branch", true), ("team", false), ("sibling", true)];
+        (string Name, IReadOnlyList<string>? Permissions)[] roles = [("both", [_structure.Name, _auditRead.Name]), ("Tenant Admin", null), ("neither", [_assignments.Name])];
+        (int From, int? To)[] periods = [(-1, null), (-9, 9), (-9, -1), (-9, 0), (1, null)];
+        OrgUnitResource?[] questions = [null, OrgUnitResource.At(_team), OrgUnitResource.At(_branch), OrgUnitResource.At(_sibling), OrgUnitResource.TopLevel];
+        foreach (var (scope, includeSubUnits) in scopes)
+        {
+            foreach (var role in roles)
+            {
+                foreach (var (from, to) in periods)
+                {
+                    var assignments = Of(new EffectiveAssignment(role.Permissions, Path(scope), includeSubUnits, Day(from), Day(to)));
+                    foreach (var permission in new[] { _structure, _auditRead })
+                    {
+                        foreach (var on in questions)
+                        {
+                            var held = on is null || permission.Reach != PermissionReach.OrgUnit
+                                ? assignments.Holds(permission, _now)
+                                : assignments.ScopeOf(permission, _now).Covers(on);
+                            Assert.True(
+                                held == assignments.Explain(permission, on, _now).Any(verdict => verdict.NotGiven is null),
+                                $"{permission.Name} on {on?.Path ?? "nothing"}, {role.Name} on {scope ?? "the tenant"} from day {from} to {to?.ToString(CultureInfo.InvariantCulture) ?? "no end"}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void Explain_ListsTheAssignmentsInForceWhoseRoleHoldsThePermission_WithWhyEachGivesNothingHere()
+    {
+        var atTenantScope = Current([_auditRead.Name, _structure.Name], scopePath: null);
+        var onTheBranch = Current([_auditRead.Name, _structure.Name], _branch, includeSubUnits: true);
+        var onTheSibling = Current([_structure.Name], _sibling);
+        var tenantAdmin = Current(permissions: null, scopePath: null);
+        var assignments = Of(
+            atTenantScope,
+            onTheBranch,
+            onTheSibling,
+            tenantAdmin,
+            Current([_assignments.Name], scopePath: null),
+            new EffectiveAssignment([_structure.Name, _auditRead.Name], ScopePath: null, IncludeSubUnits: false, _now.AddDays(-9), _now.AddDays(-1)),
+            new EffectiveAssignment([_structure.Name, _auditRead.Name], ScopePath: null, IncludeSubUnits: false, _now.AddDays(1), To: null));
+
+        // A Tenant permission on a unit gives nothing there (ADR-0028). Ended, future and other permissions' assignments aren't listed.
+        Assert.Equal(
+            [new AssignmentVerdict(atTenantScope, null), new AssignmentVerdict(onTheBranch, NotGivenReason.TenantScopeRequired), new AssignmentVerdict(tenantAdmin, null)],
+            assignments.Explain(_auditRead, OrgUnitResource.At(_team), _now));
+
+        // An OrgUnit permission on a unit: a scope that doesn't cover it gives nothing there. Without a unit, any scope gives it.
+        Assert.Equal(
+            [
+                new AssignmentVerdict(atTenantScope, null), new AssignmentVerdict(onTheBranch, null),
+                new AssignmentVerdict(onTheSibling, NotGivenReason.OutsideScope), new AssignmentVerdict(tenantAdmin, null),
+            ],
+            assignments.Explain(_structure, OrgUnitResource.At(_team), _now));
+        Assert.All(assignments.Explain(_structure, on: null, _now), verdict => Assert.Null(verdict.NotGiven));
+
+        // The tenant's top level is in no unit's scope: only Tenant scope covers it, as the resource check logs it (C6).
+        Assert.Equal(
+            [
+                new AssignmentVerdict(atTenantScope, null), new AssignmentVerdict(onTheBranch, NotGivenReason.TenantScopeRequired),
+                new AssignmentVerdict(onTheSibling, NotGivenReason.TenantScopeRequired), new AssignmentVerdict(tenantAdmin, null),
+            ],
+            assignments.Explain(_structure, OrgUnitResource.TopLevel, _now));
+
+        // No role holds an EveryUser permission, Tenant Admin's included: it's every active user's (ADR-0028).
+        Assert.Empty(assignments.Explain(_ownAccount, on: null, _now));
     }
 
     private static EffectiveAssignments Of(params EffectiveAssignment[] assignments) => new(assignments);

@@ -34,8 +34,24 @@ internal static class EffectiveAssignmentReads
     public static async Task<EffectiveAssignments> ReadEffectiveAssignmentsAsync(
         this AccessDbContext db, IOrganizationQueries organization, UserId userId, DateTimeOffset now, CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(organization);
+
         // The positions the user holds now and later, each with when they hold it.
         var holdings = await organization.FindOpenAssignmentsAsync(userId, ct);
+        return await db.ReadEffectiveAssignmentsAsync(organization, userId, holdings, now, ct);
+    }
+
+    /// <summary>
+    /// As the overload without <paramref name="holdings"/>, from the user's open assignments to positions that the caller read
+    /// (<see cref="IOrganizationQueries.FindOpenAssignmentsAsync"/>), and needs too: two statements.
+    /// </summary>
+    public static async Task<EffectiveAssignments> ReadEffectiveAssignmentsAsync(
+        this AccessDbContext db, IOrganizationQueries organization, UserId userId, IReadOnlyList<OpenAssignment> holdings, DateTimeOffset now, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(organization);
+        ArgumentNullException.ThrowIfNull(holdings);
+
         Guid[] positionIds = [.. holdings.Select(holding => holding.PositionId.Value).Distinct()];
 
         var grants = await (
@@ -47,6 +63,7 @@ internal static class EffectiveAssignmentReads
             orderby assignment.ValidFrom, assignment.Id
             select new
             {
+                assignment.Id,
                 assignment.PrincipalType,
                 assignment.PrincipalId,
                 assignment.UnitId,
@@ -80,7 +97,7 @@ internal static class EffectiveAssignmentReads
             IReadOnlyList<string>? permissions = grant.TemplateKey == Role.TenantAdminKey ? null : [.. grant.Permissions];
             if (grant.PrincipalType == PrincipalType.User)
             {
-                effective.Add(new EffectiveAssignment(permissions, scopePath, grant.IncludeSubUnits, grant.ValidFrom, grant.ValidTo));
+                effective.Add(new EffectiveAssignment(permissions, scopePath, grant.IncludeSubUnits, grant.ValidFrom, grant.ValidTo) { Source = grant.Id });
                 continue;
             }
 
@@ -90,7 +107,7 @@ internal static class EffectiveAssignmentReads
                 if (EffectiveAssignment.ThroughPosition(
                         permissions, scopePath, grant.IncludeSubUnits, grant.ValidFrom, grant.ValidTo, holding.StartsAt, holding.EndsAt) is { } held)
                 {
-                    effective.Add(held);
+                    effective.Add(held with { Source = grant.Id, Through = holding.Id });
                 }
             }
         }

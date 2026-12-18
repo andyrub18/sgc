@@ -100,6 +100,20 @@ internal static class ApiDocumentTransformers
                 }
             }
 
+            // An enum's uses share one component too, made at the first use met: when that use is nullable, ASP.NET Core lists null among the names,
+            // and every use, nullable or not, would say null. Every nullable use is a oneOf of null and the component, one with a default value too
+            // (unlike an id's), so the component lists no null.
+            if (Nullable.GetUnderlyingType(type) is { IsEnum: true } && schema.Enum is { } names)
+            {
+                for (var i = names.Count - 1; i >= 0; i--)
+                {
+                    if (names[i] is null)
+                    {
+                        names.RemoveAt(i);
+                    }
+                }
+            }
+
             // Instants are ISO 8601 strings with their offset (InstantJsonConverter). Its custom converter leaves ASP.NET Core with the format alone.
             if ((Nullable.GetUnderlyingType(type) ?? type) == typeof(DateTimeOffset))
             {

@@ -86,7 +86,8 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
     A nested one, or one with a default, keeps the empty id: the validator checks it with `errors.Required(nameof(request.OwnerId), request.OwnerId)`.
     A new id type implements `IParsable<TSelf>` through `StronglyTypedId.Parse`/`TryParse`, like `TenantId`.
   - A `TenantId` is never bound from a request (ADR-0005): not from a route, a query string, a header or a body. Read it from `ITenantContext`.
-  - In JSON, enums are written and read as their camelCase names (`OrgUnitStatus.Active` is `"active"`), and the document lists the names.
+  - In JSON, enums are written and read as their camelCase names (`OrgUnitStatus.Active` is `"active"`), and the document lists the names,
+    never `null`: a nullable use is a `oneOf` of `null` and the enum's component, whichever use came first (C8).
     A number or an unknown name in a body is a 400 (`http.bad_request`). An enum bound from a route or a query string goes through `Enum.TryParse`,
     which takes numbers and any case: bind it as a string and check it in the validator.
   - In JSON, an instant (`DateTimeOffset`) is ISO 8601 with its offset (`InstantJsonConverter`): a date alone or a time without an offset is a 400
@@ -136,7 +137,9 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
     and so does a user the tenant doesn't have, not even the EveryUser permissions),
     Access's and Organization's authz versions, then the user's effective assignments from HybridCache under `t:{tenant}:authz:{user}:{access}.{organization}`,
     or from the database on a miss. They keep their dates and each check compares them with the clock, and Tenant Admin's permissions are the catalog's, read at each check.
-    A scope (`FindScopeAsync`) comes from the same read (`EffectiveAssignments.ScopeOf`).
+    A scope (`FindScopeAsync`) comes from the same read (`EffectiveAssignments.ScopeOf`). The explainer, `GET /api/v1/access/explain` (C8),
+    decides from the same read too, with `EffectiveAssignments.Explain`, which must agree with `Holds` and `ScopeOf` (`EffectiveAssignmentsTests`):
+    change the three together.
     A miss is read with the request's own DbContext and stored (`HybridCacheEntryFlags.DisableUnderlyingData`, then `SetAsync`): HybridCache's factory
     is shared by the requests waiting on a key, so it must never capture a scoped service.
   - A resource check on an org unit (C6) goes through `IAuthorizationService`: `authorization.AuthorizeOnUnitAsync(user, permission, OrgUnitResource.At(path))`

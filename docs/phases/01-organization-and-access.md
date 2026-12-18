@@ -495,9 +495,28 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   The no-role test reads the real Host's endpoints and the catalog's reaches. A session whose user the tenant doesn't have, or a deactivated user's,
   now gets 403 `authorization.permission_missing` on every endpoint, `GET /bff/user` included, where it got 404 `identity.user.not_found`, which
   the SPA reads as signed out: D5's session validation turns it into a 401.*
-- [ ] **C8 (stretch) "Why can Jean do this?"** `GET /explain?userId=&permission=&unitId=` lists the role assignments that give it:
+- [x] **C8 (stretch) "Why can Jean do this?"** `GET /explain?userId=&permission=&unitId=` lists the role assignments that give it:
   the role, the principal (the user, or which position) and the scope. It needs `access.roles.read`.
   - **Tests:** the standard four; one case for each kind of principal.
+
+  *Done: `GET /api/v1/access/explain`. Decisions of the project owner (2026-12-18):
+  - **What it lists:** every role assignment in force now whose role holds the permission, made to the user or to a position they hold.
+    Each is marked whether it gives the permission here, and if not, why: `tenantScopeRequired` (a Tenant permission on a unit, ADR-0028)
+    or `outsideScope` (a scope that doesn't cover the unit). Those that give it come first. Ended and future ones aren't listed.
+  - **The unit:** `unitId` is optional. Without it, the answer is the endpoint's question, as `GET /bff/user` answers it. With it, an OrgUnit
+    permission is asked on that unit, as a resource check asks. A Tenant or EveryUser permission doesn't depend on a unit, so the unit is ignored
+    and not even looked up.
+  - **Always 200, with a `basis`:** `everyUser` (no role assignment listed, and nothing read), `deactivated` (`held` is false, and the assignments
+    that would give it are listed with `userDeactivated`, while one that wouldn't anyway keeps its own reason), or `roleAssignments`.
+  - **Positions:** a role assignment made to a position names the user's assignment to it (its kind, its dates and the position's unit), and gives
+    from the later of the two starts to the earlier of the two ends (`givesFrom`, `givesTo`).
+
+  It reads the user's effective assignments as the resolver does, with each one's source now kept (`EffectiveAssignment.Source`, `Through`),
+  and decides with `EffectiveAssignments.Explain`, which a unit test holds to `Holds` and `ScopeOf`: the explainer and the checks can't disagree.
+  It reads the database rather than the resolver's cache. A user or unit the tenant doesn't have is a 404 with C4's codes
+  (`access.role_assignment.user_not_found`, `unit_not_found`), and a permission outside the catalog a 400 (`access.role.permission_unknown`),
+  so no message is added. The API document no longer lists `null` among an enum's names when the enum's first use is nullable
+  (`ApiDocumentTransformers`), which the generated client typed as one of its values. E12 shows it.*
 
 ### D. Users and invitations ([ADR-0027](../adr/0027-keycloak-sends-the-invitation.md), [ADR-0006](../adr/0006-authentication-keycloak-oidc-bff.md))
 
@@ -725,3 +744,9 @@ Items discovered during Phase 1 that belong to later phases.
   at each start. A tenant created for real (the SaaS control plane, an on-premise installation) needs it run at its creation, and every tenant needs it
   after a release whose templates changed: a step per tenant at startup, or a job. Until then a production tenant has no Tenant Admin.
   An ADR (`/adr`) records the choice, and answers ADR-0028's follow-up on how an upgrade adds a release's new permissions (found with C3).
+- **E12: the top level in the explainer.** `unitId` names a unit, so `GET /explain` can't ask an OrgUnit permission on the tenant's top level,
+  where only Tenant scope gives it (C6: creating a top-level unit). `EffectiveAssignments.Explain` already answers it (`tenantScopeRequired`).
+  If E12's screen needs it, the request gets a way to name the top level (found with C8).
+- **Decide: required query parameters in the API document.** A list's or the explainer's query parameters bind as nullable, so that a missing one
+  gets the validator's `validation.required` rather than a bare 400, and the document lists them all as optional: the generated client lets a caller
+  leave out `GET /explain`'s `userId` and `permission`. A transformer could mark the ones a validator requires, or the client lives with it (found with C8).
