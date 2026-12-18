@@ -637,6 +637,7 @@ export interface components {
         OrgUnitStatus: "active" | "archived";
         OrgUnitTree: {
             items: components["schemas"]["OrgUnitTreeItem"][];
+            canManageTopLevel: boolean;
         };
         OrgUnitTreeItem: {
             id: components["schemas"]["OrgUnitId"];
@@ -652,6 +653,8 @@ export interface components {
             positionCount: number;
             /** Format: int32 */
             vacantPositionCount: number;
+            canManageStructure: boolean;
+            canManageAssignments: boolean;
         };
         OrgUnitWithPositions: {
             id: components["schemas"]["OrgUnitId"];

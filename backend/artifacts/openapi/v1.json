@@ -3689,7 +3689,8 @@
       },
       "OrgUnitTree": {
         "required": [
-          "items"
+          "items",
+          "canManageTopLevel"
         ],
         "type": "object",
         "properties": {
@@ -3698,6 +3699,9 @@
             "items": {
               "$ref": "#/components/schemas/OrgUnitTreeItem"
             }
+          },
+          "canManageTopLevel": {
+            "type": "boolean"
           }
         }
       },
@@ -3712,7 +3716,9 @@
           "depth",
           "head",
           "positionCount",
-          "vacantPositionCount"
+          "vacantPositionCount",
+          "canManageStructure",
+          "canManageAssignments"
         ],
         "type": "object",
         "properties": {
@@ -3762,6 +3768,12 @@
           "vacantPositionCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "canManageStructure": {
+            "type": "boolean"
+          },
+          "canManageAssignments": {
+            "type": "boolean"
           }
         }
       },

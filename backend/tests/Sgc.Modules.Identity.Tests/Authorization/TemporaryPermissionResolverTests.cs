@@ -125,6 +125,22 @@ public sealed class TemporaryPermissionResolverTests
         Assert.Equal(granted, await _resolver.ListPermissionsAsync(user, Ct));
     }
 
+    [Theory]
+    [InlineData("sgc-admin")]
+    [InlineData("default-roles-sgc-dev")]
+    public async Task FindScope_IsTheWholeTenant_ForWhatHasPermissionGrants_AndNowhereOtherwise(string role)
+    {
+        // No role has a scope in Phase 0 (C6): a permission held is held on every org unit and at the top level.
+        var user = SignedIn(role);
+        foreach (var permission in Catalog().Names.Append("documents.unknown.manage"))
+        {
+            var expected = await _resolver.HasPermissionAsync(user, permission, Ct) ? PermissionScope.Tenant : PermissionScope.None;
+            Assert.Same(expected, await _resolver.FindScopeAsync(user, permission, Ct));
+        }
+
+        Assert.Same(PermissionScope.None, await _resolver.FindScopeAsync(new ClaimsPrincipal(), "organization.read", Ct));
+    }
+
     // Phase 1's names and reaches (§3), and a read of a unit's resources, as Phase 2's documents will have.
     private static PermissionCatalog Catalog()
     {

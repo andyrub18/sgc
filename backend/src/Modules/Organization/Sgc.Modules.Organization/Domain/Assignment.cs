@@ -131,7 +131,7 @@ internal sealed class Assignment : AggregateRoot, ITenantOwned
         List<HeldPosition> replaced = [];
         if (kind == AssignmentKind.Primary)
         {
-            replaced = [.. overlapping.Where(other => other.Assignment.Kind == AssignmentKind.Primary)];
+            replaced = [.. OverlappingPrimaries(overlapping, start, end)];
 
             // Only a primary assignment that started before this one, and hasn't ended by now, can end at its start:
             // ending an ended assignment again is refused by hand too (End), so a backdated start never rewrites a past end.
@@ -232,6 +232,16 @@ internal sealed class Assignment : AggregateRoot, ITenantOwned
         : endsAt <= now ? AssignmentState.Past
         : startsAt <= now ? AssignmentState.Current
         : AssignmentState.Future;
+
+    /// <summary>
+    /// The primary assignments of <paramref name="held"/> that a primary assignment from <paramref name="start"/> to <paramref name="end"/> would overlap:
+    /// those <see cref="Start"/> ends with <c>replacePrimary</c>, and refuses to overlap without it. Their positions' units are checked too (Phase 1 task C6).
+    /// </summary>
+    /// <param name="held">The user's assignments.</param>
+    /// <param name="start">The new assignment's start, as <see cref="Instant"/> keeps it.</param>
+    /// <param name="end">Its end, excluded, as <see cref="Instant"/> keeps it, or <see langword="null"/>.</param>
+    public static IEnumerable<HeldPosition> OverlappingPrimaries(IEnumerable<HeldPosition> held, DateTimeOffset start, DateTimeOffset? end) =>
+        held.Where(other => other.Assignment.Kind == AssignmentKind.Primary && other.Assignment.Overlaps(start, end));
 
     /// <summary>Whether it gives the position at some instant from <paramref name="start"/> to <paramref name="end"/>, excluded, or with no end.</summary>
     public bool Overlaps(DateTimeOffset start, DateTimeOffset? end) =>

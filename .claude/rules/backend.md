@@ -106,7 +106,7 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
 - Every endpoint: `.RequirePermission(<Module>Permissions.X)`, `.WithName(...)`, `.Produces<T>()`, `.ProducesProblem(...)`,
   and `.ProducesValidationProblem()` when its request has a validator or a JSON body with a required member (see Request validation):
   the Host's build refuses one that can answer `validation.failed` without declaring it.
-  Resource-level checks go in the handler through `IAuthorizationService` with the resource.
+  Resource-level checks go in the handler through `IAuthorizationService` with the resource (see the resource check below).
   - `RequirePermission` (Shared.Infrastructure, `Security`; D4) is authorization metadata, checked before the endpoint's filters: no session gives 401,
     and a missing permission 403 `authorization.permission_missing`, before the CSRF and validation filters. Put it on a group to cover its endpoints.
     No exception for a module's endpoint: one on the caller's own record has a permission every signed-in user holds (`identity.me.manage`).
@@ -130,15 +130,25 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
   - `IPermissionResolver` decides, in the request's scope. `AddPermissionAuthorization<TResolver>()` registers the only one. Until the Access module (Phase 1),
     Identity's `TemporaryPermissionResolver` gives every permission to the Keycloak realm role `sgc-admin`, and to every signed-in user the catalog's
     EveryUser permissions, as Access's will (owner's decision, 2026-12-15): a Tenant read, such as `audit.read` or `access.roles.read`, is `sgc-admin`'s.
-    It reads no scope until the Access module's resolver replaces it (Phase 1, C7).
-    A resolver answers for one permission (`HasPermissionAsync`), and lists the catalog's permissions a user holds in one pass (`ListPermissionsAsync`),
+    It reads no scope until the Access module's resolver replaces it (Phase 1, C7): what it grants, it grants at Tenant scope.
+    A resolver answers for one permission (`HasPermissionAsync`), says where a user holds one (`FindScopeAsync`, C6), and lists the catalog's permissions a user holds in one pass (`ListPermissionsAsync`),
     which `GET /bff/user` calls once, so it costs the same whatever the catalog's size.
   - Access's `AccessPermissionResolver` (C5, registered by C7) is scoped: once per request, it reads the user's status by primary key (a deactivated user holds nothing),
     Access's and Organization's authz versions, then the user's effective assignments from HybridCache under `t:{tenant}:authz:{user}:{access}.{organization}`,
     or from the database on a miss. They keep their dates and each check compares them with the clock, and Tenant Admin's permissions are the catalog's, read at each check.
+    A scope (`FindScopeAsync`) comes from the same read (`EffectiveAssignments.ScopeOf`).
     A miss is read with the request's own DbContext and stored (`HybridCacheEntryFlags.DisableUnderlyingData`, then `SetAsync`): HybridCache's factory
     is shared by the requests waiting on a key, so it must never capture a scoped service.
-  - A resource check in a handler (`IAuthorizationService` with the resource) needs its own requirement and handler: the permission handler grants nothing on a resource.
+  - A resource check on an org unit (C6) goes through `IAuthorizationService`: `authorization.AuthorizeOnUnitAsync(user, permission, OrgUnitResource.At(path))`
+    (Shared.Infrastructure, `Security`), or `OrgUnitResource.TopLevel` for the tenant's top level, which only Tenant scope covers. It returns a `Result`:
+    a refusal is the endpoint check's own 403, `authorization.permission_missing`. The shared handler asks the resolver's `PermissionScope` (`FindScopeAsync`),
+    which covers the tenant, a unit, or a unit and its sub-units (`Covers`, ltree's `<@`), and logs a refusal with its reason, ids only, without auditing it (ADR-0007).
+    - Check after the 404s and before the domain's rules and the first write, on each unit the write touches: Organization's writes call
+      `authorization.RefusalAsync(user, permission, units…)` (`Features/UnitAuthorization`), where a `null` unit is the top level.
+    - `IAuthorizationService.AuthorizeAsync(user, resource, string)` takes a policy's name, not a permission: never call it with a permission.
+    - A resource that isn't an org unit (a document, Phase 2) needs its own requirement and handler: the permission handler grants nothing on any other resource.
+    - What a list tells about each row, such as `GET /units`' `canManageStructure`, comes from the same scope, in SQL: Organization's `UnitsWithin`
+      (`path <@ ANY(@subtrees) OR path = ANY(@units)`) nested as an `EXISTS`, so the flags and the writes agree.
 - Errors are RFC 9457 ProblemDetails with a stable `code`. A handler gets an expected failure as a `Result`/`Result<T>` holding an `Error`
   (`Error.NotFound("documents.document.not_found", "…")`) and returns `error.ToProblem()`: `Invalid` → 400, `NotFound` → 404, `Conflict` → 409, `Forbidden` → 403.
   Error responses come only from `error.ToProblem()`: never `Results.Problem`, `BadRequest(obj)` or `StatusCode(4xx)` with a body.
@@ -216,6 +226,7 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
   - Bind the query parameters with an `[AsParameters]` record whose parameters carry `[FromQuery(Name = "camelCase")]`, so the OpenAPI document
     names them as clients send them. Bind instants as strings and parse them in the validator, so that a bad one is a field's code rather than `http.bad_request`.
   - The permission predicate and every filter go in SQL, before `Take`. Never filter or check permissions on a page in memory.
+    An OrgUnit permission's predicate is the user's scope (`IPermissionResolver.FindScopeAsync`) on the rows' unit paths, as Organization's `UnitsWithin`.
 
 ## Authentication
 
@@ -236,6 +247,8 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
 - Sign-in is tested against a real Keycloak with the development realm (`KeycloakFixture`). Other integration tests replace it with a test authentication handler (ADR-0006):
   `ApiHost` (Sgc.IntegrationTests) copies the Host's middleware order with the Tenancy, Organization, Access and Audit modules, the Phase 0 resolver, and Identity's users and `IIdentityQueries`,
   and signs requests in as `TestUser.Admin()` (every permission) or `TestUser.Reader()` (the EveryUser ones). It doesn't add `AddIdentityModule`, whose resolver would be a second one.
+  A test of what role assignments allow registers `AdminOrAccessResolver` (C6): Phase 0's resolver for `TestUser.Admin()`, which sets the test up,
+  and Access's for a user of the tenant (`UserAsync`), who holds what their role assignments give. C7 deletes it.
   It runs no seeder of the development tenant, such as Access's default roles (C3), so an endpoint's tests start from an empty tenant.
   `BffHost` runs the Audit module too, so both append real audit entries (`AuditEntriesAsync`). With `RecordEvents`, recording handlers run beside the audit module's
   and fill `RecordedEvents`.

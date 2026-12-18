@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -8,6 +9,7 @@ using Sgc.Modules.Organization.Contracts;
 using Sgc.Modules.Organization.Domain;
 using Sgc.Modules.Organization.Infrastructure;
 using Sgc.Shared.Infrastructure.Security;
+using Sgc.Shared.Infrastructure.Tenancy;
 
 namespace Sgc.Modules.Organization.Features.Units;
 
@@ -17,7 +19,11 @@ namespace Sgc.Modules.Organization.Features.Units;
 /// </summary>
 /// <remarks>
 /// Not paged: the tree is read whole, to be drawn whole. The units come sorted by name, then id, so that a client that groups them by parent
-/// gets each unit's sub-units in that order. Task C6 adds, for each unit, whether the user may manage it.
+/// gets each unit's sub-units in that order.
+/// <para>
+/// Each unit tells whether the user may manage its structure and its assignments, and the tree whether they may manage the top level (Phase 1 task C6):
+/// what the writes' checks on units would allow, computed in the same statement from the user's scopes (<see cref="IPermissionResolver.FindScopeAsync"/>).
+/// </para>
 /// </remarks>
 internal static class ListUnits
 {
@@ -33,9 +39,21 @@ internal static class ListUnits
     }
 
     private static async Task<Ok<OrgUnitTree>> HandleAsync(
-        [AsParameters] ListUnitsRequest request, TimeProvider clock, OrganizationDbContext db, CancellationToken ct)
+        [AsParameters] ListUnitsRequest request,
+        ClaimsPrincipal user,
+        IPermissionResolver resolver,
+        ITenantContext tenantContext,
+        TimeProvider clock,
+        OrganizationDbContext db,
+        CancellationToken ct)
     {
         var current = db.CurrentAssignments(clock.GetUtcNow());
+
+        // Where the user may change the structure and the assignments: each unit's flags are an EXISTS on the units these cover, so the SQL decides them.
+        var structure = await resolver.FindScopeAsync(user, OrganizationPermissions.StructureManage, ct);
+        var assignments = await resolver.FindScopeAsync(user, OrganizationPermissions.AssignmentsManage, ct);
+        var structureUnits = db.UnitsWithin(tenantContext.TenantId, structure);
+        var assignmentUnits = db.UnitsWithin(tenantContext.TenantId, assignments);
 
         // The query filter and row-level security keep it to the request's tenant (ADR-0005).
         var units = db.OrgUnits.AsNoTracking();
@@ -64,11 +82,25 @@ internal static class ListUnits
                 VacantPositionCount = db.Positions.Count(position => position.UnitId == unit.Id
                     && position.Status == PositionStatus.Active
                     && !current.Any(assignment => assignment.PositionId == position.Id)),
+                CanManageStructure = structureUnits.Any(covered => covered.Id == unit.Id),
+                CanManageAssignments = assignmentUnits.Any(covered => covered.Id == unit.Id),
             }).ToListAsync(ct);
 
         return TypedResults.Ok(new OrgUnitTree(
             [.. rows.Select(row => new OrgUnitTreeItem(
-                row.Id, row.ParentId, row.Code, row.Name, row.Type, row.Status, row.Path.Depth - 1, row.Head, row.PositionCount, row.VacantPositionCount))]));
+                row.Id,
+                row.ParentId,
+                row.Code,
+                row.Name,
+                row.Type,
+                row.Status,
+                row.Path.Depth - 1,
+                row.Head,
+                row.PositionCount,
+                row.VacantPositionCount,
+                row.CanManageStructure,
+                row.CanManageAssignments))],
+            CanManageTopLevel: structure.Covers(OrgUnitResource.TopLevel)));
     }
 }
 
@@ -78,7 +110,10 @@ internal sealed record ListUnitsRequest([FromQuery(Name = "includeArchived")] bo
 
 /// <summary>A tenant's org chart: its units, each naming its parent.</summary>
 /// <param name="Items">The units, sorted by name, then id.</param>
-internal sealed record OrgUnitTree(IReadOnlyList<OrgUnitTreeItem> Items);
+/// <param name="CanManageTopLevel">
+/// Whether the user may create a top-level unit, and move a unit to or from the top: <c>organization.structure.manage</c> at Tenant scope.
+/// </param>
+internal sealed record OrgUnitTree(IReadOnlyList<OrgUnitTreeItem> Items, bool CanManageTopLevel);
 
 /// <summary>A unit of the org chart.</summary>
 /// <param name="Id">The unit.</param>
@@ -91,6 +126,14 @@ internal sealed record OrgUnitTree(IReadOnlyList<OrgUnitTreeItem> Items);
 /// <param name="Head">Its head, one of its own positions, or <see langword="null"/>.</param>
 /// <param name="PositionCount">How many active positions it has, its sub-units' left out.</param>
 /// <param name="VacantPositionCount">How many of those have no current holder.</param>
+/// <param name="CanManageStructure">
+/// Whether the user holds <c>organization.structure.manage</c> on the unit: may change, archive or give a head to it, create, change or archive its positions,
+/// and create a unit under it. A move also needs it on both parents, and a position that changes unit on both units.
+/// </param>
+/// <param name="CanManageAssignments">
+/// Whether the user holds <c>organization.assignments.manage</c> on the unit: may start and end assignments to its positions.
+/// Replacing a user's primary assignment also needs it on that position's unit.
+/// </param>
 internal sealed record OrgUnitTreeItem(
     OrgUnitId Id,
     OrgUnitId? ParentId,
@@ -101,4 +144,6 @@ internal sealed record OrgUnitTreeItem(
     int Depth,
     PositionReference? Head,
     int PositionCount,
-    int VacantPositionCount);
+    int VacantPositionCount,
+    bool CanManageStructure,
+    bool CanManageAssignments);
