@@ -33,6 +33,14 @@
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
 
+  <ItemGroup Label="Caching (ADR-0007)">
+    <!-- MIT, by Microsoft. HybridCache, which ADR-0007 names: the Access module caches a user's effective assignments under the tenant's authz versions
+         (Phase 1 task C5), in memory, behind an API that takes a distributed second level without a code change, which the Host doesn't configure.
+         About 100 KB. Stays on 10.x: on .NET 10 it asks only for Microsoft.Extensions.* 10.0.13, which the shared framework provides,
+         where 11.x would bring 11.0.x copies of them into the process. -->
+    <PackageVersion Include="Microsoft.Extensions.Caching.Hybrid" Version="10.11.1" />
+  </ItemGroup>
+
   <ItemGroup Label="Messaging (ADR-0010, ADR-0019)">
     <!-- MIT, and so is everything they bring (JasperFx, Weasel, Spectre.Console, NewId (Apache-2.0), Polly.Core (BSD-3-Clause),
          NetTopologySuite (BSD-3-Clause), System.Linq.Dynamic.Core (Apache-2.0)…). Keep the three on the same version. -->

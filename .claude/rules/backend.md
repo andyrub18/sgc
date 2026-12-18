@@ -131,6 +131,13 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
     Identity's `TemporaryPermissionResolver` gives every permission to the Keycloak realm role `sgc-admin`, and to every signed-in user the catalog's
     EveryUser permissions, as Access's will (owner's decision, 2026-12-15): a Tenant read, such as `audit.read` or `access.roles.read`, is `sgc-admin`'s.
     It reads no scope until the Access module's resolver replaces it (Phase 1, C7).
+    A resolver answers for one permission (`HasPermissionAsync`), and lists the catalog's permissions a user holds in one pass (`ListPermissionsAsync`),
+    which `GET /bff/user` calls once, so it costs the same whatever the catalog's size.
+  - Access's `AccessPermissionResolver` (C5, registered by C7) is scoped: once per request, it reads the user's status by primary key (a deactivated user holds nothing),
+    Access's and Organization's authz versions, then the user's effective assignments from HybridCache under `t:{tenant}:authz:{user}:{access}.{organization}`,
+    or from the database on a miss. They keep their dates and each check compares them with the clock, and Tenant Admin's permissions are the catalog's, read at each check.
+    A miss is read with the request's own DbContext and stored (`HybridCacheEntryFlags.DisableUnderlyingData`, then `SetAsync`): HybridCache's factory
+    is shared by the requests waiting on a key, so it must never capture a scoped service.
   - A resource check in a handler (`IAuthorizationService` with the resource) needs its own requirement and handler: the permission handler grants nothing on a resource.
 - Errors are RFC 9457 ProblemDetails with a stable `code`. A handler gets an expected failure as a `Result`/`Result<T>` holding an `Error`
   (`Error.NotFound("documents.document.not_found", "…")`) and returns `error.ToProblem()`: `Invalid` → 400, `NotFound` → 404, `Conflict` → 409, `Forbidden` → 403.

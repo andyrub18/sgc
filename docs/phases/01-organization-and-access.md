@@ -416,7 +416,7 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   `AccessDbContext` bumps Access's authz version (`access.authz_versions`, from a sequence) when it saves a role assignment or a role's permissions,
   and refuses such a save outside a transaction, as Organization's. `IAccessQueries.HoldsLastTenantAdminAssignmentAsync` answers D5.
   No endpoint reads one role assignment by id, so a grant's 201 has no `Location`.*
-- [ ] **C5 Evaluation.** `AccessPermissionResolver` implements `IPermissionResolver` as ADR-0007 and ADR-0028 set it.
+- [x] **C5 Evaluation.** `AccessPermissionResolver` implements `IPermissionResolver` as ADR-0007 and ADR-0028 set it.
   - An EveryUser permission is held by every signed-in, active user. A Tenant one needs an active assignment at Tenant scope.
     An OrgUnit one, at an endpoint, needs one in any scope.
   - The principals are the user and the positions the user holds now, primary or acting.
@@ -429,10 +429,27 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   - **Done when:** the tests below pass, and `GET /bff/user` costs the same number of SQL commands whatever the catalog's size.
   - **Tests:** a matrix of the principal (the user, a primary position, an acting position), the scope (tenant, the unit, an ancestor with and without sub-units, a sibling)
     and the dates (current, ended, not started), under a fake clock; a moved unit, an ended assignment and a revoked role each change the answer on the next request.
+
+  *Done: `IPermissionResolver` gains `ListPermissionsAsync`, which `GET /bff/user` calls once; the Phase 0 resolver implements it too.
+  Each request reads the user by primary key, then Access's and Organization's authz versions, and finds the user's effective assignments in HybridCache
+  under `t:{tenant}:authz:{user}:{access version}.{organization version}`. A miss reads them in three statements (the user's positions, the role
+  assignments with their roles' permissions, the scope units' paths) and caches them for 10 minutes. The resolver is scoped, so a request reads that once
+  whatever the number of checks: 3 statements on a hit, 6 on a miss, and `GET /bff/user` runs 6 in all with a catalog of any size.
+  The cache keeps the assignments that haven't ended, future ones included, with their dates. A role assignment made to a position gives its role
+  from the later of the two starts to the earlier of the two ends. Tenant Admin's permissions aren't cached: they're read from the catalog at each check.
+  The user's status isn't cached either, since no version covers it: a deactivated user, or one the tenant doesn't have, holds nothing, EveryUser permissions
+  included. An assignment made on a unit before it was archived keeps giving its role there: the scope is the unit's path, whatever its status
+  (project owner, 2026-12-18). A miss is read with the request's own DbContext, then stored, rather than through HybridCache's shared factory,
+  which runs the first request's factory for every request waiting on the key, so a request could read through another's DbContext after it ended.
+  The request's first read must come before its handler writes, as the endpoint's check does: inside the transaction of a move, which writes the paths
+  before the save that bumps the version, it would cache uncommitted paths under the committed version.
+  `EffectiveAssignments.HoldsOn` decides on a unit's path, for C6. `Microsoft.Extensions.Caching.Hybrid` 10.11.1 (MIT, about 100 KB, nothing transitive
+  that .NET 10 doesn't ship): 11.x would bring 11.0 copies of the framework's `Microsoft.Extensions.*`. The resolver isn't registered in the Host yet (C7).*
 - [ ] **C6 Resource checks and scope filters, applied to Organization.**
   - A handler calls `IAuthorizationService.AuthorizeAsync(user, resource, permission)` with an org unit's path.
     The requirement and resource types are shared, and Access registers the handler.
   - `IAccessQueries` gives the paths where a user holds a permission, for `unit_path <@ ANY(@paths)` in SQL (ADR-0007).
+    C5's cached assignments hold them: `AccessPermissionResolver.FindEffectiveAssignmentsAsync`, and `EffectiveAssignments.HoldsOn` for one unit.
   - Organization's writes check the unit: its parent for a new unit, both parents for a move, both units for a position that changes unit,
     the position's unit for an assignment. A top-level unit needs the permission at Tenant scope.
   - `GET /units` tells, for each unit, whether the user may manage its structure and its assignments, computed in SQL.
@@ -440,6 +457,8 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   - **Done when:** a user with a role on one branch changes that branch and its sub-units, and gets 403 on a sibling.
   - **Tests:** the above for each write; the flags of `GET /units` match what the writes allow; the denial's log entry.
 - [ ] **C7 Switch over.** The Host registers Access's resolver. `TemporaryPermissionResolver` is deleted, with its tests and the five `PHASE-1` markers in `backend/src`.
+  - Register `AccessPermissionResolver` once per request, with `IPermissionResolver` forwarded to it, so that C6's resource checks reuse the read
+    the endpoint's check made before the handler wrote (C5). `AddPermissionAuthorization<T>` registers the type as `IPermissionResolver` only.
   - The three endpoints marked for Tenant scope (`UpdateBranding`, `ListAuditEntries`, `VerifyChain`) need nothing more: their permissions' reach does it.
   - The dev realm loses the `sgc-admin` role, and nothing reads the `roles` claim. Access's seeder gives `admin@demo.test` Tenant Admin at Tenant scope (needs D1).
   - `ApiHost` runs the real Access module: `TestUser.Admin()` holds Tenant Admin through a role assignment, `TestUser.Reader()` has no role. Its `PHASE-1` marker goes.
@@ -496,6 +515,7 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   - Deactivating sets the status and raises `UserDeactivated`. Its handler disables the Keycloak user and ends their Keycloak sessions.
     It withdraws an invitation too: the link stops working (ADR-0027).
   - The session cookie's validation reads the user's status on each request, by primary key, and ends the session of a user who isn't `Active` (Phase 0 follow-up).
+    C5's resolver reads it on each request too, and gives a deactivated user nothing: the two reads could share one per request.
   - Refused with 409: deactivating oneself, and deactivating the user who holds the last Tenant Admin assignment that counts (`IAccessQueries`, ADR-0028).
     A deactivation and a revoke of another admin's assignment sent at the same moment could each pass, since each reads what the other module
     committed: serialize them, such as with Access's roles lock taken in both transactions (found with C4).

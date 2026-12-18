@@ -96,6 +96,35 @@ public sealed class TemporaryPermissionResolverTests
         Assert.False(await _resolver.HasPermissionAsync(new ClaimsPrincipal(), permission, Ct));
     }
 
+    [Fact]
+    public async Task ListPermissions_GivesTheAdminRoleTheWholeCatalog_AndEveryOtherUserTheEveryUserPermissions()
+    {
+        Assert.Equal(Catalog().Names, await _resolver.ListPermissionsAsync(SignedIn("sgc-admin"), Ct));
+        Assert.Equal(
+            [IdentityPermissions.ManageOwnAccount, "organization.read", "tenancy.branding.read"],
+            await _resolver.ListPermissionsAsync(SignedIn("default-roles-sgc-dev"), Ct));
+        Assert.Empty(await _resolver.ListPermissionsAsync(new ClaimsPrincipal(), Ct));
+    }
+
+    [Theory]
+    [InlineData("sgc-admin")]
+    [InlineData("default-roles-sgc-dev")]
+    public async Task ListPermissions_ListsWhatHasPermissionGrants_InTheCatalogsOrder(string role)
+    {
+        // GET /bff/user asks for the list once (Phase 1 task C5); it must agree with each endpoint's own check.
+        var user = SignedIn(role);
+        var granted = new List<string>();
+        foreach (var permission in Catalog().Names)
+        {
+            if (await _resolver.HasPermissionAsync(user, permission, Ct))
+            {
+                granted.Add(permission);
+            }
+        }
+
+        Assert.Equal(granted, await _resolver.ListPermissionsAsync(user, Ct));
+    }
+
     // Phase 1's names and reaches (§3), and a read of a unit's resources, as Phase 2's documents will have.
     private static PermissionCatalog Catalog()
     {
