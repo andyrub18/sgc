@@ -14,12 +14,15 @@ namespace Sgc.IntegrationTests.RealHost;
 /// <param name="Method">A method it takes.</param>
 /// <param name="Route">Its route pattern, from the root.</param>
 /// <param name="AllowsAnonymous">Whether it has <c>AllowAnonymous()</c>, which lets anyone in whatever else it requires.</param>
-/// <param name="RequiresPermission">Whether it has <c>RequirePermission(…)</c> (ADR-0007, D4).</param>
+/// <param name="Permissions">The permissions it requires with <c>RequirePermission(…)</c> (ADR-0007, D4): one, or none.</param>
 /// <param name="ServesABuiltFile">Whether <c>MapStaticAssets</c> mapped it for a file that the build listed (I6).</param>
 /// <param name="TakesAForm">Whether its body is a multipart form, such as the import's files (B7), rather than JSON.</param>
 internal sealed partial record HostEndpoint(
-    string Key, HttpMethod Method, string Route, bool AllowsAnonymous, bool RequiresPermission, bool ServesABuiltFile, bool TakesAForm)
+    string Key, HttpMethod Method, string Route, bool AllowsAnonymous, IReadOnlyList<string> Permissions, bool ServesABuiltFile, bool TakesAForm)
 {
+    /// <summary>Whether it has <c>RequirePermission(…)</c> (ADR-0007, D4).</summary>
+    public bool RequiresPermission => Permissions.Count != 0;
+
     /// <summary>The route with a UUID in each parameter, to send a request to it.</summary>
     public string SamplePath => RouteParameter().Replace(Route, "0193b9d4-7f3a-7c1e-9d2b-5a8e6f1c3b4a");
 
@@ -42,7 +45,7 @@ internal static class HostEndpoints
                methods.Count == 0 ? HttpMethod.Get : new HttpMethod(methods[0]),
                route,
                endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null,
-               endpoint.Metadata.GetOrderedMetadata<AuthorizationPolicy>().Any(policy => policy.Requirements.OfType<PermissionRequirement>().Any()),
+               [.. endpoint.Metadata.GetOrderedMetadata<AuthorizationPolicy>().SelectMany(policy => policy.Requirements.OfType<PermissionRequirement>()).Select(requirement => requirement.Permission)],
                endpoint.Metadata.GetMetadata<StaticAssetDescriptor>() is not null,
                endpoint.Metadata.GetMetadata<IAcceptsMetadata>()?.ContentTypes.Contains("multipart/form-data", StringComparer.OrdinalIgnoreCase) is true),
     ];

@@ -54,7 +54,7 @@ public sealed class AssignmentFactsTests(RolesDatabase roles) : IClassFixture<Ro
                 ("organization.assignment.ended", primary), ("organization.assignment.started", replacement),
             ],
             entries.Select(entry => (entry.Action, Guid.Parse(entry.SubjectId!))));
-        Assert.All(entries, entry => Assert.Equal((UserId?)admin.Id, entry.ActorUserId));
+        Assert.All(entries, entry => Assert.Equal((UserId?)host.AdminId, entry.ActorUserId));
         Assert.All(entries, entry => Assert.Equal("assignment", entry.SubjectType));
         Assert.Equal(
             ["Marie Joseph · Poste GUI", "Marie Joseph · Poste GUI", "Marie Joseph · Poste CAI", "Marie Joseph · Poste CAI", "Marie Joseph · Poste GUI"],

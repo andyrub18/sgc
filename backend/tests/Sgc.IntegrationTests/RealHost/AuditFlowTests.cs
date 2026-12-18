@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text.Json;
 using Sgc.IntegrationTests.Persistence;
-using Sgc.Modules.Identity.Infrastructure.Authorization;
 using Sgc.Shared.Infrastructure.Persistence;
 
 namespace Sgc.IntegrationTests.RealHost;
@@ -25,7 +24,8 @@ public sealed class AuditFlowTests(RolesDatabase roles) : IClassFixture<RolesDat
             ConfigureServices = services => services.Remove(services.Single(descriptor => descriptor.ImplementationType == typeof(DevelopmentTenantSeeding))),
         });
         var userId = await host.SignInFirstTimeAsync("Marie-Ange Pierre-Louis");
-        var admin = new TestUser(userId, TemporaryPermissionResolver.AdminRole);
+        await TestUser.GiveTenantAdminAsync(host.Database.Superuser, host.DemoTenantId, userId, Ct);
+        var admin = new TestUser(userId);
 
         await host.TrackAsync(async () =>
         {

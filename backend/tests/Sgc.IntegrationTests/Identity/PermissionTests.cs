@@ -1,12 +1,13 @@
 using System.Net;
+using Microsoft.AspNetCore.Authentication.OAuth.Claims;
 using Sgc.IntegrationTests.Persistence;
 using static Sgc.IntegrationTests.Identity.KeycloakSignIn;
 
 namespace Sgc.IntegrationTests.Identity;
 
 /// <summary>
-/// The Phase 0 permissions through a real sign-in (task D4): Keycloak's <c>roles</c> claim reaches the session, and <c>sgc-admin</c> holds what readers lack.
-/// Every signed-in user reaching their own account is in <see cref="PreferencesTests"/> and <see cref="UserSignInTests"/>.
+/// Permissions through a real sign-in (tasks D4, C7): the development realm's administrator holds Tenant Admin, which Access's development seeder
+/// gives them, so what the other accounts lack. Every signed-in user reaching their own account is in <see cref="PreferencesTests"/> and <see cref="UserSignInTests"/>.
 /// </summary>
 [Collection(WithKeycloak.Name)]
 public sealed class PermissionTests(RolesDatabase roles, KeycloakFixture keycloak)
@@ -31,15 +32,14 @@ public sealed class PermissionTests(RolesDatabase roles, KeycloakFixture keycloa
     }
 
     [Fact]
-    public async Task TheSessionKeepsTheAdminRole_AsItsRoleClaim()
+    public async Task TheSession_KeepsNoRoleOfTheIdentityProvider()
     {
         await using var host = await BffHost.StartAsync(roles, keycloak, new BffHostOptions());
         using var admin = host.Browser();
         await SignInAsync(admin, "admin@demo.test");
 
-        var principal = host.ReadSessionTicket(admin).Principal;
-
-        Assert.True(principal.IsInRole("sgc-admin"));
-        Assert.Contains(principal.FindAll("roles"), claim => claim.Value == "sgc-admin");
+        // SGC assigns its roles itself (ADR-0007): a provider's own, such as a customer's realm roles, would decide nothing and fill the cookie.
+        Assert.DoesNotContain(host.ReadSessionTicket(admin).Principal.Claims, claim => claim.Type == "roles");
+        Assert.Contains("roles", host.OpenIdConnectOptions().ClaimActions.OfType<DeleteClaimAction>().Select(action => action.ClaimType));
     }
 }

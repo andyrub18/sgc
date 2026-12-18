@@ -185,10 +185,10 @@ public sealed class UserSignInTests(RolesDatabase roles, KeycloakFixture keycloa
         Assert.Equal(user.Id, signedInAgain.UserId);
         Assert.False(signedInAgain.FirstSignIn);
 
-        // The audit log appended the three to the tenant's chain (F2b, ADR-0014): by the user, about the user, from each request.
-        var entries = await host.AuditEntriesAsync();
+        // The audit log appended the three to the tenant's chain, in that order (F2b, ADR-0014): by the user, about the user, from each request.
+        // Access's development seeder appends its own facts while the Host starts (C3, C7), which this test leaves out.
+        var entries = (await host.AuditEntriesAsync()).Where(entry => entry.Action.StartsWith("identity.user.", StringComparison.Ordinal)).ToList();
         Assert.Equal(host.Events.Handled.Select(handled => ((IAuditFact)handled.Event).FactId), entries.Select(entry => entry.Id.Value));
-        Assert.Equal([1L, 2L, 3L], entries.Select(entry => entry.Seq));
         Assert.Equal(
             [
                 ("identity.user.signed_in", """{"firstSignIn":true}"""),
@@ -249,11 +249,12 @@ public sealed class UserSignInTests(RolesDatabase roles, KeycloakFixture keycloa
         }
 
         // Without SGC's claims: no longer one, and the cookie is deleted.
+        var signedIn = (ClaimsIdentity)ticket.Principal.Identity!;
         var identity = new ClaimsIdentity(
             ticket.Principal.Claims.Where(claim => !claim.Type.StartsWith(SgcClaimTypes.Prefix, StringComparison.Ordinal)),
-            ticket.Principal.Identity!.AuthenticationType,
-            "name",
-            "roles");
+            signedIn.AuthenticationType,
+            signedIn.NameClaimType,
+            signedIn.RoleClaimType);
         browser.SetCookie("__Host-sgc", host.ProtectSessionTicket(new AuthenticationTicket(new ClaimsPrincipal(identity), ticket.Properties, ticket.AuthenticationScheme)));
 
         using var user = await browser.GetAsync("/bff/user", Ct);
@@ -276,14 +277,16 @@ public sealed class UserSignInTests(RolesDatabase roles, KeycloakFixture keycloa
         Assert.NotEqual(demo.TenantId, other.TenantId);
         browser.HostAddress = other.Address;
 
+        // Access's resolver gives a user the tenant doesn't have nothing, not even what every user holds (C7): the permission check refuses
+        // before the handler would find no user. Task D5's session validation will end such a session instead (401).
         using (var user = await browser.SendAsync(SpaRequest(browser, HttpMethod.Get, "/bff/user", csrf: false), Ct))
         {
-            Assert.Equal("identity.user.not_found", (await ReadProblemAsync(user, 404)).GetProperty("code").GetString());
+            Assert.Equal("authorization.permission_missing", (await ReadProblemAsync(user, 403)).GetProperty("code").GetString());
         }
 
         using (var preferences = await browser.SendAsync(SpaRequest(browser, HttpMethod.Patch, "/api/v1/me/preferences", new { theme = "dark" }), Ct))
         {
-            Assert.Equal("identity.user.not_found", (await ReadProblemAsync(preferences, 404)).GetProperty("code").GetString());
+            Assert.Equal("authorization.permission_missing", (await ReadProblemAsync(preferences, 403)).GetProperty("code").GetString());
         }
 
         Assert.DoesNotContain(admin.Id, (await other.UsersAsync()).Select(user => user.Id));

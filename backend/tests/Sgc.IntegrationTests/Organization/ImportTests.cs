@@ -97,7 +97,7 @@ public sealed class ImportTests(RolesDatabase roles) : IClassFixture<RolesDataba
                 ("organization.unit.head_changed", 2),
             ],
             entries.GroupBy(entry => entry.Action).Select(group => (group.Key, group.Count())).Order());
-        Assert.All(entries, entry => Assert.Equal((UserId?)admin.Id, entry.ActorUserId));
+        Assert.All(entries, entry => Assert.Equal((UserId?)host.AdminId, entry.ActorUserId));
         var imports = entries.Where(entry => entry.Action == "organization.chart.imported").OrderBy(entry => entry.OccurredAt).ToList();
         Assert.All(imports, entry => Assert.Equal("org_chart_import", entry.SubjectType));
         AssertData(

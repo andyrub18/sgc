@@ -63,11 +63,14 @@ public sealed class OrgChartReadQueriesTests(RolesDatabase roles) : IClassFixtur
             await AssignAsync(host, cashier, await UserAsync(host, $"Futur {i}"), startsAt: Future);
         }
 
+        // Once first again: the writes changed Organization's authz version, so the resolver reads the user's assignments once more (C5).
+        await CommandsAsync(host, spans, reads);
         var many = await CommandsAsync(host, spans, reads);
 
-        // The tenant's resolution, at most two statements of Organization's, and one of Identity's for the holders' names.
+        // The tenant's resolution, the resolver's three (the user's status and the two authz versions, its assignments coming from its cache),
+        // at most two statements of Organization's, and one of Identity's for the holders' names.
         Assert.Equal(few, many);
-        Assert.All(few, read => Assert.InRange(read.Value, 2, 4));
+        Assert.All(few, read => Assert.InRange(read.Value, 5, 7));
     }
 
     // A statement the request runs: not the opening of a connection, nor the tenant that each connection gets for row-level security.

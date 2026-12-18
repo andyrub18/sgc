@@ -41,8 +41,7 @@ internal static partial class ListAuditEntries
 
     public static RouteGroupBuilder MapListEntries(this RouteGroupBuilder audit)
     {
-        // PHASE-1: require the permission at Tenant scope (Access module). RequirePermission accepts it in any scope (ADR-0007), and entries
-        // belong to no org unit: an Auditor assigned on one unit mustn't read the whole tenant's log.
+        // Entries belong to no org unit: the permission's Tenant reach (ADR-0028) keeps an Auditor assigned on one unit from reading the whole tenant's log.
         audit.MapGet("/entries", HandleAsync)
             .RequirePermission(AuditPermissions.Read)
             .WithName("ListAuditEntries")

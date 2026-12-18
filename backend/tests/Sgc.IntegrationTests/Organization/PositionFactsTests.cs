@@ -43,7 +43,7 @@ public sealed class PositionFactsTests(RolesDatabase roles) : IClassFixture<Role
         Assert.Equal(
             ["organization.position.created", "organization.position.created", "organization.position.changed", "organization.position.archived"],
             entries.Select(entry => entry.Action));
-        Assert.All(entries, entry => Assert.Equal((UserId?)admin.Id, entry.ActorUserId));
+        Assert.All(entries, entry => Assert.Equal((UserId?)host.AdminId, entry.ActorUserId));
         Assert.Equal(
             [
                 ("position", director.ToString(), "Directeur"), ("position", cashier.ToString(), "Caissier"),
@@ -92,7 +92,7 @@ public sealed class PositionFactsTests(RolesDatabase roles) : IClassFixture<Role
 
         var entries = (await host.AuditEntriesAsync()).OrderBy(entry => entry.OccurredAt).Skip(before).ToList();
         var heads = entries.Where(entry => entry.Action == "organization.unit.head_changed").ToList();
-        Assert.All(entries, entry => Assert.Equal((UserId?)admin.Id, entry.ActorUserId));
+        Assert.All(entries, entry => Assert.Equal((UserId?)host.AdminId, entry.ActorUserId));
         Assert.All(heads, entry => Assert.Equal(("org_unit", branch.ToString(), "Unité PV"), (entry.SubjectType, entry.SubjectId, entry.SubjectDisplay)));
         Assert.Equal(7, heads.Count);
         var dir = $$"""{"id":"{{director}}","code":"DIR","title":"Poste DIR"}""";

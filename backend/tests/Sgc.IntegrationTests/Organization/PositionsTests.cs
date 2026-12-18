@@ -8,7 +8,7 @@ namespace Sgc.IntegrationTests.Organization;
 
 /// <summary>
 /// The positions' writes (task B3): <c>POST /api/v1/organization/positions</c>, <c>PUT /{id}</c> and <c>POST /{id}/archive</c>.
-/// Only a user with <c>organization.structure.manage</c> (<c>sgc-admin</c> until C7) makes them, in the request's tenant.
+/// Only a user with <c>organization.structure.manage</c> (Tenant Admin's: <c>TestUser.Admin()</c>) makes them, in the request's tenant.
 /// Unit heads are in <see cref="UnitHeadTests"/>, the audit entries in <see cref="PositionFactsTests"/>.
 /// </summary>
 public sealed class PositionsTests(RolesDatabase roles) : IClassFixture<RolesDatabase>

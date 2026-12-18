@@ -11,6 +11,7 @@ using Sgc.Modules.Access.Features.Permissions;
 using Sgc.Modules.Access.Features.RoleAssignments;
 using Sgc.Modules.Access.Features.Roles;
 using Sgc.Modules.Access.Infrastructure;
+using Sgc.Modules.Access.Infrastructure.Authorization;
 using Sgc.Shared.Infrastructure.Http;
 using Sgc.Shared.Infrastructure.Messaging;
 using Sgc.Shared.Infrastructure.Persistence;
@@ -27,15 +28,18 @@ public static class AccessModule
 {
     /// <summary>
     /// Registers the module's services, its persistence included, its permissions in the catalog with the reach of Phase 1 §3 (ADR-0007, ADR-0028),
+    /// the Host's permission resolver (<see cref="AccessPermissionResolver"/>, C5, C7), which decides every permission check from users' role assignments,
     /// its request validators, its message handler adapters, the step that gives a tenant its default roles (task C3),
-    /// which runs for the development tenant at each start in Development, its answers to other modules (<see cref="IAccessQueries"/>, C4),
-    /// and the cache of users' effective assignments (HybridCache, ADR-0007), which its permission resolver reads (C5). Task C7 registers that resolver.
+    /// which runs for the development tenant at each start in Development with the development administrator's Tenant Admin (C7),
+    /// its answers to other modules (<see cref="IAccessQueries"/>, C4), and the cache of users' effective assignments (HybridCache, ADR-0007),
+    /// which its permission resolver reads (C5).
     /// </summary>
     public static IServiceCollection AddAccessModule(this IServiceCollection services, IConfiguration configuration)
     {
         services
             .AddAccessPersistence(configuration)
             .AddPermissions(PermissionReach.Tenant, AccessPermissions.RolesRead, AccessPermissions.RolesManage, AccessPermissions.AssignmentsManage)
+            .AddPermissionAuthorization<AccessPermissionResolver>()
             .AddRequestValidators(typeof(AccessModule).Assembly)
             .AddMessageHandlers(typeof(AccessModule).Assembly);
 

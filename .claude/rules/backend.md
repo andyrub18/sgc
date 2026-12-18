@@ -127,13 +127,13 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
     The catalog serves each permission's name, module and reach (`PermissionCatalog.Permissions`, `Find`).
     A name registered twice throws, whatever its reach. The Host's build refuses an endpoint whose permission isn't in the catalog (`TryWriteApiDocumentAsync`).
     `GET /bff/user` lists the catalog's permissions that the user holds, so the SPA can hide what they can't do.
-  - `IPermissionResolver` decides, in the request's scope. `AddPermissionAuthorization<TResolver>()` registers the only one. Until the Access module (Phase 1),
-    Identity's `TemporaryPermissionResolver` gives every permission to the Keycloak realm role `sgc-admin`, and to every signed-in user the catalog's
-    EveryUser permissions, as Access's will (owner's decision, 2026-12-15): a Tenant read, such as `audit.read` or `access.roles.read`, is `sgc-admin`'s.
-    It reads no scope until the Access module's resolver replaces it (Phase 1, C7): what it grants, it grants at Tenant scope.
+  - `IPermissionResolver` decides, in the request's scope. `AddPermissionAuthorization<TResolver>()` registers the only one, which the Access module
+    registers (Phase 1, C7): `TResolver` once per request, with `IPermissionResolver` forwarded to it, so the endpoint's check and a handler's resource check
+    share one read. A second registration throws. Nothing reads an identity provider's roles: what a user holds comes from their role assignments in SGC.
     A resolver answers for one permission (`HasPermissionAsync`), says where a user holds one (`FindScopeAsync`, C6), and lists the catalog's permissions a user holds in one pass (`ListPermissionsAsync`),
     which `GET /bff/user` calls once, so it costs the same whatever the catalog's size.
-  - Access's `AccessPermissionResolver` (C5, registered by C7) is scoped: once per request, it reads the user's status by primary key (a deactivated user holds nothing),
+  - Access's `AccessPermissionResolver` (C5, C7) is scoped: once per request, it reads the user's status by primary key (a deactivated user holds nothing,
+    and so does a user the tenant doesn't have, not even the EveryUser permissions),
     Access's and Organization's authz versions, then the user's effective assignments from HybridCache under `t:{tenant}:authz:{user}:{access}.{organization}`,
     or from the database on a miss. They keep their dates and each check compares them with the clock, and Tenant Admin's permissions are the catalog's, read at each check.
     A scope (`FindScopeAsync`) comes from the same read (`EffectiveAssignments.ScopeOf`).
@@ -235,7 +235,8 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
 - The Identity module configures it, in `AddIdentityModule`: the cookie `__Host-sgc` and the OpenID Connect scheme, with `IdentityProvider:*` and `Bff:*` checked at startup.
   Don't add another scheme or configure these elsewhere.
 - The cookie is the default challenge and forbid scheme: a request without a session gets 401, a forbidden one 403, never a redirect. Only `GET /bff/login` challenges OpenID Connect.
-- Claims keep their JWT names (`sub`, `name`, `email`, `roles`). Application code reads the user from `SgcClaimTypes`, never from `sub`.
+- Claims keep their JWT names (`sub`, `name`, `email`). Application code reads the user from `SgcClaimTypes`, never from `sub`.
+  The session drops an identity provider's `roles`: SGC assigns its own (ADR-0007, C7).
 - Signing in (D3, `SignInEvents` then `Features/SignIn`) finds or creates the `User` by (issuer, subject) in the request's tenant, refuses a deactivated one,
   and adds `sgc:user_id` and `sgc:tenant_id` to the session. It first removes every `sgc:*` claim that came from the identity provider.
   The cookie ends a session without both claims. The user comes from the session, never from a request.
@@ -245,16 +246,24 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
   The cookie stays in one chunk, under 4 KB (`BffAuthenticationTests`): put a claim in the session only when the Host reads it.
 - An endpoint outside `/api` that changes state requires `X-CSRF: 1` with `.RequireCsrfHeader()`, as `POST /bff/logout` does.
 - Sign-in is tested against a real Keycloak with the development realm (`KeycloakFixture`). Other integration tests replace it with a test authentication handler (ADR-0006):
-  `ApiHost` (Sgc.IntegrationTests) copies the Host's middleware order with the Tenancy, Organization, Access and Audit modules, the Phase 0 resolver, and Identity's users and `IIdentityQueries`,
-  and signs requests in as `TestUser.Admin()` (every permission) or `TestUser.Reader()` (the EveryUser ones). It doesn't add `AddIdentityModule`, whose resolver would be a second one.
-  A test of what role assignments allow registers `AdminOrAccessResolver` (C6): Phase 0's resolver for `TestUser.Admin()`, which sets the test up,
-  and Access's for a user of the tenant (`UserAsync`), who holds what their role assignments give. C7 deletes it.
-  It runs no seeder of the development tenant, such as Access's default roles (C3), so an endpoint's tests start from an empty tenant.
+  `ApiHost` (Sgc.IntegrationTests) copies the Host's middleware order with the Tenancy, Organization, Access and Audit modules, Access's resolver,
+  and Identity's users and `IIdentityQueries`. It doesn't add `AddIdentityModule`, which would add its own authentication.
+  - It signs requests in as `TestUser.Admin()`, who holds Tenant Admin at Tenant scope through a role assignment, so every permission,
+    as `TestUser.Reader()`, a user with no role, who holds the EveryUser ones, or as a user a test added (`new TestUser(id)`), who holds what their assignments give.
+  - A user belongs to one tenant, so the admin and the reader are each tenant's own: `TestUser.AddToTenantAsync` adds them to each tenant
+    a Host serves, with the Tenant Admin role if the tenant has none, as the database's superuser: no event and no audit entry.
+    Their ids are `host.AdminId` and `host.ReaderId` (`TestUser.AdminIn(tenant)`), such as an audit entry's actor; `TestUser.Admin().Id` throws.
+    `TestUser.GiveTenantAdminAsync` gives another user Tenant Admin the same way.
+  - A user the tenant doesn't have holds nothing, not even the EveryUser permissions: a test's user is one of the tenant's.
+  - It runs no seeder of the development tenant, such as Access's default roles (C3), so an endpoint's tests start from a tenant with its admin,
+    its reader and its Tenant Admin role only. A test that counts roles or assignments counts those too.
   `BffHost` runs the Audit module too, so both append real audit entries (`AuditEntriesAsync`). With `RecordEvents`, recording handlers run beside the audit module's
   and fill `RecordedEvents`.
   `BffHost` and `HostFactory` start in Development, so Identity's `DevelopmentUsersSeeder` adds the realm's `admin`, `author` and `reader@demo.test`
   to the tenant before anyone signs in (Phase 1 task D1), keyed by the configured issuer and the realm file's fixed ids, with no audit fact.
   Their first sign-in finds them. `outsider@demo.test` is the realm's account that SGC doesn't know. A test that counts users counts the seeded ones too.
+  Access's seeder then gives the tenant its default roles and `admin@demo.test` Tenant Admin (C3, C7), with their audit facts: `BffHost` runs the
+  Organization and Access modules for that, and for Access's resolver. `HostFactory` adds the demo tenant's test admin and reader once the Host has started.
   A Development host without the development tenant, built without a database (`BffSettingsTests`) or for a missing tenant (`HostPipelineTests`),
   removes `DevelopmentTenantSeeding` from its services: otherwise it refuses to start (A2).
   `HostFactory` (`RealHost/`) starts the real Host instead (`Program.cs`, through `WebApplicationFactory`) and keeps its cookie and OpenID Connect:

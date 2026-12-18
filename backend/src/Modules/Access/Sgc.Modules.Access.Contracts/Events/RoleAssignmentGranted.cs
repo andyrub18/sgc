@@ -10,7 +10,7 @@ namespace Sgc.Modules.Access.Contracts.Events;
 /// <param name="RoleAssignmentId">The new role assignment.</param>
 /// <param name="Assignment">The role, the principal, the scope and the start, with names at the time.</param>
 /// <param name="ValidTo">When it stops giving the role, excluded, in UTC; <see langword="null"/> when it has no end.</param>
-/// <param name="GrantedBy">The user who gave it, or <see langword="null"/> when SGC itself did, as the development tenant's seeder will (task C7).</param>
+/// <param name="GrantedBy">The user who gave it, or <see langword="null"/> when SGC itself did, as the development tenant's seeder does (task C7).</param>
 /// <param name="OccurredAt">When it was given.</param>
 public sealed record RoleAssignmentGranted(
     RoleAssignmentId RoleAssignmentId, RoleAssignmentDetails Assignment, DateTimeOffset? ValidTo, UserId? GrantedBy, DateTimeOffset OccurredAt)

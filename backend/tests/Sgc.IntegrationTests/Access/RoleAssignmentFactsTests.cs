@@ -64,7 +64,11 @@ public sealed class RoleAssignmentFactsTests(RolesDatabase roles) : IClassFixtur
         var tenantAdmin = await TenantAdminAsync(host);
         var marie = await UserAsync(host, "Marie Joseph");
         RoleAssignmentId maries = default;
-        await host.TrackAsync(async () => maries = await GrantAsync(host, tenantAdmin, "user", marie.Value, validFrom: "2025-01-06T08:00:00-05:00"));
+        await host.TrackAsync(async () =>
+        {
+            maries = await GrantAsync(host, tenantAdmin, "user", marie.Value, validFrom: "2025-01-06T08:00:00-05:00");
+            await AdminStopsCountingAsync(host); // Marie's is the last that counts
+        });
         var before = await host.AuditEntriesAsync();
 
         await host.TrackAsync(async () =>

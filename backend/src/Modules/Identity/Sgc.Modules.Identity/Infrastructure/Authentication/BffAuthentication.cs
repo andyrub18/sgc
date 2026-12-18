@@ -126,14 +126,14 @@ internal static class BffAuthentication
         options.SaveTokens = false;
         options.GetClaimsFromUserInfoEndpoint = false;
 
-        // The ID token's claims keep their names (sub, email, name, roles) instead of the long WS-Federation URIs.
+        // The ID token's claims keep their names (sub, email, name) instead of the long WS-Federation URIs.
         options.MapInboundClaims = false;
         options.TokenValidationParameters.NameClaimType = "name";
-        options.TokenValidationParameters.RoleClaimType = "roles";
 
         // The session cookie also keeps the ID token (ADR-0021), so it leaves out the claims SGC never reads.
         // Each one is stored with the issuer's URL, and the cookie would otherwise pass 4 KB and be split in two.
-        foreach (var unused in (string[])["typ", "jti", "auth_time", "given_name", "family_name", "preferred_username", "email_verified"])
+        // Roles among them: SGC assigns its own (ADR-0007, Phase 1 task C7), and an identity provider's realm roles decide nothing.
+        foreach (var unused in (string[])["typ", "jti", "auth_time", "given_name", "family_name", "preferred_username", "email_verified", "roles"])
         {
             options.ClaimActions.DeleteClaim(unused);
         }

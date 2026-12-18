@@ -44,7 +44,8 @@ internal sealed record HostFactoryOptions
 /// </summary>
 /// <remarks>
 /// The session cookie and OpenID Connect stay as the Identity module configures them. <see cref="TestAuthentication"/> signs in a request
-/// that carries its headers (ADR-0006, Testing); any other request is read by the cookie scheme, so the challenge without a session is the real one.
+/// that carries its header (ADR-0006, Testing), as the demo tenant's own administrator or reader, whom the factory adds once the Host has started
+/// (<see cref="TestUser.AddToTenantAsync"/>), or a user a test added; any other request is read by the cookie scheme, so the challenge without a session is the real one.
 /// The OpenID Connect authority is never contacted: the handler reads its metadata only to sign in.
 /// </remarks>
 internal sealed class HostFactory : WebApplicationFactory<Program>
@@ -69,6 +70,9 @@ internal sealed class HostFactory : WebApplicationFactory<Program>
     /// <summary>The id of the <see cref="DemoTenantSlug"/> tenant.</summary>
     public TenantId DemoTenantId { get; }
 
+    /// <summary>The id of the demo tenant's administrator, whom <see cref="TestUser.Admin"/> signs in as there (<see cref="TestUser.AddToTenantAsync"/>).</summary>
+    public UserId AdminId => TestUser.AdminIn(DemoTenantId);
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     /// <summary>Prepares a new database of <paramref name="roles"/>' container (<see cref="PrepareDatabaseAsync"/>), then starts the Host on it.</summary>
@@ -82,6 +86,9 @@ internal sealed class HostFactory : WebApplicationFactory<Program>
         try
         {
             factory.StartServer();
+
+            // Once the Host has started, so in Development after the seeders, which give the tenant its Tenant Admin role (C3).
+            await TestUser.AddToTenantAsync(database.Superuser, demoTenantId, Ct);
             return factory;
         }
         catch

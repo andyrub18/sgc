@@ -25,6 +25,7 @@ public sealed class DefaultRolesTests(RolesDatabase roles) : IClassFixture<Roles
     public async Task TheFirstRun_GivesTenantAdminAndACopyOfEachTemplate_NamedInTheTenantsLanguage_WithTheirFacts()
     {
         await using var host = await ApiHost.StartAsync(roles);
+        await WithoutTenantAdminAsync(host);
 
         var result = await ApplyAsync(host);
 
@@ -34,7 +35,7 @@ public sealed class DefaultRolesTests(RolesDatabase roles) : IClassFixture<Roles
                 ("tenant_admin", "Administrateur", ""), ("quality_manager", "Responsable qualité", ""), ("author", "Auteur", ""),
                 ("approver", "Approbateur", ""), ("reader", "Lecteur", ""), ("auditor", "Auditeur", "access.roles.read audit.read audit.verify"),
             ],
-            OrderByKey(await StoredAsync(host)).Select(role => (role.TemplateKey, role.Name, string.Join(' ', role.Permissions))));
+            OrderByKey(await TemplatedAsync(host)).Select(role => (role.TemplateKey, role.Name, string.Join(' ', role.Permissions))));
         Assert.All(await StoredAsync(host), role => Assert.Equal(host.TenantId.Value, role.TenantId));
 
         // What each template gave the tenant; Tenant Admin has no grant, since it holds every permission.
@@ -204,14 +205,16 @@ public sealed class DefaultRolesTests(RolesDatabase roles) : IClassFixture<Roles
         await using var demo = await ApiHost.StartAsync(roles);
         await using var acme = await ApiHost.StartAsync(roles, new ApiHostOptions { Database = demo.Database, TenantSlug = "acme" });
         await using var globex = await ApiHost.StartAsync(roles, new ApiHostOptions { Database = demo.Database, TenantSlug = "globex" });
+        await WithoutTenantAdminAsync(acme);
+        await WithoutTenantAdminAsync(globex);
         await PostgresFixture.ExecuteAsync(demo.Database.Superuser, "UPDATE tenancy.tenants SET default_locale = 'ht' WHERE slug = 'acme'", Ct);
         await PostgresFixture.ExecuteAsync(demo.Database.Superuser, "UPDATE tenancy.tenants SET default_locale = 'en' WHERE slug = 'globex'", Ct);
 
         await ApplyAsync(acme);
         await ApplyAsync(globex);
 
-        var stored = await StoredAsync(demo);
-        Assert.DoesNotContain(stored, role => role.TenantId == demo.TenantId.Value);
+        var stored = await TemplatedAsync(demo);
+        Assert.Equal(["tenant_admin"], stored.Where(role => role.TenantId == demo.TenantId.Value).Select(role => role.TemplateKey)); // its test admin's (TestUser)
         Assert.Equal(
             ["Administratè", "Responsab kalite", "Otè", "Apwobatè", "Lektè", "Oditè"],
             OrderByKey(stored.Where(role => role.TenantId == acme.TenantId.Value)).Select(role => role.Name));
@@ -225,6 +228,7 @@ public sealed class DefaultRolesTests(RolesDatabase roles) : IClassFixture<Roles
     {
         // Tenant Admin too: the tenant has none until it renames its own role.
         await using var host = await ApiHost.StartAsync(roles);
+        await WithoutTenantAdminAsync(host);
         var ownAuditor = await RoleAsync(host, "AUDITEUR", "audit.read");
         var ownAdmin = await RoleAsync(host, "administrateur");
 
@@ -313,6 +317,9 @@ public sealed class DefaultRolesTests(RolesDatabase roles) : IClassFixture<Roles
         using var wanted = JsonDocument.Parse(expected);
         Assert.True(JsonElement.DeepEquals(wanted.RootElement, storedJson.RootElement), $"Expected {expected}, stored {stored}.");
     }
+
+    // Every tenant's roles that a template gave, without those of WithoutTenantAdminAsync.
+    private static async Task<List<StoredRole>> TemplatedAsync(ApiHost host) => [.. (await StoredAsync(host)).Where(role => role.TemplateKey is not null)];
 
     // Every tenant's roles, read past row-level security, in a stable order.
     private static async Task<List<StoredRole>> StoredAsync(ApiHost host) =>

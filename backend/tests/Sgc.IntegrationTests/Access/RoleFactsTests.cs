@@ -40,7 +40,7 @@ public sealed class RoleFactsTests(RolesDatabase roles) : IClassFixture<RolesDat
 
         var entries = (await host.AuditEntriesAsync()).OrderBy(entry => entry.OccurredAt).Skip(before).ToList();
         Assert.Equal(["access.role.created", "access.role.changed", "access.role.deleted"], entries.Select(entry => entry.Action));
-        Assert.All(entries, entry => Assert.Equal((UserId?)admin.Id, entry.ActorUserId));
+        Assert.All(entries, entry => Assert.Equal((UserId?)host.AdminId, entry.ActorUserId));
         Assert.Equal(
             [("role", auditor.ToString(), "Auditeur"), ("role", auditor.ToString(), "Gestionnaire"), ("role", auditor.ToString(), "Gestionnaire")],
             entries.Select(entry => (entry.SubjectType, entry.SubjectId, entry.SubjectDisplay)));
@@ -58,8 +58,9 @@ public sealed class RoleFactsTests(RolesDatabase roles) : IClassFixture<RolesDat
     public async Task TenantAdminsCreation_BySgc_HasNoActor_AndListsTheCatalog_AndItsRename_ListsItBeforeAndAfter()
     {
         await using var host = await ApiHost.StartAsync(roles);
+        await WithoutTenantAdminAsync(host);
         var before = (await host.AuditEntriesAsync()).Count;
-        var tenantAdmin = await TenantAdminAsync(host);
+        var tenantAdmin = await CreateTenantAdminAsync(host);
         await using var scope = host.CreateScope(tenantId: null);
         var held = scope.ServiceProvider.GetRequiredService<PermissionCatalog>().ForRoles();
         var catalog = JsonSerializer.Serialize(held);

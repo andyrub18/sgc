@@ -101,9 +101,9 @@ keyed by the fixed ids that the realm file gives them. Nobody invites a tenant's
 
 | Account | What it can do |
 | --- | --- |
-| `admin@demo.test` | Everything (Keycloak realm role `sgc-admin`, until Phase 1 brings roles assigned in SGC) |
-| `author@demo.test` | Read only, until Phase 1 brings roles assigned in SGC |
-| `reader@demo.test` | Read only |
+| `admin@demo.test` | Everything: the API gives it the Tenant Admin role in the demo tenant when it starts, and never again once an administrator revokes it |
+| `author@demo.test` | What every user can do: read the org chart and the branding, and manage their own account. An administrator gives it more by assigning it a role in SGC |
+| `reader@demo.test` | What every user can do, like `author@demo.test` |
 | `outsider@demo.test` | An account SGC doesn't know, for checking that it can't sign in. Until Phase 1 refuses users who weren't invited, its first sign-in still creates a user, who can read like `reader@demo.test` |
 
 Keycloak sends its emails, such as password resets, to Mailpit. Open Mailpit from the dashboard to read them.
@@ -117,6 +117,7 @@ If you clear the user secrets, delete both volumes too: the database roles, the 
 Keycloak imports the realm (`deploy/keycloak/sgc-dev-realm.json`) only when the realm doesn't exist yet, so after that file changes, delete `sgc-keycloak-data`.
 If the change touches the accounts' ids, as Phase 1 did when it fixed them, delete `sgc-postgres-data` too: the database would keep
 the users keyed on Keycloak's earlier ids beside the new ones, and the org chart's import would find two users for one address.
+The API would then give Tenant Admin to neither of the two administrators, so `admin@demo.test` would only read.
 To delete both, stop the AppHost, then run `docker volume rm sgc-postgres-data sgc-keycloak-data`.
 Keycloak listens on `http://localhost:8180`.
 

@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Sgc.IntegrationTests.Persistence;
 using Sgc.Shared.Infrastructure.Persistence;
+using Sgc.Shared.Infrastructure.Security;
 
 namespace Sgc.IntegrationTests.RealHost;
 
@@ -83,6 +84,37 @@ public sealed class HostPipelineTests(RolesDatabase roles) : IClassFixture<Roles
             using var response = await host.SendAsync(endpoint.Method, endpoint.SamplePath, user: null);
             await AssertProblemAsync(response, HttpStatusCode.Unauthorized, "http.unauthorized", endpoint.Key);
             Assert.Null(response.Headers.Location);
+        }
+    }
+
+    // ADR-0028 (Phase 1 task C7): a user of the tenant with no role holds the EveryUser permissions and nothing else, so every other endpoint
+    // refuses them, at its permission check, before the CSRF and validation filters; an EveryUser one never does.
+    [Fact]
+    public async Task AUserWithNoRole_Gets403_OnEveryEndpointWhosePermissionIsntEveryUsers()
+    {
+        await using var host = await HostFactory.StartAsync(roles);
+        var catalog = host.Services.GetRequiredService<PermissionCatalog>();
+        var endpoints = HostEndpoints.Of(host).Where(endpoint => endpoint.RequiresPermission).ToList();
+        var refused = endpoints
+            .Where(endpoint => endpoint.Permissions.Any(permission => catalog.Find(permission)?.Reach != PermissionReach.EveryUser))
+            .ToList();
+        Assert.Contains(refused, endpoint => endpoint.Key == "PUT /api/v1/tenant/branding"); // Tenant
+        Assert.Contains(refused, endpoint => endpoint.Key == "POST /api/v1/organization/units/"); // OrgUnit
+        Assert.Contains(endpoints.Except(refused), endpoint => endpoint.Key == "GET /api/v1/organization/units/"); // EveryUser
+
+        foreach (var endpoint in refused)
+        {
+            using var response = await host.SendAsync(endpoint.Method, endpoint.SamplePath, TestUser.Reader(), Body(endpoint.Method, endpoint.TakesAForm));
+            await AssertProblemAsync(response, HttpStatusCode.Forbidden, "authorization.permission_missing", endpoint.Key);
+        }
+
+        foreach (var endpoint in endpoints.Except(refused))
+        {
+            using var response = await host.SendAsync(endpoint.Method, endpoint.SamplePath, TestUser.Reader(), Body(endpoint.Method, endpoint.TakesAForm));
+            var body = await response.Content.ReadAsStringAsync(Ct);
+            Assert.False(
+                response.StatusCode == HttpStatusCode.Forbidden && body.Contains("authorization.permission_missing", StringComparison.Ordinal),
+                $"{endpoint.Key}: {body}");
         }
     }
 

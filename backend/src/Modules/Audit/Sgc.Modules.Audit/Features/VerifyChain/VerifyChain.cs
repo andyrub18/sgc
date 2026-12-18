@@ -18,8 +18,7 @@ internal static class VerifyChain
 {
     public static RouteGroupBuilder MapVerifyChain(this RouteGroupBuilder audit)
     {
-        // PHASE-1: require the permission at Tenant scope (Access module). RequirePermission accepts it in any scope (ADR-0007),
-        // and the chain is the whole tenant's.
+        // The chain is the whole tenant's: the permission has Tenant reach (ADR-0028), so only an assignment at Tenant scope gives it.
         audit.MapGet("/verify", HandleAsync)
             .RequirePermission(AuditPermissions.Verify)
             .WithName("VerifyAuditChain")

@@ -1,7 +1,9 @@
+using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Sgc.IntegrationTests.Persistence;
+using Sgc.Modules.Access.Infrastructure;
 using Sgc.Modules.Identity.Domain;
 using Sgc.Modules.Identity.Infrastructure;
 using Sgc.Shared.Infrastructure.Persistence;
@@ -91,6 +93,42 @@ public sealed class DevelopmentTenantSeedingTests(RolesDatabase roles) : IClassF
         Assert.All(seeded, role => Assert.Equal(host.DemoTenantId.Value, role.Item4));
     }
 
+    // Phase 1 task C7: Access's seeder then gives the development administrator Tenant Admin at Tenant scope, with no end, with its audit fact
+    // and no actor. It does so once: a later run gives nothing once an administrator revoked it, as C3 keeps an administrator's removal.
+    [Fact]
+    public async Task TheDevelopmentAdministrator_GetsTenantAdminAtStart_WithItsFact_AndNeverAgainOnceRevoked()
+    {
+        await using var host = await HostFactory.StartAsync(roles);
+        var admin = DevelopmentUsersSeeder.Accounts.Single(account => account.Email == DevelopmentRolesSeeder.AdministratorEmail);
+        var adminId = Assert.Single(await PostgresFixture.QueryAsync(
+            host.Database.Superuser, $"SELECT id FROM identity.users WHERE subject = '{admin.Subject}'", reader => reader.GetGuid(0), Ct));
+
+        var (assignment, templateKey, tenantScope, validTo) = Assert.Single(await AdministratorAssignmentsAsync(host.Database, adminId));
+        Assert.Equal(("tenant_admin", true, (DateTimeOffset?)null), (templateKey, tenantScope, validTo));
+        var granted = Assert.Single(await RoleAssignmentEntriesAsync(host.Database, assignment, wait: true));
+        Assert.Equal(("access.role_assignment.granted", (Guid?)null), granted);
+
+        using var revoke = await host.SendAsync(HttpMethod.Post, $"/api/v1/access/role-assignments/{assignment}/revoke", TestUser.Admin());
+        Assert.Equal(HttpStatusCode.OK, revoke.StatusCode);
+        await host.TrackAsync(async () =>
+        {
+            await using var scope = host.CreateScope(host.DemoTenantId);
+            await scope.ServiceProvider.GetRequiredService<DevelopmentRolesSeeder>().SeedAsync(Ct);
+        });
+
+        var after = Assert.Single(await AdministratorAssignmentsAsync(host.Database, adminId));
+        Assert.Equal(assignment, after.Id);
+        Assert.NotNull(after.ValidTo);
+        // The only grant the log records is the first run's.
+        Assert.Equal(
+            [assignment.ToString()],
+            await PostgresFixture.QueryAsync(
+                host.Database.Superuser,
+                "SELECT subject_id FROM audit.entries WHERE action = 'access.role_assignment.granted'",
+                reader => reader.GetString(0),
+                Ct));
+    }
+
     // Every tenant's users with the development accounts' subjects, read past row-level security.
     private static async Task<List<(Guid Id, Guid TenantId, string Issuer, string Subject, string DisplayName, string Status, DateTimeOffset? LastSignedInAt)>>
         DevelopmentUsersAsync(TestDatabase database)
@@ -102,6 +140,38 @@ public sealed class DevelopmentTenantSeedingTests(RolesDatabase roles) : IClassF
             reader => (reader.GetGuid(0), reader.GetGuid(1), reader.GetString(2), reader.GetString(3), reader.GetString(4), reader.GetString(5),
                 reader.IsDBNull(6) ? (DateTimeOffset?)null : reader.GetFieldValue<DateTimeOffset>(6)),
             Ct);
+    }
+
+    // The development administrator's role assignments, read past row-level security.
+    private static async Task<List<(Guid Id, string TemplateKey, bool TenantScope, DateTimeOffset? ValidTo)>> AdministratorAssignmentsAsync(
+        TestDatabase database, Guid adminId) =>
+        await PostgresFixture.QueryAsync(
+            database.Superuser,
+            $"""
+             SELECT a.id, r.template_key, a.unit_id IS NULL, a.valid_to
+             FROM access.role_assignments a JOIN access.roles r ON r.id = a.role_id
+             WHERE a.principal_id = '{adminId}'
+             """,
+            reader => (reader.GetGuid(0), reader.GetString(1), reader.GetBoolean(2), reader.IsDBNull(3) ? (DateTimeOffset?)null : reader.GetFieldValue<DateTimeOffset>(3)),
+            Ct);
+
+    // A role assignment's audit entries, with their actors; with wait, for at most ten seconds until there is one, since a handler appends them.
+    private static async Task<List<(string Action, Guid? Actor)>> RoleAssignmentEntriesAsync(TestDatabase database, Guid assignment, bool wait)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            var entries = await PostgresFixture.QueryAsync(
+                database.Superuser,
+                $"SELECT action, actor_user_id FROM audit.entries WHERE subject_type = 'role_assignment' AND subject_id = '{assignment}'",
+                reader => (reader.GetString(0), reader.IsDBNull(1) ? (Guid?)null : reader.GetGuid(1)),
+                Ct);
+            if (entries.Count > 0 || !wait || attempt == 99)
+            {
+                return entries;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(100), Ct);
+        }
     }
 
     // The fact is appended by a handler, after the Host has started: wait for it, for at most ten seconds.

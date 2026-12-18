@@ -22,7 +22,7 @@ export const Route = createFileRoute("/_main/audit")({
 	component: AuditPage,
 });
 
-// Only a user with audit.read reads the log (sgc-admin in Phase 0), and only one with audit.verify verifies it. The API checks both again.
+// Only a user with audit.read at Tenant scope reads the log, and only one with audit.verify verifies it. The API checks both again.
 function AuditPage() {
 	const user = useSignedInUser();
 
