@@ -129,7 +129,6 @@ public sealed class AccessPermissionResolverTests(RolesDatabase roles) : IClassF
             {
                 await using var request = host.CreateScope(host.TenantId);
                 var resolver = Resolver(request);
-                var structure = request.ServiceProvider.GetRequiredService<PermissionCatalog>().Find(Structure)!;
                 var held = inForce(dates);
                 var expected = (
                     Structure: held,
@@ -141,7 +140,7 @@ public sealed class AccessPermissionResolverTests(RolesDatabase roles) : IClassF
                 var actual = (
                     Structure: await resolver.HasPermissionAsync(SignedIn(user), Structure, Ct),
                     AuditRead: await resolver.HasPermissionAsync(SignedIn(user), AuditRead, Ct),
-                    OnTheUnit: found.HoldsOn(structure, teamPath, clock.GetUtcNow()),
+                    OnTheUnit: (await resolver.FindScopeAsync(SignedIn(user), Structure, Ct)).Covers(OrgUnitResource.At(teamPath)),
                     OrganizationRead: await resolver.HasPermissionAsync(SignedIn(user), OrganizationRead, Ct));
 
                 if (actual != expected)
@@ -407,9 +406,7 @@ public sealed class AccessPermissionResolverTests(RolesDatabase roles) : IClassF
     private static async Task<bool> HoldsOnAsync(ApiHost host, UserId user, string permission, string unitPath)
     {
         await using var request = host.CreateScope(host.TenantId);
-        var definition = request.ServiceProvider.GetRequiredService<PermissionCatalog>().Find(permission)!;
-        var assignments = await Resolver(request).FindEffectiveAssignmentsAsync(SignedIn(user), Ct);
-        return assignments!.HoldsOn(definition, unitPath, request.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow());
+        return (await Resolver(request).FindScopeAsync(SignedIn(user), permission, Ct)).Covers(OrgUnitResource.At(unitPath));
     }
 
     private static async Task<IReadOnlyList<string>> ListAsync(ApiHost host, ClaimsPrincipal user)

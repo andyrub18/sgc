@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -23,7 +24,6 @@ internal static class ChangeUnit
 {
     public static RouteGroupBuilder MapChangeUnit(this RouteGroupBuilder units)
     {
-        // Task C6 checks the permission on the unit.
         units.MapPut("/{id}", HandleAsync)
             .RequirePermission(OrganizationPermissions.StructureManage)
             .WithName("ChangeOrgUnit")
@@ -39,6 +39,7 @@ internal static class ChangeUnit
         OrgUnitId id,
         ChangeUnitRequest request,
         ClaimsPrincipal user,
+        IAuthorizationService authorization,
         ITenantContext tenantContext,
         IIdentityQueries identity,
         TimeProvider clock,
@@ -54,6 +55,11 @@ internal static class ChangeUnit
         if (unit is null)
         {
             return OrganizationErrors.UnitNotFound.ToProblem();
+        }
+
+        if (await authorization.RefusalAsync(user, OrganizationPermissions.StructureManage, unit) is { } refusal)
+        {
+            return refusal.ToProblem();
         }
 
         var codeTaken = await db.IsCodeTakenAsync(request.Code, except: id, ct);

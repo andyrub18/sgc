@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Sgc.Modules.Organization.Contracts;
 using Sgc.Modules.Organization.Domain;
+using Sgc.Shared.Infrastructure.Security;
 using Sgc.Shared.Kernel;
 
 namespace Sgc.Modules.Organization.Infrastructure;
@@ -39,4 +40,35 @@ internal static class OrgChartQueries
             WHERE tenant_id = {tenant.Value}
               AND path <@ (SELECT path FROM organization.org_units WHERE tenant_id = {tenant.Value} AND id = {top.Value})
             """).AsNoTracking();
+
+    /// <summary>
+    /// The units <paramref name="scope"/> covers (ADR-0007; Phase 1 task C6), archived ones too, as <see cref="PermissionScope.Covers"/> decides it:
+    /// every unit for the tenant, none for no scope, otherwise <c>path &lt;@ ANY(@subtrees) OR path = ANY(@units)</c>, which the GiST index answers.
+    /// A read nests it to tell, row by row in SQL, what the user may do on each unit.
+    /// </summary>
+    /// <param name="db">The module's context.</param>
+    /// <param name="tenant">The tenant, matched as well as row-level security and the query filter match it, as in <see cref="Subtree"/>.</param>
+    /// <param name="scope">Where the user holds a permission.</param>
+    public static IQueryable<OrgUnit> UnitsWithin(this OrganizationDbContext db, TenantId tenant, PermissionScope scope)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        if (scope.IsTenantWide)
+        {
+            return db.OrgUnits.AsNoTracking();
+        }
+
+        if (scope.IsNone)
+        {
+            return db.OrgUnits.AsNoTracking().Where(_ => false);
+        }
+
+        string[] subtrees = [.. scope.Subtrees];
+        string[] units = [.. scope.Units];
+        return db.OrgUnits.FromSql(
+            $"""
+            SELECT * FROM organization.org_units
+            WHERE tenant_id = {tenant.Value}
+              AND (path <@ ANY ({subtrees}::ltree[]) OR path = ANY ({units}::ltree[]))
+            """).AsNoTracking();
+    }
 }

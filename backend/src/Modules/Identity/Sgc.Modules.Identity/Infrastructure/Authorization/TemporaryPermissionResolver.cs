@@ -10,6 +10,7 @@ namespace Sgc.Modules.Identity.Infrastructure.Authorization;
 /// <item>a user with the Keycloak realm role <c>sgc-admin</c> holds every permission;</item>
 /// <item>every signed-in user holds the catalog's EveryUser permissions (ADR-0028), as Access's resolver will (C5), and no other.</item>
 /// </list>
+/// What a user holds, they hold at Tenant scope: everywhere, every org unit and the top level (C6).
 /// </summary>
 /// <remarks>
 /// <para>The role comes from the ID token's <c>roles</c> claim, kept in the session, so a change in Keycloak counts from the next sign-in.
@@ -28,10 +29,7 @@ internal sealed class TemporaryPermissionResolver(PermissionCatalog catalog) : I
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(permission);
 
-        var granted = user.Identity?.IsAuthenticated == true
-            && (user.IsInRole(AdminRole) || catalog.Find(permission)?.Reach == PermissionReach.EveryUser);
-
-        return ValueTask.FromResult(granted);
+        return ValueTask.FromResult(Holds(user, permission));
     }
 
     /// <inheritdoc />
@@ -46,4 +44,17 @@ internal sealed class TemporaryPermissionResolver(PermissionCatalog catalog) : I
 
         return ValueTask.FromResult(held);
     }
+
+    /// <inheritdoc />
+    /// <remarks>No role has a scope in Phase 0: a permission is held at Tenant scope, or not at all.</remarks>
+    public ValueTask<PermissionScope> FindScopeAsync(ClaimsPrincipal user, string permission, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        ArgumentNullException.ThrowIfNull(permission);
+
+        return ValueTask.FromResult(Holds(user, permission) ? PermissionScope.Tenant : PermissionScope.None);
+    }
+
+    private bool Holds(ClaimsPrincipal user, string permission) =>
+        user.Identity?.IsAuthenticated == true && (user.IsInRole(AdminRole) || catalog.Find(permission)?.Reach == PermissionReach.EveryUser);
 }

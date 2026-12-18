@@ -20,7 +20,7 @@ public static partial class PermissionAuthorization
     /// <remarks>
     /// It's authorization metadata, not an endpoint filter (C4): the authorization middleware checks it before the API group's CSRF and validation filters,
     /// so a caller without the permission never gets a 400 with field codes. The check is coarse: the permission in any scope.
-    /// A handler checks a resource's scope through <c>IAuthorizationService</c> (ADR-0007).
+    /// A handler checks a resource's scope through <see cref="ResourceAuthorization.AuthorizeOnUnitAsync"/> (ADR-0007).
     /// </remarks>
     /// <param name="builder">An endpoint, or a group: every endpoint in it then requires the permission.</param>
     /// <param name="permission">A permission constant from a module's Contracts, <c>&lt;module&gt;.&lt;resource&gt;.&lt;action&gt;</c> in lowercase,
@@ -124,7 +124,7 @@ public static partial class PermissionAuthorization
     private static void AddPermissionCatalog(IServiceCollection services) =>
         services.TryAddSingleton(provider => new PermissionCatalog(provider.GetServices<PermissionRegistration>()));
 
-    private static void ThrowIfNotAPermission(string? permission, string parameterName)
+    internal static void ThrowIfNotAPermission(string? permission, string parameterName)
     {
         if (permission is null || !PermissionName().IsMatch(permission))
         {

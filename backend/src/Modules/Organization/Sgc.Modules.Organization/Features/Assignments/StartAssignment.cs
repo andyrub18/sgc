@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -24,7 +25,6 @@ internal static class StartAssignment
 {
     public static RouteGroupBuilder MapStartAssignment(this RouteGroupBuilder positions)
     {
-        // Task C6 checks the permission on the position's unit.
         positions.MapPost("/{id}/assignments", HandleAsync)
             .RequirePermission(OrganizationPermissions.AssignmentsManage)
             .WithName("StartAssignment")
@@ -40,6 +40,7 @@ internal static class StartAssignment
         PositionId id,
         StartAssignmentRequest request,
         ClaimsPrincipal user,
+        IAuthorizationService authorization,
         ITenantContext tenantContext,
         IIdentityQueries identity,
         TimeProvider clock,
@@ -68,7 +69,19 @@ internal static class StartAssignment
 
         var unit = await db.OrgUnits.SingleAsync(candidate => candidate.Id == position.UnitId, ct);
         var now = clock.GetUtcNow();
-        var held = await db.HeldPositionsAsync(holder.Id, Assignment.Instant(request.StartsAt ?? now), ct);
+        var start = Assignment.Instant(request.StartsAt ?? now);
+        var held = await db.HeldPositionsAsync(holder.Id, start, ct);
+
+        // The permission on the position's unit (C6), and, when it replaces the user's primary assignment, which it ends,
+        // on that position's unit too, as a move needs both parents (project owner, 2026-12-18).
+        IEnumerable<OrgUnit> replacedUnits = request is { Kind: AssignmentKind.Primary, ReplacePrimary: true }
+            ? Assignment.OverlappingPrimaries(held, start, request.EndsAt is { } endsAt ? Assignment.Instant(endsAt) : null).Select(other => other.Unit)
+            : [];
+        if (await authorization.RefusalAsync(user, OrganizationPermissions.AssignmentsManage, [unit, .. replacedUnits]) is { } refusal)
+        {
+            return refusal.ToProblem();
+        }
+
         var started = Assignment.Start(
             position, unit, holder.Id, holder.DisplayName, holder.IsDeactivated, request.Kind, request.StartsAt, request.EndsAt, request.ReplacePrimary,
             held, userId, now);

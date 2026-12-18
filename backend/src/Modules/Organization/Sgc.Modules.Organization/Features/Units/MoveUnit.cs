@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -23,7 +24,6 @@ internal static class MoveUnit
 {
     public static RouteGroupBuilder MapMoveUnit(this RouteGroupBuilder units)
     {
-        // Task C6 checks the permission on both parents, and at Tenant scope for a move to the top.
         // A move changes paths, so saving it bumps Organization's authz version (OrganizationDbContext, task B6).
         units.MapPost("/{id}/move", HandleAsync)
             .RequirePermission(OrganizationPermissions.StructureManage)
@@ -40,6 +40,7 @@ internal static class MoveUnit
         OrgUnitId id,
         MoveUnitRequest request,
         ClaimsPrincipal user,
+        IAuthorizationService authorization,
         ITenantContext tenantContext,
         IIdentityQueries identity,
         TimeProvider clock,
@@ -72,6 +73,12 @@ internal static class MoveUnit
         var currentParent = unit.ParentId is { } currentParentId
             ? await db.OrgUnits.SingleAsync(candidate => candidate.Id == currentParentId, ct)
             : null;
+
+        // The permission on both parents, and at Tenant scope for a move from or to the top (C6).
+        if (await authorization.RefusalAsync(user, OrganizationPermissions.StructureManage, currentParent, newParent) is { } refusal)
+        {
+            return refusal.ToProblem();
+        }
 
         var from = unit.Path;
         if (unit.MoveUnder(newParent, currentParent, userId, clock.GetUtcNow()).Error is { } error)

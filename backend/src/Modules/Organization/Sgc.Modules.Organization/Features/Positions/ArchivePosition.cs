@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -24,7 +25,6 @@ internal static class ArchivePosition
 {
     public static RouteGroupBuilder MapArchivePosition(this RouteGroupBuilder positions)
     {
-        // Task C6 checks the permission on the position's unit.
         positions.MapPost("/{id}/archive", HandleAsync)
             .RequirePermission(OrganizationPermissions.StructureManage)
             .WithName("ArchivePosition")
@@ -39,6 +39,7 @@ internal static class ArchivePosition
     private static async Task<Results<Ok<PositionResponse>, ProblemHttpResult>> HandleAsync(
         PositionId id,
         ClaimsPrincipal user,
+        IAuthorizationService authorization,
         ITenantContext tenantContext,
         IIdentityQueries identity,
         TimeProvider clock,
@@ -57,6 +58,11 @@ internal static class ArchivePosition
         }
 
         var unit = await db.OrgUnits.SingleAsync(candidate => candidate.Id == position.UnitId, ct);
+        if (await authorization.RefusalAsync(user, OrganizationPermissions.StructureManage, unit) is { } refusal)
+        {
+            return refusal.ToProblem();
+        }
+
         var now = clock.GetUtcNow();
         var hasHolder = await db.HasHolderAsync(id, now, ct);
         var hasActiveReport = await db.HasActiveReportAsync(id, ct);

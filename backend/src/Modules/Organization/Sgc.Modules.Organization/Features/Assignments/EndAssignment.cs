@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -23,7 +24,6 @@ internal static class EndAssignment
 {
     public static RouteGroupBuilder MapEndAssignment(this RouteGroupBuilder assignments)
     {
-        // Task C6 checks the permission on the position's unit.
         assignments.MapPost("/{id}/end", HandleAsync)
             .RequirePermission(OrganizationPermissions.AssignmentsManage)
             .WithName("EndAssignment")
@@ -39,6 +39,7 @@ internal static class EndAssignment
         AssignmentId id,
         EndAssignmentRequest? request,
         ClaimsPrincipal user,
+        IAuthorizationService authorization,
         ITenantContext tenantContext,
         IIdentityQueries identity,
         TimeProvider clock,
@@ -58,6 +59,11 @@ internal static class EndAssignment
 
         var position = await db.Positions.SingleAsync(candidate => candidate.Id == assignment.PositionId, ct);
         var unit = await db.OrgUnits.SingleAsync(candidate => candidate.Id == position.UnitId, ct);
+        if (await authorization.RefusalAsync(user, OrganizationPermissions.AssignmentsManage, unit) is { } refusal)
+        {
+            return refusal.ToProblem();
+        }
+
 
         // Users are never deleted, so the name is there; the id stands in for it rather than keep the assignment from ending.
         var userName = await identity.FindDisplayNameAsync(assignment.UserId, ct) ?? assignment.UserId.ToString();

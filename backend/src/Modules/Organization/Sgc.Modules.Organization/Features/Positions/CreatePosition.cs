@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -23,7 +24,6 @@ internal static class CreatePosition
 {
     public static RouteGroupBuilder MapCreatePosition(this RouteGroupBuilder positions)
     {
-        // Task C6 checks the permission on the unit.
         positions.MapPost("/", HandleAsync)
             .RequirePermission(OrganizationPermissions.StructureManage)
             .WithName("CreatePosition")
@@ -38,6 +38,7 @@ internal static class CreatePosition
     private static async Task<Results<Created<PositionResponse>, ProblemHttpResult>> HandleAsync(
         CreatePositionRequest request,
         ClaimsPrincipal user,
+        IAuthorizationService authorization,
         ITenantContext tenantContext,
         IIdentityQueries identity,
         TimeProvider clock,
@@ -54,6 +55,11 @@ internal static class CreatePosition
         if (unit is null)
         {
             return OrganizationErrors.UnitNotFound.ToProblem();
+        }
+
+        if (await authorization.RefusalAsync(user, OrganizationPermissions.StructureManage, unit) is { } refusal)
+        {
+            return refusal.ToProblem();
         }
 
         Position? reportsTo = null;

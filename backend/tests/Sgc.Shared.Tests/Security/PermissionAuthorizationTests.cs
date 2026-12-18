@@ -10,10 +10,12 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Sgc.Shared.Infrastructure.Http;
 using Sgc.Shared.Infrastructure.Security;
 using Sgc.Shared.Infrastructure.Validation;
+using Sgc.Shared.Kernel;
 using Sgc.Shared.Tests.Http;
 
 namespace Sgc.Shared.Tests.Security;
@@ -153,18 +155,100 @@ public sealed class PermissionAuthorizationTests
     }
 
     [Fact]
-    public async Task TheHandler_DecidesTheEndpointsCheck_ButNotAResourcesCheck()
+    public async Task TheHandler_DecidesTheEndpointsCheck_ButNotAnotherResourcesCheck()
     {
-        var handler = new PermissionAuthorizationHandler(new GrantingResolver());
-        var user = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "1")], "Test"));
+        var handler = new PermissionAuthorizationHandler(new GrantingResolver(), NullLogger<PermissionAuthorizationHandler>.Instance);
 
         // ADR-0007: a handler's check on a resource (a document, in Phase 2) needs a scope-aware handler. Holding the permission somewhere isn't enough.
         foreach (var (resource, expected) in new (object?, bool)[] { (null, true), (new DefaultHttpContext(), true), (new object(), false) })
         {
-            var context = new AuthorizationHandlerContext([new PermissionRequirement(Manage)], user, resource);
+            var context = new AuthorizationHandlerContext([new PermissionRequirement(Manage)], SignedIn(), resource);
             await handler.HandleAsync(context);
             Assert.Equal(expected, context.HasSucceeded);
         }
+    }
+
+    [Theory]
+    [InlineData("a.b", true)]
+    [InlineData("a.b.d", true)]
+    [InlineData("a.b.d.e", true)]
+    [InlineData("a.c", true)]
+    [InlineData("a.c.e", false)]
+    [InlineData("a", false)]
+    [InlineData("a.bd", false)]
+    [InlineData("f", false)]
+    [InlineData(null, false)]
+    public async Task OnAnOrgUnit_TheHandlerGrants_WhereTheUsersScopeCoversIt(string? path, bool expected)
+    {
+        // Phase 1 task C6: a unit with its sub-units, and a unit alone. Only the whole tenant covers the top level (null).
+        var handler = new PermissionAuthorizationHandler(new ScopedResolver(PermissionScope.OnUnits(["a.b"], ["a.c"])), NullLogger<PermissionAuthorizationHandler>.Instance);
+        var context = new AuthorizationHandlerContext([new PermissionRequirement(Manage)], SignedIn(), Unit(path));
+
+        await handler.HandleAsync(context);
+
+        Assert.Equal(expected, context.HasSucceeded);
+    }
+
+    [Fact]
+    public async Task OnAnOrgUnit_TheHandlerGrantsNothing_ToAUserWhoIsntSignedIn()
+    {
+        var handler = new PermissionAuthorizationHandler(new ScopedResolver(PermissionScope.Tenant), NullLogger<PermissionAuthorizationHandler>.Instance);
+        var context = new AuthorizationHandlerContext([new PermissionRequirement(Manage)], new ClaimsPrincipal(new ClaimsIdentity()), OrgUnitResource.At("a"));
+
+        await handler.HandleAsync(context);
+
+        Assert.False(context.HasSucceeded);
+    }
+
+    [Theory]
+    [InlineData("none", "a.b", "NotHeld")]
+    [InlineData("branch", null, "TenantScopeRequired")]
+    [InlineData("branch", "a.c", "OutsideScope")]
+    public async Task ARefusalOnAnOrgUnit_IsLogged_WithItsReason(string scope, string? path, string reason)
+    {
+        // ADR-0007: a denial on a resource is logged for support, and not audited. Ids only: the path is the units' ids.
+        var logger = new RecordingLogger();
+        var handler = new PermissionAuthorizationHandler(
+            new ScopedResolver(scope == "none" ? PermissionScope.None : PermissionScope.OnUnits(["a.b"], [])), logger);
+
+        await handler.HandleAsync(new AuthorizationHandlerContext([new PermissionRequirement(Manage)], SignedIn(), Unit(path)));
+
+        var (level, message) = Assert.Single(logger.Records);
+        Assert.Equal(LogLevel.Information, level);
+        Assert.Equal($"Request refused: the user lacks the permission {Manage} on the org unit {path ?? "(top level)"} ({reason})", message);
+    }
+
+    [Fact]
+    public async Task AGrantOnAnOrgUnit_IsntLogged()
+    {
+        var logger = new RecordingLogger();
+        var handler = new PermissionAuthorizationHandler(new ScopedResolver(PermissionScope.Tenant), logger);
+
+        await handler.HandleAsync(new AuthorizationHandlerContext([new PermissionRequirement(Manage)], SignedIn(), OrgUnitResource.TopLevel));
+
+        Assert.Empty(logger.Records);
+    }
+
+    [Fact]
+    public async Task AuthorizeOnUnit_AsksTheRegisteredResolversScope_AndRefusesWithTheEndpointChecksCode()
+    {
+        await using var provider = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton(PermissionScope.OnUnits(["a.b"], []))
+            .AddPermissionAuthorization<ScopedResolver>()
+            .BuildServiceProvider();
+        await using var request = provider.CreateAsyncScope();
+        var authorization = request.ServiceProvider.GetRequiredService<IAuthorizationService>();
+
+        var allowed = await authorization.AuthorizeOnUnitAsync(SignedIn(), Manage, OrgUnitResource.At("a.b.c"));
+        var refused = await authorization.AuthorizeOnUnitAsync(SignedIn(), Manage, OrgUnitResource.At("a.c"));
+        var anonymous = await authorization.AuthorizeOnUnitAsync(new ClaimsPrincipal(), Manage, OrgUnitResource.At("a.b"));
+
+        Assert.True(allowed.IsSuccess);
+        Assert.Equal("authorization.permission_missing", refused.Error?.Code);
+        Assert.Equal(ErrorKind.Forbidden, refused.Error?.Kind);
+        Assert.Equal("authorization.permission_missing", anonymous.Error?.Code);
+        await Assert.ThrowsAsync<ArgumentException>(() => authorization.AuthorizeOnUnitAsync(SignedIn(), "Not a permission", OrgUnitResource.At("a")));
     }
 
     [Theory]
@@ -196,6 +280,10 @@ public sealed class PermissionAuthorizationTests
         Assert.Equal(permission, Assert.Single(policy.Requirements.OfType<PermissionRequirement>()).Permission);
         Assert.Single(policy.Requirements.OfType<DenyAnonymousAuthorizationRequirement>());
     }
+
+    private static ClaimsPrincipal SignedIn() => new(new ClaimsIdentity([new Claim("sub", "1")], "Test"));
+
+    private static OrgUnitResource Unit(string? path) => path is null ? OrgUnitResource.TopLevel : OrgUnitResource.At(path);
 
     private static HttpRequestMessage Request(HttpMethod method, string path, string[]? permissions, bool csrf = true, object? body = null)
     {
@@ -285,6 +373,29 @@ public sealed class PermissionAuthorizationTests
         }
     }
 
+    /// <summary>Holds every permission in one scope, as the registered resolver would say it.</summary>
+    private sealed class ScopedResolver(PermissionScope scope) : IPermissionResolver
+    {
+        public ValueTask<bool> HasPermissionAsync(ClaimsPrincipal user, string permission, CancellationToken ct) => ValueTask.FromResult(!scope.IsNone);
+
+        public ValueTask<IReadOnlyList<string>> ListPermissionsAsync(ClaimsPrincipal user, CancellationToken ct) => throw new NotSupportedException();
+
+        public ValueTask<PermissionScope> FindScopeAsync(ClaimsPrincipal user, string permission, CancellationToken ct) => ValueTask.FromResult(scope);
+    }
+
+    private sealed class RecordingLogger : ILogger<PermissionAuthorizationHandler>
+    {
+        public List<(LogLevel Level, string Message)> Records { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Records.Add((logLevel, formatter(state, exception)));
+    }
+
     private sealed class ResolverCalls
     {
         public List<(RecordingResolver Resolver, string UserPermissions, string Permission, bool Granted)> Calls { get; } = [];
@@ -295,6 +406,8 @@ public sealed class PermissionAuthorizationTests
         public ValueTask<bool> HasPermissionAsync(ClaimsPrincipal user, string permission, CancellationToken ct) => ValueTask.FromResult(true);
 
         public ValueTask<IReadOnlyList<string>> ListPermissionsAsync(ClaimsPrincipal user, CancellationToken ct) => throw new NotSupportedException();
+
+        public ValueTask<PermissionScope> FindScopeAsync(ClaimsPrincipal user, string permission, CancellationToken ct) => throw new NotSupportedException();
     }
 
     /// <summary>Grants the permissions the user's claims list, and records each call.</summary>
@@ -313,5 +426,7 @@ public sealed class PermissionAuthorizationTests
         }
 
         public ValueTask<IReadOnlyList<string>> ListPermissionsAsync(ClaimsPrincipal user, CancellationToken ct) => throw new NotSupportedException();
+
+        public ValueTask<PermissionScope> FindScopeAsync(ClaimsPrincipal user, string permission, CancellationToken ct) => throw new NotSupportedException();
     }
 }

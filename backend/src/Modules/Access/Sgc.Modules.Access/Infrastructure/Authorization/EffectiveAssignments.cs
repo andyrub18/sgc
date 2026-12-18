@@ -38,20 +38,24 @@ internal sealed record EffectiveAssignments(IReadOnlyList<EffectiveAssignment> A
     }
 
     /// <summary>
-    /// Whether the assignments give <paramref name="permission"/> on the org unit at <paramref name="unitPath"/> at <paramref name="now"/>
-    /// (ADR-0007), for a resource check (task C6): an OrgUnit permission needs an assignment whose scope covers the unit. A Tenant permission,
-    /// whose resources belong to no unit, needs one at Tenant scope, and an EveryUser one is always held, as at an endpoint.
+    /// Where the assignments give <paramref name="permission"/> at <paramref name="now"/> (ADR-0007; Phase 1 task C6), for a resource check and SQL:
+    /// an OrgUnit permission where the assignments in force that give it reach, the whole tenant if one is at Tenant scope;
+    /// a Tenant one at Tenant scope or nowhere, as <see cref="Holds"/> says; an EveryUser one everywhere.
     /// </summary>
-    /// <param name="permission">The permission.</param>
-    /// <param name="unitPath">The unit's path, as <c>IOrganizationQueries</c> writes it.</param>
-    /// <param name="now">The instant of the check.</param>
-    public bool HoldsOn(PermissionDefinition permission, string unitPath, DateTimeOffset now)
+    public PermissionScope ScopeOf(PermissionDefinition permission, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(permission);
-        ArgumentNullException.ThrowIfNull(unitPath);
-        return permission.Reach == PermissionReach.OrgUnit
-            ? Assignments.Any(assignment => assignment.IsCurrentAt(now) && assignment.Gives(permission.Name) && assignment.Covers(unitPath))
-            : Holds(permission, now);
+        if (permission.Reach != PermissionReach.OrgUnit)
+        {
+            return Holds(permission, now) ? PermissionScope.Tenant : PermissionScope.None;
+        }
+
+        var giving = Assignments.Where(assignment => assignment.IsCurrentAt(now) && assignment.Gives(permission.Name)).ToList();
+        return giving.Any(assignment => assignment.IsTenantWide)
+            ? PermissionScope.Tenant
+            : PermissionScope.OnUnits(
+                giving.Where(assignment => assignment.IncludeSubUnits).Select(assignment => assignment.ScopePath!),
+                giving.Where(assignment => !assignment.IncludeSubUnits).Select(assignment => assignment.ScopePath!));
     }
 
     /// <summary>The permissions of <paramref name="catalog"/> that <see cref="Holds"/> grants at <paramref name="now"/>, in the catalog's ordinal order.</summary>
@@ -82,18 +86,6 @@ internal sealed record EffectiveAssignment(IReadOnlyList<string>? Permissions, s
 
     /// <summary>Whether its role gives <paramref name="permission"/>. Names are compared exactly, case included.</summary>
     public bool Gives(string permission) => Permissions is null || Permissions.Contains(permission, StringComparer.Ordinal);
-
-    /// <summary>
-    /// Whether its scope covers the unit at <paramref name="unitPath"/>: the tenant covers every unit, a unit itself, and its sub-units when
-    /// <see cref="IncludeSubUnits"/>. A unit lies within another when its path starts with the other's followed by a dot (<c>IOrganizationQueries</c>).
-    /// </summary>
-    public bool Covers(string unitPath) =>
-        ScopePath is null
-        || string.Equals(unitPath, ScopePath, StringComparison.Ordinal)
-        || (IncludeSubUnits
-            && unitPath.Length > ScopePath.Length
-            && unitPath[ScopePath.Length] == '.'
-            && unitPath.StartsWith(ScopePath, StringComparison.Ordinal));
 
     /// <summary>
     /// What a role assignment made to a position gives one of its holders: the role's permissions while both run, from the later start to the

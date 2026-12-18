@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -23,7 +24,6 @@ internal static class CreateUnit
 {
     public static RouteGroupBuilder MapCreateUnit(this RouteGroupBuilder units)
     {
-        // Task C6 checks the permission on the parent, and at Tenant scope for a top-level unit.
         units.MapPost("/", HandleAsync)
             .RequirePermission(OrganizationPermissions.StructureManage)
             .WithName("CreateOrgUnit")
@@ -38,6 +38,7 @@ internal static class CreateUnit
     private static async Task<Results<Created<OrgUnitResponse>, ProblemHttpResult>> HandleAsync(
         CreateUnitRequest request,
         ClaimsPrincipal user,
+        IAuthorizationService authorization,
         ITenantContext tenantContext,
         IIdentityQueries identity,
         TimeProvider clock,
@@ -59,6 +60,12 @@ internal static class CreateUnit
             {
                 return OrganizationErrors.ParentNotFound.ToProblem();
             }
+        }
+
+        // The permission on the parent, or at Tenant scope for a top-level unit (C6).
+        if (await authorization.RefusalAsync(user, OrganizationPermissions.StructureManage, parent) is { } refusal)
+        {
+            return refusal.ToProblem();
         }
 
         var codeTaken = await db.IsCodeTakenAsync(request.Code, except: null, ct);

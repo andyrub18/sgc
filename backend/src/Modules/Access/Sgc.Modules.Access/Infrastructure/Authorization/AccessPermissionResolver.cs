@@ -16,7 +16,7 @@ namespace Sgc.Modules.Access.Infrastructure.Authorization;
 /// <list type="bullet">
 /// <item>An EveryUser permission is held by every signed-in user whom the tenant has and who isn't deactivated. Such a user who isn't holds nothing.</item>
 /// <item>A Tenant permission needs a role assignment in force at Tenant scope, and an OrgUnit one a role assignment in force in any scope:
-/// the handler then checks the resource (task C6). Tenant Admin holds every permission of the catalog.</item>
+/// the handler then checks the resource (task C6) against <see cref="FindScopeAsync"/>. Tenant Admin holds every permission of the catalog.</item>
 /// <item>A permission outside the catalog is no one's: the Host's build refuses an endpoint that requires one.</item>
 /// </list>
 /// <para>
@@ -70,6 +70,16 @@ internal sealed class AccessPermissionResolver(
         ArgumentNullException.ThrowIfNull(user);
 
         return await FindEffectiveAssignmentsAsync(user, ct) is { } assignments ? assignments.HeldPermissions(catalog, clock.GetUtcNow()) : [];
+    }
+
+    public async ValueTask<PermissionScope> FindScopeAsync(ClaimsPrincipal user, string permission, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        ArgumentNullException.ThrowIfNull(permission);
+
+        return catalog.Find(permission) is { } definition && await FindEffectiveAssignmentsAsync(user, ct) is { } assignments
+            ? assignments.ScopeOf(definition, clock.GetUtcNow())
+            : PermissionScope.None;
     }
 
     /// <summary>

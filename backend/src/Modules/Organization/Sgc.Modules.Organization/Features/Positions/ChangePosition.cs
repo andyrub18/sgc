@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -24,7 +25,6 @@ internal static class ChangePosition
 {
     public static RouteGroupBuilder MapChangePosition(this RouteGroupBuilder positions)
     {
-        // Task C6 checks the permission on the position's unit, and on the new one when it moves.
         positions.MapPut("/{id}", HandleAsync)
             .RequirePermission(OrganizationPermissions.StructureManage)
             .WithName("ChangePosition")
@@ -40,6 +40,7 @@ internal static class ChangePosition
         PositionId id,
         ChangePositionRequest request,
         ClaimsPrincipal user,
+        IAuthorizationService authorization,
         ITenantContext tenantContext,
         IIdentityQueries identity,
         TimeProvider clock,
@@ -80,6 +81,12 @@ internal static class ChangePosition
         var currentReportsTo = position.ReportsToId is { } currentReportsToId
             ? await db.Positions.SingleAsync(candidate => candidate.Id == currentReportsToId, ct)
             : null;
+
+        // The permission on the position's unit, and on the new one when it moves (C6).
+        if (await authorization.RefusalAsync(user, OrganizationPermissions.StructureManage, currentUnit, newUnit) is { } refusal)
+        {
+            return refusal.ToProblem();
+        }
 
         // The chain is read only when the reporting line changes: it's what a cycle would go through.
         IReadOnlyCollection<PositionId> newReportsToChain = newReportsTo is not null && newReportsTo.Id != position.ReportsToId

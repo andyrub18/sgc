@@ -445,23 +445,38 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   before the save that bumps the version, it would cache uncommitted paths under the committed version.
   `EffectiveAssignments.HoldsOn` decides on a unit's path, for C6. `Microsoft.Extensions.Caching.Hybrid` 10.11.1 (MIT, about 100 KB, nothing transitive
   that .NET 10 doesn't ship): 11.x would bring 11.0 copies of the framework's `Microsoft.Extensions.*`. The resolver isn't registered in the Host yet (C7).*
-- [ ] **C6 Resource checks and scope filters, applied to Organization.**
-  - A handler calls `IAuthorizationService.AuthorizeAsync(user, resource, permission)` with an org unit's path.
-    The requirement and resource types are shared, and Access registers the handler.
-  - `IAccessQueries` gives the paths where a user holds a permission, for `unit_path <@ ANY(@paths)` in SQL (ADR-0007).
-    C5's cached assignments hold them: `AccessPermissionResolver.FindEffectiveAssignmentsAsync`, and `EffectiveAssignments.HoldsOn` for one unit.
+- [x] **C6 Resource checks and scope filters, applied to Organization.**
+  - A handler calls `IAuthorizationService` with an org unit's path and a permission. The requirement and resource types are shared, and so is the handler:
+    it asks the registered `IPermissionResolver`, which Access's replaces in C7 (project owner, 2026-12-18). Organization needs no reference to Access,
+    and with Access's resolver the resource checks reuse the read of the endpoint's check (C5).
+  - `IPermissionResolver` gives where a user holds a permission, for `unit_path <@ ANY(@paths)` in SQL (ADR-0007). Access's resolver answers from C5's
+    cached assignments; the Phase 0 resolver answers "the whole tenant" for what it grants.
   - Organization's writes check the unit: its parent for a new unit, both parents for a move, both units for a position that changes unit,
-    the position's unit for an assignment. A top-level unit needs the permission at Tenant scope.
+    the position's unit for an assignment. A top-level unit needs the permission at Tenant scope. Starting a primary assignment that replaces
+    the user's current one also needs the permission on that position's unit, as a move needs both parents (project owner, 2026-12-18).
   - `GET /units` tells, for each unit, whether the user may manage its structure and its assignments, computed in SQL.
   - A denial on a resource is logged with its reason, and not audited (ADR-0007).
   - **Done when:** a user with a role on one branch changes that branch and its sub-units, and gets 403 on a sibling.
   - **Tests:** the above for each write; the flags of `GET /units` match what the writes allow; the denial's log entry.
+
+  *Done: `IPermissionResolver.FindScopeAsync` gives a `PermissionScope`: the whole tenant, nowhere, or units' paths, those covered with their sub-units
+  and those covered alone. A handler calls `AuthorizeOnUnitAsync(user, permission, OrgUnitResource)`, with a unit's path or the top level, and the shared
+  handler decides with `PermissionScope.Covers`, which matches ltree's `<@`: one scope serves the checks and the SQL, so the two can't disagree.
+  A refusal is the endpoint check's own 403, `authorization.permission_missing`, whose message ("You don't have permission to do this") fits it,
+  so no string is added. It's logged at Information with the permission, the unit's path (ids only) and the reason: `NotHeld`, `TenantScopeRequired`
+  or `OutsideScope`. Each write checks after its 404s, before the domain's rules and its first write, under the structure lock. A move checks the unit's
+  current parent and its new one, the top level standing for no parent, so moving a unit from or to the top needs Tenant scope. `GET /units` adds
+  `canManageStructure` and `canManageAssignments` to each unit and `canManageTopLevel` to the tree, in the same statement: each flag is an `EXISTS`
+  on the units the scope covers (`path <@ ANY(@subtrees) OR path = ANY(@units)`). `EffectiveAssignments.HoldsOn` became `ScopeOf`.
+  The tests run Access's resolver for users of the tenant and keep Phase 0's for `TestUser.Admin()`, which sets them up (`AdminOrAccessResolver`, which C7 deletes).*
 - [ ] **C7 Switch over.** The Host registers Access's resolver. `TemporaryPermissionResolver` is deleted, with its tests and the five `PHASE-1` markers in `backend/src`.
   - Register `AccessPermissionResolver` once per request, with `IPermissionResolver` forwarded to it, so that C6's resource checks reuse the read
     the endpoint's check made before the handler wrote (C5). `AddPermissionAuthorization<T>` registers the type as `IPermissionResolver` only.
   - The three endpoints marked for Tenant scope (`UpdateBranding`, `ListAuditEntries`, `VerifyChain`) need nothing more: their permissions' reach does it.
   - The dev realm loses the `sgc-admin` role, and nothing reads the `roles` claim. Access's seeder gives `admin@demo.test` Tenant Admin at Tenant scope (needs D1).
-  - `ApiHost` runs the real Access module: `TestUser.Admin()` holds Tenant Admin through a role assignment, `TestUser.Reader()` has no role. Its `PHASE-1` marker goes.
+  - `ApiHost` runs the real Access module: `TestUser.Admin()` holds Tenant Admin through a role assignment, `TestUser.Reader()` has no role. Its `PHASE-1` marker goes,
+    and so does C6's `AdminOrAccessResolver` (tests).
+  - With Access's resolver, `TestUser.Reader()` must be a user of the tenant to hold the EveryUser permissions: a test user the tenant doesn't have holds nothing (found with C6).
   - `.claude/rules/backend.md` describes the reach, the resolver and the resource check. The README's accounts table says what each account can do now.
     Comments that explain Phase 0's rule by `sgc-admin` are rewritten.
   - **Done when:** `git grep -P "PHASE-1|TemporaryPermissionResolver|sgc-admin(?!-api)" -- . ':!docs'` finds nothing, and Phase 0's exit demo still passes.
