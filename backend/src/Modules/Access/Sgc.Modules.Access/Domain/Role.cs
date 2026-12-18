@@ -278,16 +278,22 @@ internal sealed class Role : AggregateRoot, ITenantOwned
     }
 
     /// <summary>
-    /// Raises <see cref="RoleDeleted"/>, before the handler removes the role. Tenant Admin can't be deleted.
-    /// Task C4 also refuses a role that has role assignments.
+    /// Raises <see cref="RoleDeleted"/>, before the handler removes the role. Tenant Admin can't be deleted, nor can a role that a role assignment
+    /// points to, ended and revoked ones included (task C4; owner's decision, 2026-12-16).
     /// </summary>
+    /// <param name="hasAssignments">Whether a role assignment points to it, which the handler reads under the tenant's roles lock.</param>
     /// <param name="deletedBy">The user who deletes it.</param>
     /// <param name="deletedAt">When they delete it.</param>
-    public Result Delete(UserId deletedBy, DateTimeOffset deletedAt)
+    public Result Delete(bool hasAssignments, UserId deletedBy, DateTimeOffset deletedAt)
     {
         if (IsBuiltIn)
         {
             return AccessErrors.RoleNotDeletable;
+        }
+
+        if (hasAssignments)
+        {
+            return AccessErrors.RoleHasAssignments;
         }
 
         Raise(new RoleDeleted(Id, new RoleDetails(Name, Description, Permissions), TemplateKey, deletedBy, deletedAt));

@@ -374,6 +374,7 @@
         "type": "Project",
         "dependencies": {
           "Sgc.Modules.Audit.Contracts": "[1.0.0, )",
+          "Sgc.Modules.Organization.Contracts": "[1.0.0, )",
           "Sgc.Shared.Kernel": "[1.0.0, )"
         }
       },

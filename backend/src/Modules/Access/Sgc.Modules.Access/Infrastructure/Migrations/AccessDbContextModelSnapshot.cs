@@ -24,6 +24,8 @@ namespace Sgc.Modules.Access.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.HasSequence("authz_version_seq");
+
             modelBuilder.Entity("Sgc.Modules.Access.Domain.Role", b =>
                 {
                     b.Property<Guid>("Id")
@@ -71,6 +73,80 @@ namespace Sgc.Modules.Access.Infrastructure.Migrations
                     b.ToTable("roles", "access");
                 });
 
+            modelBuilder.Entity("Sgc.Modules.Access.Domain.RoleAssignment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("IncludeSubUnits")
+                        .HasColumnType("boolean")
+                        .HasColumnName("include_sub_units");
+
+                    b.Property<Guid>("PrincipalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("principal_id");
+
+                    b.Property<string>("PrincipalType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("principal_type");
+
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("role_id");
+
+                    b.Property<Guid>("TenantId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid?>("UnitId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("unit_id");
+
+                    b.Property<DateTimeOffset>("ValidFrom")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("valid_from");
+
+                    b.Property<DateTimeOffset?>("ValidTo")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("valid_to");
+
+                    b.HasKey("Id")
+                        .HasName("pk_role_assignments");
+
+                    b.HasIndex("RoleId")
+                        .HasDatabaseName("ix_role_assignments_role_id");
+
+                    b.HasIndex("TenantId", "ValidFrom", "Id")
+                        .HasDatabaseName("ix_role_assignments_tenant_id_valid_from_id");
+
+                    b.HasIndex("TenantId", "PrincipalId", "ValidFrom", "Id")
+                        .HasDatabaseName("ix_role_assignments_tenant_id_principal_id_valid_from_id");
+
+                    b.HasIndex("TenantId", "RoleId", "ValidFrom", "Id")
+                        .HasDatabaseName("ix_role_assignments_tenant_id_role_id_valid_from_id");
+
+                    b.HasIndex("TenantId", "UnitId", "ValidFrom", "Id")
+                        .HasDatabaseName("ix_role_assignments_tenant_id_unit_id_valid_from_id");
+
+                    b.HasIndex("TenantId", "RoleId", "PrincipalType", "PrincipalId", "UnitId", "IncludeSubUnits")
+                        .IsUnique()
+                        .HasDatabaseName("ux_role_assignments_one_open_grant")
+                        .HasFilter("valid_to IS NULL");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("TenantId", "RoleId", "PrincipalType", "PrincipalId", "UnitId", "IncludeSubUnits"), false);
+
+                    b.ToTable("role_assignments", "access", t =>
+                        {
+                            t.HasCheckConstraint("ck_role_assignments_sub_units_need_a_unit", "unit_id IS NOT NULL OR NOT include_sub_units");
+
+                            t.HasCheckConstraint("ck_role_assignments_valid_to_after_valid_from", "valid_to IS NULL OR valid_to >= valid_from");
+                        });
+                });
+
             modelBuilder.Entity("Sgc.Modules.Access.Domain.RoleTemplateGrant", b =>
                 {
                     b.Property<Guid>("Id")
@@ -101,6 +177,23 @@ namespace Sgc.Modules.Access.Infrastructure.Migrations
                         .HasDatabaseName("ix_role_template_grants_tenant_id_template_key");
 
                     b.ToTable("role_template_grants", "access");
+                });
+
+            modelBuilder.Entity("Sgc.Modules.Access.Infrastructure.AuthzVersion", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("TenantId")
+                        .HasName("pk_authz_versions");
+
+                    b.ToTable("authz_versions", "access");
                 });
 
             modelBuilder.Entity("Wolverine.EntityFrameworkCore.Internals.IncomingMessage", b =>
@@ -197,6 +290,16 @@ namespace Sgc.Modules.Access.Infrastructure.Migrations
                         });
 
                     b.HasAnnotation("Sgc:Global", true);
+                });
+
+            modelBuilder.Entity("Sgc.Modules.Access.Domain.RoleAssignment", b =>
+                {
+                    b.HasOne("Sgc.Modules.Access.Domain.Role", null)
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_role_assignments_roles_role_id");
                 });
 #pragma warning restore 612, 618
         }

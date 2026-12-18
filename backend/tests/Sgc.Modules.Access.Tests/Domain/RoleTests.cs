@@ -236,7 +236,7 @@ public sealed class RoleTests
     {
         var role = Fresh(Created("Auditeur", "Lit", [Read, Manage]));
 
-        Assert.True(role.Delete(_admin, _at).IsSuccess);
+        Assert.True(role.Delete(hasAssignments: false, _admin, _at).IsSuccess);
 
         var deleted = Assert.IsType<RoleDeleted>(Assert.Single(Events(role)));
         Assert.Equal(new RoleDeleted(role.Id, new RoleDetails("Auditeur", "Lit", [Manage, Read]), null, _admin, _at) { FactId = deleted.FactId }, deleted);
@@ -247,8 +247,17 @@ public sealed class RoleTests
     {
         var admin = Fresh(TenantAdmin());
 
-        Assert.Equal(AccessErrors.RoleNotDeletable, admin.Delete(_admin, _at).Error);
+        Assert.Equal(AccessErrors.RoleNotDeletable, admin.Delete(hasAssignments: false, _admin, _at).Error);
         Assert.Empty(Events(admin));
+    }
+
+    [Fact]
+    public void Delete_WhenARoleAssignmentPointsToIt_ReturnsHasAssignments_AndRaisesNothing()
+    {
+        var role = Fresh(Created("Auditeur", "Lit", [Read]));
+
+        Assert.Equal(AccessErrors.RoleHasAssignments, role.Delete(hasAssignments: true, _admin, _at).Error);
+        Assert.Empty(Events(role));
     }
 
     // Template copies (C3)
@@ -286,7 +295,7 @@ public sealed class RoleTests
 
         Assert.True(copy.Change("Contrôle interne", "", [Read, Manage], _catalog, nameTaken: false, _admin, _at).IsSuccess);
         Assert.Equal("auditor", copy.TemplateKey);
-        Assert.True(copy.Delete(_admin, _at).IsSuccess);
+        Assert.True(copy.Delete(hasAssignments: false, _admin, _at).IsSuccess);
     }
 
     [Fact]
