@@ -74,8 +74,9 @@ internal static class MoveUnit
             ? await db.OrgUnits.SingleAsync(candidate => candidate.Id == currentParentId, ct)
             : null;
 
-        // The permission on both parents, and at Tenant scope for a move from or to the top (C6).
-        if (await authorization.RefusalAsync(user, OrganizationPermissions.StructureManage, currentParent, newParent) is { } refusal)
+        // The permission on the unit and on both parents, and at Tenant scope for a move from or to the top (C6; project owner, 2026-12-18:
+        // the unit too, so that a role on two units without their sub-units doesn't carry a sub-unit it can't change from one to the other).
+        if (await authorization.RefusalAsync(user, OrganizationPermissions.StructureManage, unit, currentParent, newParent) is { } refusal)
         {
             return refusal.ToProblem();
         }

@@ -64,7 +64,6 @@ internal static class EndAssignment
             return refusal.ToProblem();
         }
 
-
         // Users are never deleted, so the name is there; the id stands in for it rather than keep the assignment from ending.
         var userName = await identity.FindDisplayNameAsync(assignment.UserId, ct) ?? assignment.UserId.ToString();
         if (assignment.End(position, unit, userName, request?.EndsAt, userId, clock.GetUtcNow()).Error is { } error)

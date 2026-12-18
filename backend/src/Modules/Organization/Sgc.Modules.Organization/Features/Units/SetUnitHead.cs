@@ -56,11 +56,6 @@ internal static class SetUnitHead
             return OrganizationErrors.UnitNotFound.ToProblem();
         }
 
-        if (await authorization.RefusalAsync(user, OrganizationPermissions.StructureManage, unit) is { } refusal)
-        {
-            return refusal.ToProblem();
-        }
-
         Position? head = null;
         if (request.PositionId is { } positionId)
         {
@@ -69,6 +64,11 @@ internal static class SetUnitHead
             {
                 return OrganizationErrors.PositionNotFound.ToProblem();
             }
+        }
+
+        if (await authorization.RefusalAsync(user, OrganizationPermissions.StructureManage, unit) is { } refusal)
+        {
+            return refusal.ToProblem();
         }
 
         // The foreign key keeps the head in the table, and the query filter in the tenant.
