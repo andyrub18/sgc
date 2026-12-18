@@ -451,9 +451,10 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
     and with Access's resolver the resource checks reuse the read of the endpoint's check (C5).
   - `IPermissionResolver` gives where a user holds a permission, for `unit_path <@ ANY(@paths)` in SQL (ADR-0007). Access's resolver answers from C5's
     cached assignments; the Phase 0 resolver answers "the whole tenant" for what it grants.
-  - Organization's writes check the unit: its parent for a new unit, both parents for a move, both units for a position that changes unit,
+  - Organization's writes check the unit: its parent for a new unit, the unit and both parents for a move, both units for a position that changes unit,
     the position's unit for an assignment. A top-level unit needs the permission at Tenant scope. Starting a primary assignment that replaces
-    the user's current one also needs the permission on that position's unit, as a move needs both parents (project owner, 2026-12-18).
+    the user's current one also needs the permission on that position's unit, as a move needs both parents. A move needs it on the unit itself too,
+    so that a role on two units without their sub-units doesn't carry a sub-unit it can't change from one to the other (project owner, 2026-12-18).
   - `GET /units` tells, for each unit, whether the user may manage its structure and its assignments, computed in SQL.
   - A denial on a resource is logged with its reason, and not audited (ADR-0007).
   - **Done when:** a user with a role on one branch changes that branch and its sub-units, and gets 403 on a sibling.
@@ -464,8 +465,8 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   handler decides with `PermissionScope.Covers`, which matches ltree's `<@`: one scope serves the checks and the SQL, so the two can't disagree.
   A refusal is the endpoint check's own 403, `authorization.permission_missing`, whose message ("You don't have permission to do this") fits it,
   so no string is added. It's logged at Information with the permission, the unit's path (ids only) and the reason: `NotHeld`, `TenantScopeRequired`
-  or `OutsideScope`. Each write checks after its 404s, before the domain's rules and its first write, under the structure lock. A move checks the unit's
-  current parent and its new one, the top level standing for no parent, so moving a unit from or to the top needs Tenant scope. `GET /units` adds
+  or `OutsideScope`. Each write checks after its 404s, before the domain's rules and its first write, under the structure lock. A move checks the unit,
+  its current parent and its new one, the top level standing for no parent, so moving a unit from or to the top needs Tenant scope. `GET /units` adds
   `canManageStructure` and `canManageAssignments` to each unit and `canManageTopLevel` to the tree, in the same statement: each flag is an `EXISTS`
   on the units the scope covers (`path <@ ANY(@subtrees) OR path = ANY(@units)`). `EffectiveAssignments.HoldsOn` became `ScopeOf`.
   The tests run Access's resolver for users of the tenant and keep Phase 0's for `TestUser.Admin()`, which sets them up (`AdminOrAccessResolver`, which C7 deletes).*

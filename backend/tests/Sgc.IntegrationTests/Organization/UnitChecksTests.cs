@@ -63,6 +63,9 @@ public sealed class UnitChecksTests(RolesDatabase roles) : IClassFixture<RolesDa
         await AssertRefusedAsync(CreateUnitAsync(host, marie, "BNK-1", tree.Bank));
         await AssertRefusedAsync(CreateUnitAsync(host, marie, "TOP-1", parent: null));
 
+        // A parent that doesn't exist is a 404, not a 403 for the top level.
+        Assert.Equal(HttpStatusCode.NotFound, await CreateUnitAsync(host, marie, "PV-2", OrgUnitId.New()));
+
         // At Tenant scope, the top level too.
         Assert.Equal(HttpStatusCode.Created, await CreateUnitAsync(host, jean, "TOP-2", parent: null));
         Assert.Equal(HttpStatusCode.Created, await CreateUnitAsync(host, jean, "CAP-2", tree.Sibling));
@@ -74,6 +77,7 @@ public sealed class UnitChecksTests(RolesDatabase roles) : IClassFixture<RolesDa
         await using var host = await StartHostAsync();
         var tree = await TreeAsync(host);
         var desk = await SubUnitAsync(host, tree.Branch, "GUI", "Guichet");
+        var other = await UnitAsync(host, "AUT");
         var marie = await ManagerAsync(host, tree.Branch, includeSubUnits: true, Structure);
         var jean = await ManagerAsync(host, unit: null, includeSubUnits: false, Structure);
 
@@ -83,12 +87,37 @@ public sealed class UnitChecksTests(RolesDatabase roles) : IClassFixture<RolesDa
         // Out of it, into it, from the top, to the top: one parent isn't, or the top level needs Tenant scope.
         await AssertRefusedAsync(MoveAsync(host, marie, tree.Team, tree.Sibling));
         await AssertRefusedAsync(MoveAsync(host, marie, tree.SiblingTeam, tree.Branch));
+        await AssertRefusedAsync(MoveAsync(host, marie, other, tree.Branch));
         await AssertRefusedAsync(MoveAsync(host, marie, tree.Team, parent: null));
         Assert.Equal(desk.Value, ParentOf(await GetUnitAsync(host, tree.Team)));
+        Assert.Null(ParentOf(await GetUnitAsync(host, other)));
+
+        // A unit or a parent that doesn't exist is a 404, not a 403.
+        Assert.Equal(HttpStatusCode.NotFound, await MoveAsync(host, marie, tree.Team, OrgUnitId.New()));
+        Assert.Equal(HttpStatusCode.NotFound, await MoveAsync(host, marie, OrgUnitId.New(), tree.Branch));
 
         Assert.Equal(HttpStatusCode.OK, await MoveAsync(host, jean, tree.Team, parent: null));
         Assert.Equal(HttpStatusCode.OK, await MoveAsync(host, jean, tree.Team, tree.Sibling));
         await AssertRefusedAsync(MoveAsync(host, marie, tree.Team, tree.Branch));
+    }
+
+    [Fact]
+    public async Task MovingAUnit_NeedsThePermissionOnTheUnitItself_Too()
+    {
+        // Project owner, 2026-12-18: a role on the two parents alone, without their sub-units, doesn't carry a sub-unit it can't change.
+        await using var host = await StartHostAsync();
+        var tree = await TreeAsync(host);
+        var marie = await ManagerAsync(host, tree.Branch, includeSubUnits: false, Structure);
+        var jean = await ManagerAsync(host, tree.Branch, includeSubUnits: false, Structure);
+        var role = await Access.RolesTests.RoleAsync(host, "Structure du Cap", Structure);
+        foreach (var (user, unit) in new[] { (marie, tree.Sibling), (jean, tree.Sibling), (jean, tree.Team) })
+        {
+            await Access.RoleAssignmentsTests.GrantAsync(host, role, "user", user.Id.Value, unit, validFrom: Past);
+        }
+
+        await AssertRefusedAsync(MoveAsync(host, marie, tree.Team, tree.Sibling));
+        Assert.Equal(tree.Branch.Value, ParentOf(await GetUnitAsync(host, tree.Team)));
+        Assert.Equal(HttpStatusCode.OK, await MoveAsync(host, jean, tree.Team, tree.Sibling));
     }
 
     [Fact]
@@ -231,9 +260,13 @@ public sealed class UnitChecksTests(RolesDatabase roles) : IClassFixture<RolesDa
             positions[unit] = await PositionAsync(host, unit, $"P-{positions.Count}");
         }
 
+        // Each permission on a unit with its sub-units and on a unit alone, so that both of the SQL's lists count: the structure on the branch
+        // with its sub-units and on the bank alone, the assignments on the other branch alone, whose team it doesn't cover.
         var marie = await ManagerAsync(host, tree.Branch, includeSubUnits: true, Structure);
+        var bankRole = await Access.RolesTests.RoleAsync(host, "Structure de la banque", Structure);
+        await Access.RoleAssignmentsTests.GrantAsync(host, bankRole, "user", marie.Id.Value, tree.Bank, validFrom: Past);
         var assignmentsRole = await Access.RolesTests.RoleAsync(host, "Affectations du Cap", AssignmentsManage);
-        await Access.RoleAssignmentsTests.GrantAsync(host, assignmentsRole, "user", marie.Id.Value, tree.SiblingTeam, validFrom: Past);
+        await Access.RoleAssignmentsTests.GrantAsync(host, assignmentsRole, "user", marie.Id.Value, tree.Sibling, validFrom: Past);
         var holder = await UserAsync(host, "Rose Célestin");
         var nobody = new TestUser(holder);
 
@@ -241,12 +274,12 @@ public sealed class UnitChecksTests(RolesDatabase roles) : IClassFixture<RolesDa
         // whatever the rules then say (an archived unit's 409, Rose already holding a position).
         var expected = new Dictionary<OrgUnitId, (bool Structure, bool Assignments)>
         {
-            [tree.Bank] = (false, false),
+            [tree.Bank] = (true, false),
             [tree.Branch] = (true, false),
             [tree.Team] = (true, false),
             [closed] = (true, false),
-            [tree.Sibling] = (false, false),
-            [tree.SiblingTeam] = (false, true),
+            [tree.Sibling] = (false, true),
+            [tree.SiblingTeam] = (false, false),
         };
         await CheckAsync(marie, expected, topLevel: false);
         await CheckAsync(nobody, expected.ToDictionary(pair => pair.Key, _ => (false, false)), topLevel: false);

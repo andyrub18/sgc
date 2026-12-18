@@ -10,6 +10,9 @@ namespace Sgc.Shared.Infrastructure.Security;
 /// </remarks>
 public sealed record OrgUnitResource
 {
+    // How the top level is written in a log, where a unit's path stands.
+    internal const string TopLevelText = "(top level)";
+
     private OrgUnitResource(string? path) => Path = path;
 
     /// <summary>The tenant's top level, above every unit: only Tenant scope covers it.</summary>
@@ -30,5 +33,5 @@ public sealed record OrgUnitResource
         return new OrgUnitResource(path);
     }
 
-    public override string ToString() => Path ?? "(top level)";
+    public override string ToString() => Path ?? TopLevelText;
 }

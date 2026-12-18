@@ -128,7 +128,7 @@ internal sealed record OrgUnitTree(IReadOnlyList<OrgUnitTreeItem> Items, bool Ca
 /// <param name="VacantPositionCount">How many of those have no current holder.</param>
 /// <param name="CanManageStructure">
 /// Whether the user holds <c>organization.structure.manage</c> on the unit: may change, archive or give a head to it, create, change or archive its positions,
-/// and create a unit under it. A move also needs it on both parents, and a position that changes unit on both units.
+/// and create a unit under it. A move needs it on the unit and on both parents, and a position that changes unit on both units.
 /// </param>
 /// <param name="CanManageAssignments">
 /// Whether the user holds <c>organization.assignments.manage</c> on the unit: may start and end assignments to its positions.

@@ -62,7 +62,7 @@ internal sealed partial class PermissionAuthorizationHandler(IPermissionResolver
                 {
                     // The request's span carries the tenant and the user (C7); the path is ids only.
                     var reason = scope.IsNone ? UnitRefusal.NotHeld : unit.Path is null ? UnitRefusal.TenantScopeRequired : UnitRefusal.OutsideScope;
-                    LogRefusedOnUnit(logger, requirement.Permission, unit, reason);
+                    LogRefusedOnUnit(logger, requirement.Permission, unit.Path ?? OrgUnitResource.TopLevelText, reason);
                 }
 
                 break;
@@ -70,5 +70,5 @@ internal sealed partial class PermissionAuthorizationHandler(IPermissionResolver
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Request refused: the user lacks the permission {Permission} on the org unit {Unit} ({Reason})")]
-    private static partial void LogRefusedOnUnit(ILogger logger, string permission, OrgUnitResource unit, UnitRefusal reason);
+    private static partial void LogRefusedOnUnit(ILogger logger, string permission, string unit, UnitRefusal reason);
 }

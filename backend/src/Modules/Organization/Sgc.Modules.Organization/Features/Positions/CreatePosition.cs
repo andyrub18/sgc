@@ -57,11 +57,6 @@ internal static class CreatePosition
             return OrganizationErrors.UnitNotFound.ToProblem();
         }
 
-        if (await authorization.RefusalAsync(user, OrganizationPermissions.StructureManage, unit) is { } refusal)
-        {
-            return refusal.ToProblem();
-        }
-
         Position? reportsTo = null;
         if (request.ReportsToId is { } reportsToId)
         {
@@ -70,6 +65,11 @@ internal static class CreatePosition
             {
                 return OrganizationErrors.ReportsToNotFound.ToProblem();
             }
+        }
+
+        if (await authorization.RefusalAsync(user, OrganizationPermissions.StructureManage, unit) is { } refusal)
+        {
+            return refusal.ToProblem();
         }
 
         var codeTaken = await db.IsPositionCodeTakenAsync(request.Code, except: null, ct);
