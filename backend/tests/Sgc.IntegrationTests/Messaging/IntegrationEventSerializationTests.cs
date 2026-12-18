@@ -70,6 +70,40 @@ public sealed class IntegrationEventSerializationTests
             UserId.New(), At),
         new RoleChanged(RoleId.New(), new RoleDetails("Auditeur", "Lit", ["audit.read"]), new RoleDetails("Auditeur", "Lit", ["audit.read", "audit.verify"]), null, At),
         new RoleDeleted(RoleId.New(), new RoleDetails("Auditeur", "Lit", []), null, UserId.New(), At),
+        new RoleAssignmentGranted(
+            RoleAssignmentId.New(),
+            new RoleAssignmentDetails(
+                new RoleReference(RoleId.New(), "Responsable d'agence"),
+                new PrincipalReference(PrincipalType.Position, Guid.CreateVersion7(), "Directrice d'agence", "DIR-PV"),
+                new OrgUnitReference(OrgUnitId.New(), "PV", "Agence de Pétion-Ville"),
+                true,
+                At.AddDays(-3)),
+            At.AddMonths(2),
+            UserId.New(),
+            At),
+        new RoleAssignmentGranted(
+            RoleAssignmentId.New(),
+            new RoleAssignmentDetails(
+                new RoleReference(RoleId.New(), "Administrateur"), new PrincipalReference(PrincipalType.User, Guid.CreateVersion7(), "Marie Joseph", null), null, false, At),
+            null,
+            null,
+            At),
+        new RoleAssignmentChanged(
+            RoleAssignmentId.New(),
+            new RoleAssignmentDetails(
+                new RoleReference(RoleId.New(), "Auditeur"), new PrincipalReference(PrincipalType.User, Guid.CreateVersion7(), "Marie Joseph", null), null, false, At),
+            At.AddMonths(1),
+            null,
+            UserId.New(),
+            At),
+        new RoleAssignmentRevoked(
+            RoleAssignmentId.New(),
+            new RoleAssignmentDetails(
+                new RoleReference(RoleId.New(), "Auditeur"), new PrincipalReference(PrincipalType.User, Guid.CreateVersion7(), "Marie Joseph", null), null, false, At),
+            null,
+            At,
+            UserId.New(),
+            At),
     ];
 
     [Theory]

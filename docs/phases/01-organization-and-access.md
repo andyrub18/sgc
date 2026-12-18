@@ -387,7 +387,7 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   `RoleChanged.ChangedBy` became nullable for the permissions a template adds. The texts are a table in code (`RoleTemplates`), by locale code.
   Auditor holds `audit.read`, `audit.verify` and `access.roles.read`: `identity.users.read` waits for D6, which registers it.
   Only the development seeder runs the step so far (Follow-ups). `ApiHost` runs no seeder of the development tenant.*
-- [ ] **C4 Role assignments, and last-admin protection.** A `RoleAssignment` gives a role to a principal (`User` or `Position`), on a scope
+- [x] **C4 Role assignments, and last-admin protection.** A `RoleAssignment` gives a role to a principal (`User` or `Position`), on a scope
   (the tenant, or an org unit with or without its sub-units), from `valid_from` to an optional `valid_to`.
   Endpoints under `/role-assignments` list (by role, principal or unit, keyset paging), create, change the end, and revoke,
   with `access.roles.read` and `access.assignments.manage`.
@@ -403,6 +403,19 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
     so that a permission a deployment adds is held at once (found with C2).
   - **Done when:** two administrators who revoke each other at the same moment leave one of the two assignments.
   - **Tests:** the standard four; Tenant Admin on a unit is refused; the last-admin refusals; the race above.
+
+  *Done: `GET`, `POST /api/v1/access/role-assignments`, `PUT /{id}/end` and `POST /{id}/revoke`. A grant names its principal as `principalType`
+  and `principalId`, and its scope as `unitId`, a required member that is `null` for the tenant, with `includeSubUnits`. Decisions of the project owner
+  (2026-12-16): changing the end moves it later, earlier, or removes it, while the assignment hasn't ended, and a new end is never in the past;
+  an ended one stays ended. A grant to an archived position or on an archived unit is refused, and so is one that overlaps the same role, principal
+  and scope, or a later end, or none, that would make it overlap one. A role that any assignment points to can't be deleted, ended ones included: the foreign key keeps them as history.
+  For last-admin protection, an assignment counts when it gives Tenant Admin directly to a user whose status is Active, has started, and has no end.
+  Revoking one that hasn't started withdraws it, as B4's assignments, and the list leaves it out. Every write takes the roles lock, which serializes
+  the revokes of the Done-when; a unique index on grants with no end backs the overlap rule. The response lists, on a unit, the role's Tenant-reach
+  permissions as `ineffectivePermissions`, and names the principal and the unit from the Identity and Organization modules, once per page.
+  `AccessDbContext` bumps Access's authz version (`access.authz_versions`, from a sequence) when it saves a role assignment or a role's permissions,
+  and refuses such a save outside a transaction, as Organization's. `IAccessQueries.HoldsLastTenantAdminAssignmentAsync` answers D5.
+  No endpoint reads one role assignment by id, so a grant's 201 has no `Location`.*
 - [ ] **C5 Evaluation.** `AccessPermissionResolver` implements `IPermissionResolver` as ADR-0007 and ADR-0028 set it.
   - An EveryUser permission is held by every signed-in, active user. A Tenant one needs an active assignment at Tenant scope.
     An OrgUnit one, at an endpoint, needs one in any scope.
@@ -469,6 +482,8 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   - Both names are required: Keycloak's set-up stalls without them. The language is one the tenant enables.
     An email the tenant already has is refused (409 `identity.user.email_taken`).
   - The realm's `sgc-web` client gets SGC's public origin as its home URL, so Keycloak's last page links back.
+  - An invited user doesn't count for last-admin protection (C4; owner's decision, 2026-12-16): `IIdentityQueries.UserSummary` tells `Invited`
+    from `Active`, and `RoleWrites.CountingAdminAssignmentsAsync` counts `Active` users only. An invited user may still be given a role.
   - **Done when:** if Keycloak fails, nothing is saved; if the save fails after Keycloak created the user, a second try reuses that user.
   - **Tests:** the standard four, with a fake port; the two failures above; the handler run twice sends again and breaks nothing.
 - [ ] **D4 Only an invited user signs in.** `SignInUser` finds the user by issuer and subject and never creates one.
@@ -482,6 +497,8 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
     It withdraws an invitation too: the link stops working (ADR-0027).
   - The session cookie's validation reads the user's status on each request, by primary key, and ends the session of a user who isn't `Active` (Phase 0 follow-up).
   - Refused with 409: deactivating oneself, and deactivating the user who holds the last Tenant Admin assignment that counts (`IAccessQueries`, ADR-0028).
+    A deactivation and a revoke of another admin's assignment sent at the same moment could each pass, since each reads what the other module
+    committed: serialize them, such as with Access's roles lock taken in both transactions (found with C4).
   - Reactivating gives back `Active`, or `Invited` for a user who never signed in, and enables the Keycloak user.
   - The user's assignments and role assignments stay (§1).
   - **Done when:** a deactivated user's next request gets 401, on any instance of the Host.

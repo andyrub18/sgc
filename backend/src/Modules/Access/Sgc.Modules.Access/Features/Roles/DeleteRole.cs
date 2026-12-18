@@ -16,7 +16,7 @@ namespace Sgc.Modules.Access.Features.Roles;
 
 /// <summary>
 /// <c>DELETE /api/v1/access/roles/{id}</c>: deletes a role (Phase 1 task C2). It publishes <c>RoleDeleted</c>, which the audit log records.
-/// Tenant Admin can't be deleted (409). Task C4 also refuses a role that has role assignments.
+/// Tenant Admin can't be deleted (409), nor can a role that a role assignment points to, ended ones included (409, task C4).
 /// </summary>
 internal static class DeleteRole
 {
@@ -54,7 +54,10 @@ internal static class DeleteRole
             return AccessErrors.RoleNotFound.ToProblem();
         }
 
-        if (role.Delete(userId, clock.GetUtcNow()).Error is { } error)
+        // Read under the roles lock, which every grant takes too: no assignment can be made to the role before it's gone.
+        // The foreign key from the assignments backs the rule.
+        var hasAssignments = await db.RoleAssignments.AnyAsync(assignment => assignment.RoleId == id, ct);
+        if (role.Delete(hasAssignments, userId, clock.GetUtcNow()).Error is { } error)
         {
             return error.ToProblem();
         }

@@ -268,7 +268,8 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
   under which Access caches a user's effective assignments. Each bump takes a new value from a sequence, never `+ 1`: a value rolled back
   is never used again, so a cache filled inside an uncommitted change is never read after its rollback.
   A save that can alter an access decision bumps it in its transaction: `OrganizationDbContext.SaveChangesAsync` does that from its tracked changes
-  (`AuthzVersioning`), and refuses such a save outside a transaction, so a new write path can't forget it. A statement that changes such data
+  (`AuthzVersioning`), and so does `AccessDbContext.SaveChangesAsync` for a role assignment or a role's permissions (`AccessAuthzVersioning`).
+  Each refuses such a save outside a transaction, so a new write path can't forget it. A statement that changes such data
   outside the change tracker, such as a subtree's paths, runs in the transaction of a save that bumps it, or calls `BumpAuthzVersionAsync` itself.
 - A tree is an `ltree` path (ADR-0004), as Organization's org units (B2):
   - the path is a domain value object (`OrgUnitPath`) whose labels are the ids from the top, so a rename never rewrites it;
@@ -279,7 +280,8 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
     so each descendant takes its path from its parent with `OrgUnit.FollowParent`, parents first, and the save writes them through the change tracker.
 - A rule that reads other rows of the tenant (a unique code, the shape of a tree) is decided under a lock that serializes the writes it concerns:
   in a transaction, first take `pg_advisory_xact_lock(hashtextextended('<module>.<what>:' || tenant, 0))`, then read, decide and save
-  (Organization's `OrgStructure.LockAsync`). A unique index backs a uniqueness rule anyway.
+  (Organization's `OrgStructure.LockAsync`, Access's `RoleWrites.LockRolesAsync` for roles and role assignments, last-admin protection included).
+  A unique index backs a uniqueness rule anyway. Take "now" once the lock is held, so that a request that waited decides at the instant it decides.
 - Raw SQL only through the DbContext's `Database.SqlQuery`, `ExecuteSql` or `FromSql`, always parameterized, so the RLS connection interceptor applies.
   Never open `Database.GetDbConnection()` yourself, and no Dapper: a connection EF Core doesn't open never gets `app.tenant_id`.
   No `NpgsqlConnection`, `NpgsqlDataSource`, `IDbConnection` or command of a module's own either (`PersistenceTests`).

@@ -11,8 +11,10 @@
     <ProjectReference Include="..\..\..\Shared\Sgc.Shared.Kernel\Sgc.Shared.Kernel.csproj" />
     <ProjectReference Include="..\..\..\Shared\Sgc.Shared.Infrastructure\Sgc.Shared.Infrastructure.csproj" />
     <ProjectReference Include="..\Sgc.Modules.Access.Contracts\Sgc.Modules.Access.Contracts.csproj" />
-    <!-- The user who changes a role, for its audit facts (IIdentityQueries); later whether a principal exists and is active (C4). -->
+    <!-- The user who changes a role, for its audit facts (IIdentityQueries), and whether a user exists and is active (C4). -->
     <ProjectReference Include="..\..\Identity\Sgc.Modules.Identity.Contracts\Sgc.Modules.Identity.Contracts.csproj" />
+    <!-- Whether a position and an org unit exist and are archived, for role assignments (C4); later a user's positions and the units' paths (C5). -->
+    <ProjectReference Include="..\..\Organization\Sgc.Modules.Organization.Contracts\Sgc.Modules.Organization.Contracts.csproj" />
     <!-- The tenant's default language, which names its default roles (C3). -->
     <ProjectReference Include="..\..\Tenancy\Sgc.Modules.Tenancy.Contracts\Sgc.Modules.Tenancy.Contracts.csproj" />
   </ItemGroup>

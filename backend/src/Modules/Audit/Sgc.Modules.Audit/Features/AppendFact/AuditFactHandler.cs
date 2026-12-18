@@ -80,4 +80,16 @@ public static class AuditFactHandler
     /// <summary>Appends <c>access.role.deleted</c>.</summary>
     public static Task HandleAsync(RoleDeleted message, IServiceProvider services, CancellationToken ct) =>
         services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
+
+    /// <summary>Appends <c>access.role_assignment.granted</c>.</summary>
+    public static Task HandleAsync(RoleAssignmentGranted message, IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
+
+    /// <summary>Appends <c>access.role_assignment.changed</c>.</summary>
+    public static Task HandleAsync(RoleAssignmentChanged message, IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
+
+    /// <summary>Appends <c>access.role_assignment.revoked</c>.</summary>
+    public static Task HandleAsync(RoleAssignmentRevoked message, IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
 }

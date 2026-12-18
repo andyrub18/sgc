@@ -164,6 +164,57 @@ const messages = new Map<string, () => string>([
 		"access.role.permission_every_user",
 		m.err_access_role_permission_every_user,
 	],
+	["access.role.has_assignments", m.err_access_role_has_assignments],
+	["access.role_assignment.not_found", m.err_access_role_assignment_not_found],
+	[
+		"access.role_assignment.user_not_found",
+		m.err_access_role_assignment_user_not_found,
+	],
+	[
+		"access.role_assignment.position_not_found",
+		m.err_access_role_assignment_position_not_found,
+	],
+	[
+		"access.role_assignment.unit_not_found",
+		m.err_access_role_assignment_unit_not_found,
+	],
+	[
+		"access.role_assignment.user_deactivated",
+		m.err_access_role_assignment_user_deactivated,
+	],
+	[
+		"access.role_assignment.position_archived",
+		m.err_access_role_assignment_position_archived,
+	],
+	[
+		"access.role_assignment.unit_archived",
+		m.err_access_role_assignment_unit_archived,
+	],
+	[
+		"access.role_assignment.tenant_scope_only",
+		m.err_access_role_assignment_tenant_scope_only,
+	],
+	[
+		"access.role_assignment.already_assigned",
+		m.err_access_role_assignment_already_assigned,
+	],
+	[
+		"access.role_assignment.end_not_after_start",
+		m.err_access_role_assignment_end_not_after_start,
+	],
+	[
+		"access.role_assignment.end_in_past",
+		m.err_access_role_assignment_end_in_past,
+	],
+	["access.role_assignment.ended", m.err_access_role_assignment_ended],
+	[
+		"access.role_assignment.last_admin",
+		m.err_access_role_assignment_last_admin,
+	],
+	[
+		"access.role_assignment.sub_units_without_unit",
+		m.err_access_role_assignment_sub_units_without_unit,
+	],
 ]);
 
 /** The codes that have their own message. */
