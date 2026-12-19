@@ -32,7 +32,7 @@ public sealed class ErrorMessagesTests
 
     private const string UnknownKey = "err_unknown";
 
-    // Error's constructor is private, so its factories (Invalid, NotFound, Conflict, Forbidden) are the only way to create one.
+    // Error's constructor is private, so its factories (Invalid, NotFound, Conflict, Forbidden, Unavailable) are the only way to create one.
     private static readonly HashSet<string> _errorFactories =
     [
         .. typeof(Error).GetMethods(BindingFlags.Public | BindingFlags.Static)
@@ -102,7 +102,7 @@ public sealed class ErrorMessagesTests
     public void Errors_AreCreatedOnlyInStaticFields()
     {
         // Anywhere else, an Error's code could escape the scan: a field holds each code, so the scan reads them all.
-        Assert.Equal(4, _errorFactories.Count); // Invalid, NotFound, Conflict, Forbidden
+        Assert.Equal(5, _errorFactories.Count); // Invalid, NotFound, Conflict, Forbidden, Unavailable
 
         var violations = Calls()
             .Where(call => _errorFactories.Contains(call.Member) && call.MethodName != ".cctor")

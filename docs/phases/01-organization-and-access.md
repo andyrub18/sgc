@@ -531,7 +531,7 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   Decisions approved with the plan (2026-12-15): seeding raises no audit fact, since nobody acts; a first sign-in is one by a user who never signed in
   before, whether it creates them or finds them, so the administrator's first sign-in still reads `firstSignIn`. Until D4, `outsider@demo.test`'s
   first sign-in still creates a user. A developer's existing volumes keep users keyed on Keycloak's earlier ids: the README says to delete both.*
-- [ ] **D2 The identity provider's admin port.** `IIdentityProviderAdmin` in Identity: create a user or find one by email, send the set-up email,
+- [x] **D2 The identity provider's admin port.** `IIdentityProviderAdmin` in Identity: create a user or find one by email, send the set-up email,
   enable and disable a user, end a user's sessions. One adapter calls Keycloak's Admin REST API with `HttpClient`, with no package
   ([ADR-0013](../adr/0013-ports-and-adapters-for-deployment-parity.md)).
   - The realm gains the client `sgc-admin-api`: confidential, service account only, `fullScopeAllowed` off, the role `manage-users` alone, the client scope `kc-admin-api`.
@@ -540,6 +540,28 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   - **Done when:** each method of the port passes against a real Keycloak with the dev realm.
   - **Tests:** contract tests with `KeycloakFixture`; the service account gets 403 on clients, roles and the realm; without `kc-admin-api` the Admin API answers 401,
     so a realm that loses the scope fails a test and not an invitation.
+
+  *Done: decisions of the project owner (2026-12-19):
+  - **A 503 error kind.** The Kernel gains `ErrorKind.Unavailable` (503), for a service SGC depends on that failed or couldn't be reached.
+  - **One call creates or finds.** `CreateOrFindUserAsync` creates the user, and on Keycloak's 409 finds the one with that address (`exact=true`,
+    whatever the case), which it returns unchanged, with `Created` false. Updating a found user's names or language is D3's question.
+  - **Disabling sends `enabled` alone,** and a contract test checks that the names, the address and the locale stay, since a partial update cleared
+    the names in Keycloak 24.0.2.
+  - **Mailpit runs beside the tests' Keycloak,** on a network of their own where it's `mailpit`, as the realm file says: D3, D8 and F2 read its emails too.
+
+  The adapter, `KeycloakIdentityProviderAdmin`, derives the token endpoint and the Admin API (`…/admin/realms/{realm}/`) from `IdentityProvider:Authority`,
+  since the token must carry the Admin API's URL as its audience. Another authority doesn't stop the Host, since signing in works with any
+  OpenID Connect provider (ADR-0006): the port is then `UnsupportedIdentityProviderAdmin`, whose every call logs an error and is unavailable.
+  `KeycloakAdminToken` keeps the service account's token until 30 seconds before it expires, has one request ask at a time, whose token or failure
+  every call waiting for it shares, and is asked again once on a 401. Each call is one attempt, with one deadline of 10 seconds for all its requests
+  (the token, the second attempt after a 401, the search after a 409): `identity.provider.unavailable` (503) for a network failure, a timeout, a 5xx,
+  a 429 or a refused client, `identity.provider.user_not_found` (409) and `identity.provider.refused` (409, Keycloak's 400). The log keeps the operation,
+  the status, the subject, and a refusal's field and key in plain words; the HTTP client's logs, their scopes and its spans leave out the query string,
+  where the search puts the address (checked).
+  No health check calls Keycloak. Found against Keycloak 26.8.2: a realm imported at startup has the scope `kc-admin-api`; without the scope mapping of
+  `manage-users` every call is a 403; `basic` and `kc-admin-api` give a token with no personal data; the set-up link carries only the action token,
+  whose `azp` is `sgc-web`, and no `client_id`; a wrong secret is `unauthorized_client`; Keycloak keeps `locale: ht` before the realm supports it (D8).
+  The realm file's service account has no `id`, so `DevRealmTests.Accounts()` lists the accounts people sign in with.*
 - [ ] **D3 Invite a user.** `POST /api/v1/users/invitations` takes an email, a first name, a last name and a language (the tenant's default if none),
   with `identity.users.manage`. It follows ADR-0027's steps.
   - It creates the Keycloak user, or reuses the one with that email. It saves the local `User` as `Invited` and raises `UserInvited` in the same transaction.
@@ -750,3 +772,7 @@ Items discovered during Phase 1 that belong to later phases.
 - **Decide: required query parameters in the API document.** A list's or the explainer's query parameters bind as nullable, so that a missing one
   gets the validator's `validation.required` rather than a bare 400, and the document lists them all as optional: the generated client lets a caller
   leave out `GET /explain`'s `userId` and `permission`. A transformer could mark the ones a validator requires, or the client lives with it (found with C8).
+- **Decide with the first deployment on another OpenID Connect provider: the admin client's secret.** Signing in works with any provider (ADR-0006),
+  and the admin port then fails every call with an error in the log (D2). But ADR-0027 checks `IdentityProvider:Admin:ClientSecret` at startup,
+  so such a deployment must set a secret that serves nothing. The ADR or the adapter for that provider decides whether the check depends on the provider
+  (found with D2).

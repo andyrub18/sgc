@@ -38,6 +38,9 @@ const messages = new Map<string, () => string>([
 		"identity.preferences.theme_not_supported",
 		m.err_identity_preferences_theme_not_supported,
 	],
+	["identity.provider.unavailable", m.err_identity_provider_unavailable],
+	["identity.provider.user_not_found", m.err_identity_provider_user_not_found],
+	["identity.provider.refused", m.err_identity_provider_refused],
 	["audit.entries.unreadable", m.err_audit_entries_unreadable],
 	["organization.unit.not_found", m.err_organization_unit_not_found],
 	[

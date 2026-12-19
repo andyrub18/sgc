@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace Sgc.IntegrationTests.Identity;
 
 /// <summary>
@@ -16,8 +14,7 @@ public sealed class DevRealmImportTests(KeycloakFixture keycloak)
     [Fact]
     public async Task AnImportedRealm_KeepsTheUsersIdsOfTheFile()
     {
-        using var realm = JsonDocument.Parse(await File.ReadAllTextAsync(DevRealmTests.RealmFilePath(), Ct));
-        var inFile = realm.RootElement.GetProperty("users").EnumerateArray()
+        var inFile = DevRealmTests.Accounts()
             .ToDictionary(user => user.GetProperty("username").GetString()!, user => user.GetProperty("id").GetString()!);
 
         var inKeycloak = await keycloak.UserIdsByUsernameAsync(Ct);

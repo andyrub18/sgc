@@ -110,11 +110,13 @@ Keycloak sends its emails, such as password resets, to Mailpit. Open Mailpit fro
 
 ### Generated secrets and data
 
-The first run also generates the database passwords, the Keycloak admin password (user `admin`), and the secret of the Keycloak client `sgc-web`, which the API will use to sign users in.
+The first run also generates the database passwords, the Keycloak admin password (user `admin`), the secret of the Keycloak client `sgc-web`,
+which the API uses to sign users in, and the secret of the client `sgc-admin-api`, whose service account the API uses to invite users.
 The AppHost keeps them in its .NET user secrets, and the dashboard shows them under **Parameters**.
 The data lives in the Docker volumes `sgc-postgres-data` and `sgc-keycloak-data`.
-If you clear the user secrets, delete both volumes too: the database roles, the Keycloak admin and the client secret stored there keep their old values.
+If you clear the user secrets, delete both volumes too: the database roles, the Keycloak admin and the client secrets stored there keep their old values.
 Keycloak imports the realm (`deploy/keycloak/sgc-dev-realm.json`) only when the realm doesn't exist yet, so after that file changes, delete `sgc-keycloak-data`.
+Phase 1 changed it again when it added the client `sgc-admin-api`: until you delete that volume, the realm has no such client and inviting a user fails.
 If the change touches the accounts' ids, as Phase 1 did when it fixed them, delete `sgc-postgres-data` too: the database would keep
 the users keyed on Keycloak's earlier ids beside the new ones, and the org chart's import would find two users for one address.
 The API would then give Tenant Admin to neither of the two administrators, so `admin@demo.test` would only read.

@@ -14,4 +14,7 @@ public enum ErrorKind
 
     /// <summary>The caller may see the resource but may not do this to it (403).</summary>
     Forbidden,
+
+    /// <summary>A service SGC depends on, such as the identity provider, failed or couldn't be reached: trying again later may work (503).</summary>
+    Unavailable,
 }

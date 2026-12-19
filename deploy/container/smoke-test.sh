@@ -89,7 +89,8 @@ docker run --rm --network "$run" \
   "$migrations_image"
 
 step "The Host, as sgc_app, in Production, on a read-only file system, without any Linux capability"
-# The identity provider is only checked for form: the Host reads its metadata at the first sign-in, which this test doesn't do.
+# The identity provider is only checked for form: the Host reads its metadata at the first sign-in, and calls its Admin API at the first invitation,
+# which this test does neither of.
 started=$(date +%s)
 docker run -d --name "$run-host" --network "$run" -p "127.0.0.1:$port:8080" \
   --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
@@ -98,6 +99,7 @@ docker run -d --name "$run-host" --network "$run" -p "127.0.0.1:$port:8080" \
   -e IdentityProvider__Authority=https://identity.invalid/realms/sgc \
   -e IdentityProvider__ClientId=sgc-web \
   -e IdentityProvider__ClientSecret=unused \
+  -e IdentityProvider__Admin__ClientSecret=unused \
   "$host_image" >/dev/null
 
 step "The image's health check passes (dotnet Sgc.Host.dll --health-check)"

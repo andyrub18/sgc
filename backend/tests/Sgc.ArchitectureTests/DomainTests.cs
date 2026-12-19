@@ -15,7 +15,7 @@ public sealed class DomainTests
 {
     private const string ModulePrefix = "Sgc.Modules.";
 
-    // Invalid, NotFound, Conflict, Forbidden: Error's constructor is private, so its factories are the only way to create one.
+    // Invalid, NotFound, Conflict, Forbidden, Unavailable: Error's constructor is private, so its factories are the only way to create one.
     private static readonly HashSet<string> _errorFactories =
     [
         .. typeof(Error).GetMethods(BindingFlags.Public | BindingFlags.Static)

@@ -10,6 +10,7 @@ using Sgc.Modules.Identity.Features.SignIn;
 using Sgc.Modules.Identity.Features.SignOut;
 using Sgc.Modules.Identity.Infrastructure;
 using Sgc.Modules.Identity.Infrastructure.Authentication;
+using Sgc.Modules.Identity.Infrastructure.IdentityProvider;
 using Sgc.Shared.Infrastructure.Http;
 using Sgc.Shared.Infrastructure.Persistence;
 using Sgc.Shared.Infrastructure.Security;
@@ -36,6 +37,8 @@ public static class IdentityModule
     /// <item>Data Protection with its keys in Postgres (C8, ADR-0006, ADR-0020), so that sessions survive restarts and work across instances.
     /// Data Protection is configured here and nowhere else;</item>
     /// <item>the session cookie and OpenID Connect sign-in (D2, ADR-0006), with the <c>IdentityProvider</c> and <c>Bff</c> settings checked at startup;</item>
+    /// <item>the identity provider's admin port, Keycloak's Admin API as the client <c>sgc-admin-api</c>, for the invitations
+    /// (Phase 1 task D2, ADR-0027), with <c>IdentityProvider:Admin</c> checked at startup;</item>
     /// <item>the module's permissions in the catalog, with their reach (D5, ADR-0028). The Access module decides who holds them (Phase 1 task C7);</item>
     /// <item>users, signed in to the request's tenant and created at their first sign-in, and their preferences (D3).
     /// <c>GET /bff/user</c> also returns the tenant's branding, which it asks the Tenancy module for, and the user's permissions (D5);</item>
@@ -50,6 +53,7 @@ public static class IdentityModule
             .SetApplicationName(DataProtectionApplicationName)
             .PersistKeysToDbContext<IdentityDbContext>();
         services.AddBffAuthentication(configuration);
+        services.AddIdentityProviderAdmin();
 
         services.AddPermissions(PermissionReach.EveryUser, IdentityPermissions.ManageOwnAccount);
         services.AddScoped<SignInUser>();

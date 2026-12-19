@@ -225,6 +225,7 @@ internal sealed class BffHost : IAsyncDisposable
                 new("IdentityProvider:Authority", authority),
                 new("IdentityProvider:ClientId", "sgc-web"),
                 new("IdentityProvider:ClientSecret", keycloak.ClientSecret),
+                new("IdentityProvider:Admin:ClientSecret", keycloak.AdminApiClientSecret),
                 new("Bff:PublicOrigin", PublicOrigin.GetLeftPart(UriPartial.Authority)),
             ])
             .Build();
