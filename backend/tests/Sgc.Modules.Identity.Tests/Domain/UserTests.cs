@@ -1,3 +1,4 @@
+using Sgc.Modules.Identity.Contracts;
 using Sgc.Modules.Identity.Contracts.Events;
 using Sgc.Modules.Identity.Domain;
 using Sgc.Shared.Kernel;
@@ -232,5 +233,119 @@ public sealed class UserTests
     }
 
     // Each event has its own FactId (ADR-0022), which UserEventsTests checks: the assertions above compare the rest.
+    // Phase 1 task D3: an administrator invites a user, who is invited until their first sign-in (D4).
+
+    [Fact]
+    public void Invite_CreatesAnInvitedUser_NamedByTheInvitation_WhoNeverSignedIn()
+    {
+        var admin = UserId.New();
+
+        var user = User.Invite(Issuer, Subject, " ada@example.test ", " Ada ", " Lovelace ", "fr", languagePicked: false, existingAccount: false, emailTaken: false, admin, _now).Value;
+        var other = User.Invite(Issuer, Subject, "ada@example.test", "Ada", "Lovelace", "fr", languagePicked: false, existingAccount: false, emailTaken: false, admin, _now).Value;
+
+        Assert.NotEqual(other.Id, user.Id);
+        Assert.Equal((Issuer, Subject), (user.Issuer, user.Subject));
+        Assert.Equal("ada@example.test", user.Email);
+        Assert.Equal("Ada Lovelace", user.DisplayName);
+        Assert.Equal(UserStatus.Invited, user.Status);
+        Assert.Null(user.LastSignedInAt);
+        Assert.Null(user.Theme);
+        Assert.False(user.TourCompleted);
+    }
+
+    [Fact]
+    public void Invite_KeepsAPickedLanguage_AsTheUsersOwn_AndTheTenantsDefault_AsNone()
+    {
+        // Owner's decision, 2026-12-19: the user follows the tenant's default until someone picks a language for them.
+        var picked = User.Invite(Issuer, Subject, "ada@example.test", "Ada", "Lovelace", "ht", languagePicked: true, existingAccount: false, emailTaken: false, UserId.New(), _now).Value;
+        var defaulted = User.Invite(Issuer, Subject, "ada@example.test", "Ada", "Lovelace", "fr", languagePicked: false, existingAccount: false, emailTaken: false, UserId.New(), _now).Value;
+
+        Assert.Equal("ht", picked.Locale);
+        Assert.Null(defaulted.Locale);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Invite_RaisesUserInvited_ByTheAdministrator_WithTheLanguage_AndWhetherTheAccountExisted(bool existingAccount)
+    {
+        var admin = UserId.New();
+
+        var user = User.Invite(Issuer, Subject, "ada@example.test", "Ada", "Lovelace", "en", languagePicked: false, existingAccount, emailTaken: false, admin, _now).Value;
+
+        var invited = Assert.IsType<UserInvited>(Assert.Single(Events(user)));
+        Assert.Equal(new UserInvited(user.Id, "Ada Lovelace", admin, "en", existingAccount, _now) { FactId = invited.FactId }, invited);
+    }
+
+    [Fact]
+    public void Invite_OfAnAddressTheTenantHas_IsEmailTaken()
+    {
+        var result = User.Invite(
+            Issuer, Subject, "ada@example.test", "Ada", "Lovelace", "fr", languagePicked: false, existingAccount: false, emailTaken: true, UserId.New(), _now);
+
+        Assert.Equal(IdentityErrors.UserEmailTaken, result.Error);
+    }
+
+    [Fact]
+    public void Invite_WithTheLongestNames_CutsTheDisplayNameToItsLength()
+    {
+        // Two names of 100 characters, the endpoint's limit, and a space make 201: one more than the display name keeps.
+        var user = User.Invite(
+            Issuer, Subject, "ada@example.test", new string('a', 100), new string('b', 100), "fr", languagePicked: false, existingAccount: false, emailTaken: false, UserId.New(), _now).Value;
+
+        Assert.Equal($"{new string('a', 100)} {new string('b', 99)}", user.DisplayName);
+    }
+
+    [Theory]
+    [InlineData("", "Ada", "Lovelace", "fr")]
+    [InlineData("ada@example.test", " ", "Lovelace", "fr")]
+    [InlineData("ada@example.test", "Ada", "", "fr")]
+    [InlineData("ada@example.test", "Ada", "Lovelace", "de")]
+    [InlineData("ada@example.test", "Ada", "Lovelace", "FR")]
+    public void Invite_RefusesAnEmptyValue_OrALanguageSgcDoesntHave(string email, string firstName, string lastName, string language)
+    {
+        Assert.ThrowsAny<ArgumentException>(() =>
+            User.Invite(Issuer, Subject, email, firstName, lastName, language, languagePicked: true, existingAccount: false, emailTaken: false, UserId.New(), _now));
+    }
+
+    [Fact]
+    public void SignIn_OfAnInvitedUser_IsRefused_AndChangesNothing_UntilD4()
+    {
+        // Until Phase 1 task D4 activates an invited user at their first sign-in, sign-in refuses anyone who isn't active.
+        var user = User.Invite(Issuer, Subject, "ada@example.test", "Ada", "Lovelace", "fr", languagePicked: false, existingAccount: false, emailTaken: false, UserId.New(), _now).Value;
+
+        var result = user.SignIn("ada@example.test", "Ada King", _now.AddHours(1));
+
+        Assert.Equal(IdentityErrors.UserDeactivated, result.Error);
+        Assert.Equal((UserStatus.Invited, "Ada Lovelace", (DateTimeOffset?)null), (user.Status, user.DisplayName, user.LastSignedInAt));
+        Assert.IsType<UserInvited>(Assert.Single(Events(user)));
+    }
+
+    [Fact]
+    public void ResendInvitation_OfAnInvitedUser_RaisesUserInvitationResent_ByTheAdministrator()
+    {
+        var user = User.Invite(Issuer, Subject, "ada@example.test", "Ada", "Lovelace", "fr", languagePicked: false, existingAccount: false, emailTaken: false, UserId.New(), _now).Value;
+        var admin = UserId.New();
+        var later = _now.AddDays(3);
+
+        var result = user.ResendInvitation(admin, later);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(UserStatus.Invited, user.Status);
+        var resent = Assert.IsType<UserInvitationResent>(Events(user)[1]);
+        Assert.Equal(new UserInvitationResent(user.Id, "Ada Lovelace", admin, later) { FactId = resent.FactId }, resent);
+    }
+
+    [Fact]
+    public void ResendInvitation_OfAnActiveUser_IsNotPending_AndRaisesNothing()
+    {
+        var user = User.CreateActive(Issuer, Subject, "ada@example.test", "Ada Lovelace");
+
+        var result = user.ResendInvitation(UserId.New(), _now);
+
+        Assert.Equal(IdentityErrors.InvitationNotPending, result.Error);
+        Assert.Empty(Events(user));
+    }
+
     private static List<IIntegrationEvent> Events(User user) => [.. ((IHasIntegrationEvents)user).IntegrationEvents];
 }

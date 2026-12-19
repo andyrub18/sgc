@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Sgc.IntegrationTests.Persistence;
+using Sgc.Modules.Identity.Contracts;
 using Sgc.Modules.Identity.Contracts.Queries;
 using Sgc.Modules.Identity.Domain;
 using Sgc.Modules.Identity.Infrastructure;
@@ -66,8 +67,8 @@ public sealed class IdentityQueriesTests(RolesDatabase roles) : IClassFixture<Ro
         // Nothing deactivates a user yet (task D5).
         await PostgresFixture.ExecuteAsync(demo.Database.Superuser, $"UPDATE identity.users SET status = 'Deactivated' WHERE id = '{jean.Id}'", Ct);
 
-        Assert.Equal(new UserSummary(marie.Id, "Marie-Ange Pierre-Louis", IsDeactivated: false), await FindUserAsync(demo, demo.TenantId, marie.Id));
-        Assert.Equal(new UserSummary(jean.Id, "Jean Pierre", IsDeactivated: true), await FindUserAsync(demo, demo.TenantId, jean.Id));
+        Assert.Equal(new UserSummary(marie.Id, "Marie-Ange Pierre-Louis", UserStatus.Active), await FindUserAsync(demo, demo.TenantId, marie.Id));
+        Assert.Equal(new UserSummary(jean.Id, "Jean Pierre", UserStatus.Deactivated), await FindUserAsync(demo, demo.TenantId, jean.Id));
         Assert.Null(await FindUserAsync(demo, acme, marie.Id));
         Assert.Null(await FindUserAsync(demo, demo.TenantId, UserId.New()));
     }
@@ -101,7 +102,7 @@ public sealed class IdentityQueriesTests(RolesDatabase roles) : IClassFixture<Ro
         var found = await queries.FindUsersAsync([marie.Id, jean.Id, marie.Id, rose.Id, UserId.New()], Ct);
 
         Assert.Equal(
-            [new UserSummary(jean.Id, "Jean Pierre", IsDeactivated: true), new UserSummary(marie.Id, "Marie-Ange Pierre-Louis", IsDeactivated: false)],
+            [new UserSummary(jean.Id, "Jean Pierre", UserStatus.Deactivated), new UserSummary(marie.Id, "Marie-Ange Pierre-Louis", UserStatus.Active)],
             found.Values.OrderBy(user => user.DisplayName, StringComparer.Ordinal));
         Assert.All(found, pair => Assert.Equal(pair.Key, pair.Value.Id));
         Assert.Empty(await queries.FindUsersAsync([], Ct));
@@ -144,8 +145,8 @@ public sealed class IdentityQueriesTests(RolesDatabase roles) : IClassFixture<Ro
             Ct);
 
         Assert.Equal(3, found.Count);
-        Assert.Equal([new UserSummary(marie.Id, "Marie Joseph", IsDeactivated: false)], found["marie.joseph@demo.test"]);
-        Assert.Equal([new UserSummary(jean.Id, "Jean Pierre", IsDeactivated: true)], found["Jean.Pierre@demo.test"]);
+        Assert.Equal([new UserSummary(marie.Id, "Marie Joseph", UserStatus.Active)], found["marie.joseph@demo.test"]);
+        Assert.Equal([new UserSummary(jean.Id, "Jean Pierre", UserStatus.Deactivated)], found["Jean.Pierre@demo.test"]);
         Assert.Equal(new[] { jeanBefore.Id.Value, rose.Id.Value }.Order(), found["ROSE.MICHEL@DEMO.TEST"].Select(user => user.Id.Value));
         Assert.False(found.ContainsKey("paul.denis@demo.test"));
         Assert.Empty(await queries.FindUsersByEmailAsync([], Ct));
@@ -153,7 +154,7 @@ public sealed class IdentityQueriesTests(RolesDatabase roles) : IClassFixture<Ro
         // The case of ASCII letters only, whatever the database's locale, as EmailAddress.Fold: this database's would lower É too.
         Assert.Equal("élise", Assert.Single(await PostgresFixture.QueryAsync(demo.Database.Superuser, "SELECT lower('Élise')", reader => reader.GetString(0), Ct)));
         var elises = await queries.FindUsersByEmailAsync(["Élise.dorval@DEMO.test"], Ct);
-        Assert.Equal([new UserSummary(elise.Id, "Élise Dorval", IsDeactivated: false)], Assert.Single(elises).Value);
+        Assert.Equal([new UserSummary(elise.Id, "Élise Dorval", UserStatus.Active)], Assert.Single(elises).Value);
         Assert.True(elises.ContainsKey("ÉLISE.DORVAL@demo.test"));
         Assert.Empty(await queries.FindUsersByEmailAsync(["élise.dorval@demo.test"], Ct));
         Assert.Empty(await queries.FindUsersByEmailAsync(["", "  "], Ct));

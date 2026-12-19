@@ -1,11 +1,13 @@
+using Sgc.Modules.Identity.Contracts;
 using Sgc.Modules.Identity.Contracts.Events;
 using Sgc.Shared.Kernel;
 
 namespace Sgc.Modules.Identity.Domain;
 
 /// <summary>
-/// A person with a login, in one tenant (docs/vision.md). Created at the first sign-in (ADR-0006, JIT provisioning), or before it for the
-/// development accounts (Phase 1 task D1), and found again by the identity provider's (issuer, subject), never by email.
+/// A person with a login, in one tenant (docs/vision.md). Created by an invitation (Phase 1 task D3, ADR-0027), at the first sign-in
+/// (ADR-0006, JIT provisioning, until D4), or before it for the development accounts (D1), and found again by the identity provider's
+/// (issuer, subject), never by email.
 /// Identity stays in the provider: the email and the name are copied from it at each sign-in.
 /// Everything business-related (preferences, status, and later positions and roles) lives here.
 /// </summary>
@@ -115,8 +117,91 @@ internal sealed class User : AggregateRoot, ITenantOwned
     }
 
     /// <summary>
+    /// An administrator invites a user (Phase 1 task D3, ADR-0027): invited, keyed by the account the identity provider created for the address
+    /// or already had, with the address and the names the administrator gave. Raises <see cref="UserInvited"/>, whose handler asks the provider
+    /// to send the set-up email.
+    /// </summary>
+    /// <param name="issuer">The provider that will sign the user in: its tokens' <c>iss</c>.</param>
+    /// <param name="subject">The account's id at the provider: its tokens' <c>sub</c>.</param>
+    /// <param name="email">The address, valid and at most <see cref="EmailMaxLength"/> characters (the request's validator checked it).</param>
+    /// <param name="firstName">The first name. With the last name, it makes the display name, as the provider's <c>name</c> claim will.</param>
+    /// <param name="lastName">The last name.</param>
+    /// <param name="language">
+    /// The invitation's language, one of <see cref="Locales.Supported"/>: the one the administrator picked, or the tenant's default.
+    /// The provider writes a new account's email and pages in it; an account it had already keeps its own language.
+    /// </param>
+    /// <param name="languagePicked">
+    /// Whether the administrator picked the language, which then becomes the user's own in SGC.
+    /// Otherwise the user has none, and follows the tenant's default (owner's decision, 2026-12-19).
+    /// </param>
+    /// <param name="existingAccount">Whether the provider already had the account, which the invitation took as it was.</param>
+    /// <param name="emailTaken">
+    /// Whether a user of the tenant has the address, whatever the case of its ASCII letters, or has the account under another address.
+    /// The caller reads it under the tenant's users lock (<c>LockUsersAsync</c>), which serializes invitations (owner's decision, 2026-12-19).
+    /// </param>
+    /// <param name="invitedBy">The administrator.</param>
+    /// <param name="now">The time of the invitation.</param>
+    /// <returns>The user; or <c>identity.user.email_taken</c>.</returns>
+    /// <exception cref="ArgumentException">A value is empty or too long, or the language isn't supported.</exception>
+    public static Result<User> Invite(
+        string issuer,
+        string subject,
+        string email,
+        string firstName,
+        string lastName,
+        string language,
+        bool languagePicked,
+        bool existingAccount,
+        bool emailTaken,
+        UserId invitedBy,
+        DateTimeOffset now)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(email);
+        ArgumentException.ThrowIfNullOrWhiteSpace(firstName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(lastName);
+        if (!Locales.Supported.Contains(language))
+        {
+            throw new ArgumentException($"'{language}' is not one of {string.Join(", ", Locales.Supported)}.", nameof(language));
+        }
+
+        if (emailTaken)
+        {
+            return IdentityErrors.UserEmailTaken;
+        }
+
+        var user = new User
+        {
+            Id = UserId.New(),
+            Issuer = Required(issuer, IssuerMaxLength, nameof(issuer)),
+            Subject = Required(subject, SubjectMaxLength, nameof(subject)),
+            Status = UserStatus.Invited,
+            Locale = languagePicked ? language : null,
+        };
+
+        user.CopyProfile(Required(email.Trim(), EmailMaxLength, nameof(email)), $"{firstName.Trim()} {lastName.Trim()}");
+        user.Raise(new UserInvited(user.Id, user.DisplayName, invitedBy, language, existingAccount, now));
+        return user;
+    }
+
+    /// <summary>
+    /// An administrator sends the invitation again: raises <see cref="UserInvitationResent"/>, whose handler asks the provider for a new link.
+    /// Refused for a user who isn't invited any more: they signed in, or they're deactivated, which withdraws the invitation (ADR-0027).
+    /// </summary>
+    public Result ResendInvitation(UserId resentBy, DateTimeOffset now)
+    {
+        if (Status != UserStatus.Invited)
+        {
+            return IdentityErrors.InvitationNotPending;
+        }
+
+        Raise(new UserInvitationResent(Id, DisplayName, resentBy, now));
+        return Result.Success();
+    }
+
+    /// <summary>
     /// A sign-in of a user SGC knows: copies the provider's email and name, and raises <see cref="UserSignedIn"/>, as a first sign-in when they
-    /// never signed in before. A deactivated user is refused, and nothing changes.
+    /// never signed in before. A user who isn't active is refused, and nothing changes: a deactivated one, and until D4, which activates them
+    /// at their first sign-in, an invited one.
     /// </summary>
     public Result SignIn(string? email, string? name, DateTimeOffset now)
     {

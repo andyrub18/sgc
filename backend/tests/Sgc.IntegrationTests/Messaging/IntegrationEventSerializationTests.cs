@@ -32,6 +32,8 @@ public sealed class IntegrationEventSerializationTests
     [
         new UserSignedIn(UserId.New(), At, FirstSignIn: true),
         new UserSignedOut(UserId.New(), At),
+        new UserInvited(UserId.New(), "Ada Lovelace", UserId.New(), "ht", ExistingAccount: true, At),
+        new UserInvitationResent(UserId.New(), "Ada Lovelace", UserId.New(), At),
         new TenantBrandingChanged(
             TenantId.New(), new TenantBranding("Organisation démo", "#1d4ed8"), new TenantBranding("Banque Acme", "#f59e0b"), UserId.New(), At),
         new OrgUnitCreated(OrgUnitId.New(), new OrgUnitReference(OrgUnitId.New(), "DG", "Direction générale"), "DRH", "Ressources humaines", "Direction", UserId.New(), At),

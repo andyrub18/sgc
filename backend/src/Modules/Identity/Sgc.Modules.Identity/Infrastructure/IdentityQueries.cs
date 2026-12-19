@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Sgc.Modules.Identity.Contracts.Queries;
-using Sgc.Modules.Identity.Domain;
 using Sgc.Modules.Identity.Infrastructure.Authentication;
 using Sgc.Shared.Kernel;
 
@@ -19,7 +18,7 @@ internal sealed class IdentityQueries(IdentityDbContext db) : IIdentityQueries
     public Task<UserSummary?> FindUserAsync(UserId userId, CancellationToken ct) =>
         db.Users.AsNoTracking()
             .Where(user => user.Id == userId)
-            .Select(user => new UserSummary(user.Id, user.DisplayName, user.Status == UserStatus.Deactivated))
+            .Select(user => new UserSummary(user.Id, user.DisplayName, user.Status))
             .FirstOrDefaultAsync(ct);
 
     public async Task<IReadOnlyDictionary<UserId, UserSummary>> FindUsersAsync(IReadOnlyCollection<UserId> userIds, CancellationToken ct)
@@ -33,7 +32,7 @@ internal sealed class IdentityQueries(IdentityDbContext db) : IIdentityQueries
         UserId[] ids = [.. userIds.Distinct()];
         return await db.Users.AsNoTracking()
             .Where(user => ids.Contains(user.Id))
-            .Select(user => new UserSummary(user.Id, user.DisplayName, user.Status == UserStatus.Deactivated))
+            .Select(user => new UserSummary(user.Id, user.DisplayName, user.Status))
             .ToDictionaryAsync(user => user.Id, ct);
     }
 
@@ -51,7 +50,7 @@ internal sealed class IdentityQueries(IdentityDbContext db) : IIdentityQueries
 #pragma warning disable CA1304, CA1311, CA1862
         var users = await db.Users.AsNoTracking()
             .Where(user => user.Email != null && folded.Contains(EF.Functions.Collate(user.Email, "C").ToLower()))
-            .Select(user => new { Email = user.Email!, Summary = new UserSummary(user.Id, user.DisplayName, user.Status == UserStatus.Deactivated) })
+            .Select(user => new { Email = user.Email!, Summary = new UserSummary(user.Id, user.DisplayName, user.Status) })
             .ToListAsync(ct);
 #pragma warning restore CA1304, CA1311, CA1862
         return users

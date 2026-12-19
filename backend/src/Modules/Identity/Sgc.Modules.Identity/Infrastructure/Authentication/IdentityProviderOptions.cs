@@ -11,6 +11,13 @@ internal sealed class IdentityProviderOptions
     /// <summary>The issuer's URL, such as <c>http://localhost:8180/realms/sgc-dev</c>. Plain HTTP only in Development.</summary>
     public string? Authority { get; set; }
 
+    /// <summary>
+    /// The issuer that the provider's tokens name (<c>iss</c>), which keys each user with their subject: <see cref="Authority"/> without a final slash,
+    /// as Keycloak writes it. Keycloak names the realm by the URL the Host reaches it on, which is that setting. If its hostname setting ever makes
+    /// the tokens' <c>iss</c> differ, key users on that issuer instead, or their first sign-in won't find them.
+    /// </summary>
+    public string? Issuer => Authority?.TrimEnd('/');
+
     /// <summary>The Host's confidential client, <c>sgc-web</c> in development.</summary>
     public string? ClientId { get; set; }
 

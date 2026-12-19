@@ -22,7 +22,7 @@ public interface IIdentityQueries
     Task<string?> FindDisplayNameAsync(UserId userId, CancellationToken ct);
 
     /// <summary>
-    /// <paramref name="userId"/> in the current tenant, with their name and whether they're deactivated, or <see langword="null"/> when the tenant
+    /// <paramref name="userId"/> in the current tenant, with their name and their status, or <see langword="null"/> when the tenant
     /// has no such user: they never existed, or they're another tenant's. Organization asks it before it gives a user a position (Phase 1 task B4).
     /// </summary>
     /// <param name="userId">The user.</param>

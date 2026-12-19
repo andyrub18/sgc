@@ -26,4 +26,16 @@ internal sealed class TenancyQueries(ITenantContext tenantContext, TenancyDbCont
         var tenantId = tenantContext.TenantId;
         return await db.Tenants.AsNoTracking().Where(tenant => tenant.Id == tenantId).Select(tenant => tenant.DefaultLocale).SingleAsync(ct);
     }
+
+    public async Task<TenantLocales> GetLocalesAsync(CancellationToken ct)
+    {
+        // As above: the scope's tenant alone picks the row.
+        var tenantId = tenantContext.TenantId;
+        var locales = await db.Tenants
+            .AsNoTracking()
+            .Where(tenant => tenant.Id == tenantId)
+            .Select(tenant => new { tenant.DefaultLocale, tenant.EnabledLocales })
+            .SingleAsync(ct);
+        return new TenantLocales(locales.DefaultLocale, [.. locales.EnabledLocales]);
+    }
 }

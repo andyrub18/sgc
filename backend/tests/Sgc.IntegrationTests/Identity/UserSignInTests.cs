@@ -7,6 +7,7 @@ using Npgsql;
 using Sgc.IntegrationTests.Persistence;
 using Sgc.Modules.Audit.Contracts;
 using Sgc.Modules.Audit.Domain;
+using Sgc.Modules.Identity.Contracts;
 using Sgc.Modules.Identity.Contracts.Events;
 using Sgc.Modules.Identity.Domain;
 using Sgc.Modules.Identity.Infrastructure;

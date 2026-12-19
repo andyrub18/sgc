@@ -17,6 +17,9 @@ Phase 0 task D1 ([ADR-0006](../../docs/adr/0006-authentication-keycloak-oidc-bff
     - Vite at `http://localhost:3000`;
     - the Host at `https://localhost:7180` and `http://localhost:5180`;
   - it puts no role in its ID token, and the Host keeps no other token: SGC assigns its own roles ([ADR-0007](../../docs/adr/0007-authorization-scoped-rbac-positions.md), Phase 1 task C7).
+  - its home URL (`baseUrl`) is the web app's origin, `http://localhost:3000/`: the invitation's email (Phase 1 task D3,
+    [ADR-0027](../../docs/adr/0027-keycloak-sends-the-invitation.md)) names this client, so Keycloak's last page, once the password is chosen,
+    links there to sign in. Another installation sets it to SGC's public origin, or that page has no link back.
 - **Client secret:** the file says `${SGC_WEB_CLIENT_SECRET}`, and Keycloak replaces it on import with that environment variable.
   The AppHost generates the value (parameter `sgc-web-client-secret`) and passes it to Keycloak, and to the Host from task D2 on.
   If the variable isn't set, Keycloak keeps the text `${SGC_WEB_CLIENT_SECRET}` as the secret. So import this file only through the AppHost.

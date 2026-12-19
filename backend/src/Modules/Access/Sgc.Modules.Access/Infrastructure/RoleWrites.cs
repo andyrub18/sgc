@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Sgc.Modules.Access.Contracts;
 using Sgc.Modules.Access.Domain;
+using Sgc.Modules.Identity.Contracts;
 using Sgc.Modules.Identity.Contracts.Queries;
 using Sgc.Modules.Organization.Contracts;
 using Sgc.Shared.Kernel;
@@ -71,8 +72,8 @@ internal static class RoleWrites
     /// to decide a refusal, so that two revokes sent together see each other.
     /// </summary>
     /// <remarks>
-    /// The users' status comes from the Identity module, in one query. Today a user is Active or Deactivated; when task D3 adds Invited,
-    /// an invited user mustn't count (owner's decision, 2026-12-16), so <see cref="UserSummary"/> must tell the two apart.
+    /// The users' status comes from the Identity module, in one query: only an Active user counts, so neither a deactivated user nor an invited one,
+    /// who hasn't signed in yet, does (Phase 1 task D3; owner's decision, 2026-12-16).
     /// </remarks>
     /// <param name="db">The module's context.</param>
     /// <param name="identity">The Identity module's queries.</param>
@@ -96,6 +97,6 @@ internal static class RoleWrites
             .ToListAsync(ct);
         var users = await identity.FindUsersAsync([.. candidates.Select(assignment => UserId.From(assignment.PrincipalId))], ct);
         return [.. candidates.Where(assignment => assignment.CountsAsAdminAt(
-            tenantAdmin, users.TryGetValue(UserId.From(assignment.PrincipalId), out var user) && !user.IsDeactivated, now))];
+            tenantAdmin, users.TryGetValue(UserId.From(assignment.PrincipalId), out var user) && user.Status == UserStatus.Active, now))];
     }
 }

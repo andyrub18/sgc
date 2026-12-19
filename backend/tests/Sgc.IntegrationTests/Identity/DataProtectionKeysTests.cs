@@ -8,6 +8,7 @@ using Microsoft.Extensions.Hosting;
 using Npgsql;
 using Sgc.IntegrationTests.Persistence;
 using Sgc.Modules.Identity;
+using Sgc.Modules.Tenancy.Contracts.Queries;
 using Sgc.Shared.Infrastructure.Persistence;
 
 namespace Sgc.IntegrationTests.Identity;
@@ -96,7 +97,8 @@ public sealed class DataProtectionKeysTests(RolesDatabase roles) : IClassFixture
     private static ServiceProvider HostServices(TestDatabase database, string contentRoot) =>
         Services(database.App, (services, configuration) => services
             .AddSingleton<IHostEnvironment>(new Deployment(contentRoot))
-            .AddIdentityModule(configuration));
+            .AddIdentityModule(configuration)
+            .AddScoped<ITenancyQueries, UnusedTenancyQueries>());
 
     private static ServiceProvider Services(string connectionString, Action<IServiceCollection, IConfiguration> configure)
     {

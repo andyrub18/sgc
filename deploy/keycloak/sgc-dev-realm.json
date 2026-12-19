@@ -39,7 +39,7 @@
       "consentRequired": false,
       "fullScopeAllowed": true,
       "rootUrl": "",
-      "baseUrl": "",
+      "baseUrl": "http://localhost:3000/",
       "redirectUris": [
         "http://localhost:3000/signin-oidc",
         "https://localhost:7180/signin-oidc",
