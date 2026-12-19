@@ -13,11 +13,16 @@ public sealed class DevRealmTests
 {
     private static readonly string[] _devOrigins = ["http://localhost:3000", "https://localhost:7180", "http://localhost:5180"];
 
+    // Keycloak 26's grants that are off unless an attribute turns them on.
+    private static readonly string[] _grantAttributes = ["oauth2.device.authorization.grant.enabled", "oidc.ciba.grant.enabled", "standard.token.exchange.enabled"];
+
     private static readonly Lazy<JsonDocument> _realm = new(() => JsonDocument.Parse(File.ReadAllText(RealmFilePath())));
 
     private static JsonElement Root => _realm.Value.RootElement;
 
-    private static JsonElement WebClient => Assert.Single(Root.GetProperty("clients").EnumerateArray());
+    private static JsonElement WebClient => Client("sgc-web");
+
+    private static JsonElement AdminApiClient => Client("sgc-admin-api");
 
     [Fact]
     public void TheRealm_IsSgcDev_WithRegistrationDisabled()
@@ -44,11 +49,79 @@ public sealed class DevRealmTests
         var attributes = client.GetProperty("attributes");
         Assert.Equal("S256", attributes.GetProperty("pkce.code.challenge.method").GetString());
 
-        // Keycloak 26's other grants are off unless an attribute turns them on.
-        foreach (var grant in (string[])["oauth2.device.authorization.grant.enabled", "oidc.ciba.grant.enabled", "standard.token.exchange.enabled"])
-        {
-            Assert.True(!attributes.TryGetProperty(grant, out var enabled) || enabled.GetString() == "false", $"{grant} is on.");
-        }
+        AssertOtherGrantsOff(client);
+    }
+
+    [Fact]
+    public void TheRealm_HasTheWebClientAndTheAdminApiClient_AndNoOther()
+    {
+        Assert.Equal(["sgc-admin-api", "sgc-web"], Root.GetProperty("clients").EnumerateArray().Select(client => client.GetProperty("clientId").GetString()).Order());
+    }
+
+    // Phase 1 task D2 (ADR-0027): the Host calls the Admin API as this client's service account, and it can do nothing else:
+    // no browser flow, no password grant, and no role in its tokens beyond what its scope allows.
+    [Fact]
+    public void TheAdminApiClient_IsConfidential_WithAServiceAccountAndNoOtherFlow()
+    {
+        var client = AdminApiClient;
+
+        Assert.False(client.GetProperty("publicClient").GetBoolean());
+        Assert.Equal("client-secret", client.GetProperty("clientAuthenticatorType").GetString());
+        Assert.True(client.GetProperty("serviceAccountsEnabled").GetBoolean());
+        Assert.False(client.GetProperty("standardFlowEnabled").GetBoolean());
+        Assert.False(client.GetProperty("implicitFlowEnabled").GetBoolean());
+        Assert.False(client.GetProperty("directAccessGrantsEnabled").GetBoolean());
+        Assert.False(client.GetProperty("fullScopeAllowed").GetBoolean());
+        Assert.Empty(client.GetProperty("redirectUris").EnumerateArray());
+        Assert.Empty(client.GetProperty("webOrigins").EnumerateArray());
+        Assert.False(client.TryGetProperty("protocolMappers", out _));
+        AssertOtherGrantsOff(client);
+    }
+
+    // Since Keycloak 26.8.2 the Admin API takes only a token with the scope kc-admin-api, which adds its URL as the audience: every call is a 401
+    // without it (IdentityProviderAdminTests). basic adds the subject, and nothing else goes in: no profile, email or roles.
+    [Fact]
+    public void TheAdminApiClient_HasTheClientScopesKcAdminApiAndBasic_AndNoOther()
+    {
+        var client = AdminApiClient;
+
+        Assert.Equal(["basic", "kc-admin-api"], client.GetProperty("defaultClientScopes").EnumerateArray().Select(scope => scope.GetString()).Order());
+        Assert.Empty(client.GetProperty("optionalClientScopes").EnumerateArray());
+
+        // A realm default would give the Admin API's audience to every client created later.
+        Assert.False(Root.TryGetProperty("defaultDefaultClientScopes", out _));
+        Assert.False(Root.TryGetProperty("defaultOptionalClientScopes", out _));
+    }
+
+    [Fact]
+    public void TheAdminApiClientSecret_IsTheAppHostsVariable_NeverAValue()
+    {
+        // The AppHost generates the secret and passes it to Keycloak as SGC_ADMIN_API_CLIENT_SECRET, which Keycloak substitutes on import.
+        Assert.Equal("${SGC_ADMIN_API_CLIENT_SECRET}", AdminApiClient.GetProperty("secret").GetString());
+    }
+
+    // ADR-0027: the role manage-users of realm-management and nothing else. The Admin API counts a role that the service account holds and that
+    // the client's scope includes, so with fullScopeAllowed off the role is in both: without the scope mapping every call is a 403.
+    [Fact]
+    public void TheAdminApiServiceAccount_HoldsManageUsersAlone_AndItsClientHasItInScope()
+    {
+        var account = Assert.Single(Root.GetProperty("users").EnumerateArray(), IsServiceAccount);
+
+        Assert.Equal("service-account-sgc-admin-api", account.GetProperty("username").GetString());
+        Assert.Equal("sgc-admin-api", account.GetProperty("serviceAccountClientId").GetString());
+        Assert.True(account.GetProperty("enabled").GetBoolean());
+        Assert.False(account.TryGetProperty("realmRoles", out _));
+        Assert.False(account.TryGetProperty("credentials", out _));
+        var clientRoles = account.GetProperty("clientRoles");
+        Assert.Equal(["realm-management"], clientRoles.EnumerateObject().Select(roles => roles.Name));
+        Assert.Equal(["manage-users"], clientRoles.GetProperty("realm-management").EnumerateArray().Select(role => role.GetString()));
+
+        var scopeMappings = Root.GetProperty("clientScopeMappings");
+        Assert.Equal(["realm-management"], scopeMappings.EnumerateObject().Select(mappings => mappings.Name));
+        var mapping = Assert.Single(scopeMappings.GetProperty("realm-management").EnumerateArray());
+        Assert.Equal("sgc-admin-api", mapping.GetProperty("client").GetString());
+        Assert.Equal(["manage-users"], mapping.GetProperty("roles").EnumerateArray().Select(role => role.GetString()));
+        Assert.False(Root.TryGetProperty("scopeMappings", out _));
     }
 
     [Fact]
@@ -93,7 +166,7 @@ public sealed class DevRealmTests
     [Fact]
     public void TheDevUsers_CanSignIn_WithTheRealmsDefaultRolesOnly()
     {
-        var users = Root.GetProperty("users").EnumerateArray().ToDictionary(user => user.GetProperty("username").GetString()!);
+        var users = Accounts().ToDictionary(user => user.GetProperty("username").GetString()!);
 
         Assert.Equal(["admin@demo.test", "author@demo.test", "outsider@demo.test", "reader@demo.test"], users.Keys.Order());
         foreach (var (username, user) in users)
@@ -114,7 +187,7 @@ public sealed class DevRealmTests
     [Fact]
     public void EachUser_HasAFixedId_AndTheAccountsSgcKnows_AreTheSeedersWithTheirIdsAndNames_ButNotTheOutsider()
     {
-        var users = Root.GetProperty("users").EnumerateArray().ToList();
+        var users = Accounts().ToList();
         var ids = users.Select(user => user.GetProperty("id").GetString()!).ToList();
         Assert.All(ids, id => Assert.True(Guid.TryParseExact(id, "D", out var guid) && guid.ToString() == id, $"'{id}' isn't a lowercase UUID."));
         Assert.Equal(ids.Count, ids.Distinct().Count());
@@ -130,6 +203,25 @@ public sealed class DevRealmTests
 
         // Access's seeder gives Tenant Admin to one of them (C7).
         Assert.Contains(DevelopmentUsersSeeder.Accounts, account => account.Email == DevelopmentRolesSeeder.AdministratorEmail);
+    }
+
+    /// <summary>The realm file's accounts, which people sign in with: its users but the admin API client's service account.</summary>
+    internal static IEnumerable<JsonElement> Accounts() => Root.GetProperty("users").EnumerateArray().Where(user => !IsServiceAccount(user));
+
+    private static bool IsServiceAccount(JsonElement user) => user.TryGetProperty("serviceAccountClientId", out _);
+
+    private static JsonElement Client(string clientId) =>
+        Assert.Single(Root.GetProperty("clients").EnumerateArray(), client => client.GetProperty("clientId").GetString() == clientId);
+
+    private static void AssertOtherGrantsOff(JsonElement client)
+    {
+        var attributes = client.TryGetProperty("attributes", out var found) ? found : default;
+        foreach (var grant in _grantAttributes)
+        {
+            Assert.True(
+                attributes.ValueKind != JsonValueKind.Object || !attributes.TryGetProperty(grant, out var enabled) || enabled.GetString() == "false",
+                $"{grant} is on.");
+        }
     }
 
     /// <summary>

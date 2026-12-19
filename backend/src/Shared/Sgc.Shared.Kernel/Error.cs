@@ -51,6 +51,12 @@ public sealed partial record Error
     /// <summary>The caller may see the resource but may not do this to it.</summary>
     public static Error Forbidden(string code, string description) => new(ErrorKind.Forbidden, code, description);
 
+    /// <summary>
+    /// A service SGC depends on failed or couldn't be reached, so the operation may not have completed: trying again later may work.
+    /// It may also have taken effect, if the answer was lost, so an operation retried this way must be safe to repeat.
+    /// </summary>
+    public static Error Unavailable(string code, string description) => new(ErrorKind.Unavailable, code, description);
+
     [GeneratedRegex(@"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")]
     private static partial Regex CodeFormat();
 }

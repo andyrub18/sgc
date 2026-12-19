@@ -50,8 +50,30 @@
         "pkce.code.challenge.method": "S256",
         "post.logout.redirect.uris": "http://localhost:3000/signout-callback-oidc##https://localhost:7180/signout-callback-oidc##http://localhost:5180/signout-callback-oidc"
       }
+    },
+    {
+      "clientId": "sgc-admin-api",
+      "name": "SGC admin API",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SGC_ADMIN_API_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "consentRequired": false,
+      "fullScopeAllowed": false,
+      "redirectUris": [],
+      "webOrigins": [],
+      "defaultClientScopes": ["basic", "kc-admin-api"],
+      "optionalClientScopes": []
     }
   ],
+  "clientScopeMappings": {
+    "realm-management": [{ "client": "sgc-admin-api", "roles": ["manage-users"] }]
+  },
   "users": [
     {
       "id": "e2fa9f93-5e25-445e-9846-865267574955",
@@ -96,6 +118,12 @@
       "enabled": true,
       "credentials": [{ "type": "password", "value": "sgc-dev-2026", "temporary": false }],
       "realmRoles": ["default-roles-sgc-dev"]
+    },
+    {
+      "username": "service-account-sgc-admin-api",
+      "enabled": true,
+      "serviceAccountClientId": "sgc-admin-api",
+      "clientRoles": { "realm-management": ["manage-users"] }
     }
   ]
 }

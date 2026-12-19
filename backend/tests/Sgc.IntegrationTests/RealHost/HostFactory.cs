@@ -206,6 +206,7 @@ internal sealed class HostFactory : WebApplicationFactory<Program>
             new("IdentityProvider:Authority", "https://keycloak.test/realms/sgc"),
             new("IdentityProvider:ClientId", "sgc-web"),
             new("IdentityProvider:ClientSecret", "not-a-secret"), // never sent: no test signs in through OpenID Connect
+            new("IdentityProvider:Admin:ClientSecret", "not-a-secret"), // never sent: no test calls Keycloak's Admin API through this host
         ]));
 
         builder.ConfigureTestServices(services =>

@@ -153,7 +153,9 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
     - What a list tells about each row, such as `GET /units`' `canManageStructure`, comes from the same scope, in SQL: Organization's `UnitsWithin`
       (`path <@ ANY(@subtrees) OR path = ANY(@units)`) nested as an `EXISTS`, so the flags and the writes agree.
 - Errors are RFC 9457 ProblemDetails with a stable `code`. A handler gets an expected failure as a `Result`/`Result<T>` holding an `Error`
-  (`Error.NotFound("documents.document.not_found", "…")`) and returns `error.ToProblem()`: `Invalid` → 400, `NotFound` → 404, `Conflict` → 409, `Forbidden` → 403.
+  (`Error.NotFound("documents.document.not_found", "…")`) and returns `error.ToProblem()`: `Invalid` → 400, `NotFound` → 404, `Conflict` → 409, `Forbidden` → 403,
+  `Unavailable` → 503 (a service SGC depends on failed or couldn't be reached, such as the identity provider: Phase 1, D2). An endpoint that can answer 503
+  declares it (`.ProducesProblem(StatusCodes.Status503ServiceUnavailable)`). The SPA retries a query that gets a 5xx, never a change.
   Error responses come only from `error.ToProblem()`: never `Results.Problem`, `BadRequest(obj)` or `StatusCode(4xx)` with a body.
   - Codes are `<module>.<resource>.<reason>` and keep their meaning once shipped: the web app shows its own FR/HT/EN message for each code.
   - The description is English, for developers, and reaches the client as `detail`. Never put an exception message, SQL, or data the caller may not see in it.
@@ -248,6 +250,28 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
 - The session keeps the ID token, for sign-out, and no other token (ADR-0021). Never turn `SaveTokens` on.
   The cookie stays in one chunk, under 4 KB (`BffAuthenticationTests`): put a claim in the session only when the Host reads it.
 - An endpoint outside `/api` that changes state requires `X-CSRF: 1` with `.RequireCsrfHeader()`, as `POST /bff/logout` does.
+- **The identity provider's admin port** (Phase 1, D2; ADR-0027, ADR-0013): `IIdentityProviderAdmin` (Identity, `Infrastructure/IdentityProvider`)
+  creates a user or finds the one with that address, sends the account set-up email, enables and disables a user, and ends their sessions at the provider.
+  Its only adapter, `KeycloakIdentityProviderAdmin`, calls Keycloak's Admin REST API with `HttpClient`, as the realm's client `sgc-admin-api`.
+  - Its URLs come from `IdentityProvider:Authority` (`…/realms/{realm}` gives `…/admin/realms/{realm}/` and the token endpoint): the token and the calls
+    must use one base URL, since Keycloak 26.8.2 checks that an Admin API token carries the Admin API's URL as its audience.
+    Startup refuses a missing `IdentityProvider:Admin:ClientSecret` (`ClientId` is `sgc-admin-api` by default). An authority that isn't a realm's URL
+    doesn't stop the Host, since signing in works with any OpenID Connect provider (ADR-0006): the port is then `UnsupportedIdentityProviderAdmin`,
+    whose every call logs an error and is unavailable. Nothing calls Keycloak at startup, and no health check does: the Host serves without the admin API.
+  - `KeycloakAdminToken` (a singleton) asks for the service account's token with the client credentials grant (`client_secret_basic`), keeps it until
+    30 seconds before it expires, and is asked again once when the Admin API answers 401. One request asks at a time, and the calls that wait share
+    its token or its failure: it belongs to no call, so a call stops waiting at its own cancellation or deadline, and the request goes on for the others.
+  - Each call is one attempt, with one deadline of 10 seconds for all its requests (the token, the second attempt after a 401, the search after a 409).
+    A failure is an `Error` from `IdentityErrors`: `identity.provider.unavailable` (503: a network failure,
+    a timeout, a 5xx or a 429, or a refused client, which the log names as a configuration error), `identity.provider.user_not_found` (409)
+    and `identity.provider.refused` (409, a 400 from Keycloak). Retrying is the caller's: Wolverine's for a handler, the user for an endpoint.
+    A canceled call throws.
+  - Keycloak's answer never reaches a client or a log: the log keeps the operation, the status, the user's subject, and a refusal's field and key
+    when they're plain words (never Keycloak's `params`, which quote the value). The HTTP client's own logs, their scopes and its spans' `url.full`
+    leave out query strings, and its logs leave out header values (.NET 9 and later), so the search by address and the token stay out of them:
+    `IdentityProviderAdminTests` checks it.
+  - Contract tests against the pinned Keycloak (`IdentityProviderAdminTests`, with `KeycloakFixture`, whose Mailpit receives the realm's emails) check each
+    method, what the service account may not do, and that a token without `kc-admin-api` gets 401. Run them when Keycloak's version changes.
 - Sign-in is tested against a real Keycloak with the development realm (`KeycloakFixture`). Other integration tests replace it with a test authentication handler (ADR-0006):
   `ApiHost` (Sgc.IntegrationTests) copies the Host's middleware order with the Tenancy, Organization, Access and Audit modules, Access's resolver,
   and Identity's users and `IIdentityQueries`. It doesn't add `AddIdentityModule`, which would add its own authentication.

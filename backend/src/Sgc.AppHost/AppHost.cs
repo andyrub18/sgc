@@ -12,6 +12,10 @@ var keycloakAdminPassword = builder.AddParameter("keycloak-admin-password", Gene
 // Keycloak stores it on import, and the Host gets the same value for OpenID Connect (task D2).
 var webClientSecret = builder.AddParameter("sgc-web-client-secret", GeneratedPassword(), secret: true, persist: true);
 
+// The secret of the confidential client sgc-admin-api (Phase 1 task D2, ADR-0027), whose service account manages the realm's users for the invitations.
+// The realm file names it as ${SGC_ADMIN_API_CLIENT_SECRET}, and the Host gets the same value to call Keycloak's Admin API.
+var adminApiClientSecret = builder.AddParameter("sgc-admin-api-client-secret", GeneratedPassword(), secret: true, persist: true);
+
 // ADR-0004: the image the integration tests use too (PostgresFixture). Postgres 18 keeps its data in /var/lib/postgresql.
 // The init script creates sgc_migrator and sgc_app the first time the volume is empty.
 var postgres = builder.AddPostgres("postgres")
@@ -37,6 +41,7 @@ var keycloak = builder.AddContainer("keycloak", "quay.io/keycloak/keycloak", "26
     .WithEnvironment("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")
     .WithEnvironment("KC_BOOTSTRAP_ADMIN_PASSWORD", keycloakAdminPassword)
     .WithEnvironment("SGC_WEB_CLIENT_SECRET", webClientSecret)
+    .WithEnvironment("SGC_ADMIN_API_CLIENT_SECRET", adminApiClientSecret)
     .WithEnvironment("KC_HEALTH_ENABLED", "true")
     .WithHttpEndpoint(port: 8180, targetPort: 8080, name: "http")
     .WithHttpEndpoint(targetPort: 9000, name: "management")
@@ -68,6 +73,8 @@ var host = builder.AddDotnetProject("host", "../Sgc.Host/Sgc.Host.csproj")
     .WithEnvironment("IdentityProvider__Authority", ReferenceExpression.Create($"{keycloak.GetEndpoint("http")}/realms/sgc-dev"))
     .WithEnvironment("IdentityProvider__ClientId", "sgc-web")
     .WithEnvironment("IdentityProvider__ClientSecret", webClientSecret)
+    // Phase 1 task D2: the invitations call Keycloak's Admin API as the realm's client sgc-admin-api, at the same address.
+    .WithEnvironment("IdentityProvider__Admin__ClientSecret", adminApiClientSecret)
     .WithEnvironment("Bff__PublicOrigin", webOrigin)
     .WithHttpHealthCheck("/health/ready")
     .WaitForCompletion(migrations);
