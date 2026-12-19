@@ -1,10 +1,12 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Sgc.Modules.Identity;
+using Sgc.Modules.Identity.Infrastructure.IdentityProvider;
 using Sgc.Shared.Infrastructure.Persistence;
 
 namespace Sgc.IntegrationTests.Identity;
@@ -22,6 +24,7 @@ public sealed class BffSettingsTests
         ["IdentityProvider:Authority"] = "https://id.example.test/realms/sgc",
         ["IdentityProvider:ClientId"] = "sgc-web",
         ["IdentityProvider:ClientSecret"] = "secret",
+        ["IdentityProvider:Admin:ClientSecret"] = "admin-secret",
         ["Bff:PublicOrigin"] = "https://sgc.example.test",
     };
 
@@ -39,6 +42,11 @@ public sealed class BffSettingsTests
     [InlineData("IdentityProvider:Authority", "http://id.example.test/realms/sgc", "IdentityProvider:Authority must use HTTPS outside Development.")]
     [InlineData("IdentityProvider:ClientId", "", "IdentityProvider:ClientId is required.")]
     [InlineData("IdentityProvider:ClientSecret", null, "IdentityProvider:ClientSecret is required.")]
+
+    // Phase 1 task D2 (ADR-0027): the invitations call the realm's Admin API as the client sgc-admin-api, whose secret is checked at startup.
+    [InlineData("IdentityProvider:Admin:ClientId", "", "IdentityProvider:Admin:ClientId is required.")]
+    [InlineData("IdentityProvider:Admin:ClientSecret", null, "IdentityProvider:Admin:ClientSecret is required.")]
+    [InlineData("IdentityProvider:Admin:ClientSecret", " ", "IdentityProvider:Admin:ClientSecret is required.")]
     [InlineData("Bff:PublicOrigin", "http://localhost:3000/app", "Bff:PublicOrigin must be an http or https origin")]
     [InlineData("Bff:PublicOrigin", "localhost:3000", "Bff:PublicOrigin must be an http or https origin")]
     [InlineData("Bff:PublicOrigin", "ftp://localhost", "Bff:PublicOrigin must be an http or https origin")]
@@ -52,6 +60,20 @@ public sealed class BffSettingsTests
         var failure = await Assert.ThrowsAsync<OptionsValidationException>(() => app.StartAsync(Ct));
 
         Assert.Contains(failure.Failures, line => line.StartsWith(message, StringComparison.Ordinal));
+    }
+
+    // Signing in works with any OpenID Connect provider through configuration alone (ADR-0006). Inviting needs Keycloak's Admin API (ADR-0027),
+    // so the port then fails every call, with an error in the log, rather than the Host refusing to start (Phase 1 task D2).
+    [Fact]
+    public async Task TheHost_Starts_WithAnotherOpenIdConnectProvider_AndItsAdminPortFailsEveryCall()
+    {
+        await using var app = Build(Environments.Production, new(_valid) { ["IdentityProvider:Authority"] = "https://login.example.test/tenant/v2.0" });
+
+        await app.StartAsync(Ct);
+        await using var scope = app.Services.CreateAsyncScope();
+
+        Assert.IsType<UnsupportedIdentityProviderAdmin>(scope.ServiceProvider.GetRequiredService<IIdentityProviderAdmin>());
+        await app.StopAsync(Ct);
     }
 
     // Keycloak and Vite run over plain HTTP on localhost in development (task D1).

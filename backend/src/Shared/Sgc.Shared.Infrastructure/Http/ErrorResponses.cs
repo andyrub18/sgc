@@ -11,7 +11,7 @@ public static class ErrorResponses
     public const string CodeMember = "code";
 
     /// <summary>
-    /// The problem response for <paramref name="error"/>: its kind gives the status (400, 404, 409 or 403),
+    /// The problem response for <paramref name="error"/>: its kind gives the status (400, 404, 409, 403 or 503),
     /// its description the <c>detail</c>, and its code the <c>code</c> member.
     /// </summary>
     public static ProblemHttpResult ToProblem(this Error error)
@@ -30,6 +30,7 @@ public static class ErrorResponses
         ErrorKind.NotFound => StatusCodes.Status404NotFound,
         ErrorKind.Conflict => StatusCodes.Status409Conflict,
         ErrorKind.Forbidden => StatusCodes.Status403Forbidden,
+        ErrorKind.Unavailable => StatusCodes.Status503ServiceUnavailable,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown error kind."),
     };
 }

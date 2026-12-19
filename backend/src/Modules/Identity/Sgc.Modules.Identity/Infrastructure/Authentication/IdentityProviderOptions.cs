@@ -16,4 +16,23 @@ internal sealed class IdentityProviderOptions
 
     /// <summary>The client's secret. Never in a committed file: the AppHost generates it in development.</summary>
     public string? ClientSecret { get; set; }
+
+    /// <summary>The client the Host calls the provider's admin API as (ADR-0027, Phase 1 task D2): <c>IdentityProvider:Admin</c>.</summary>
+    public IdentityProviderAdminOptions Admin { get; set; } = new();
+}
+
+/// <summary>
+/// The realm's client <c>sgc-admin-api</c> (ADR-0027): confidential, with a service account that may manage users and nothing else.
+/// The Host gets its tokens with the client credentials grant, and calls the Admin API with them (<c>KeycloakIdentityProviderAdmin</c>).
+/// </summary>
+internal sealed class IdentityProviderAdminOptions
+{
+    /// <summary>The service account's client, <c>sgc-admin-api</c> unless the realm names it otherwise.</summary>
+    public string? ClientId { get; set; } = "sgc-admin-api";
+
+    /// <summary>
+    /// The client's secret, as sensitive as a realm administrator's password: <c>manage-users</c> can set any user's password.
+    /// Never in a committed file, never logged: the AppHost generates it in development.
+    /// </summary>
+    public string? ClientSecret { get; set; }
 }

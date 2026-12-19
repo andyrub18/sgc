@@ -21,6 +21,7 @@ public sealed class ErrorHandlingTests
     [InlineData(ErrorKind.NotFound, StatusCodes.Status404NotFound)]
     [InlineData(ErrorKind.Conflict, StatusCodes.Status409Conflict)]
     [InlineData(ErrorKind.Forbidden, StatusCodes.Status403Forbidden)]
+    [InlineData(ErrorKind.Unavailable, StatusCodes.Status503ServiceUnavailable)]
     public void ToProblem_TakesTheStatusFromTheKind_AndCarriesTheCode(ErrorKind kind, int status)
     {
         var problem = ErrorOf(kind).ToProblem();
@@ -163,6 +164,7 @@ public sealed class ErrorHandlingTests
         ErrorKind.NotFound => Error.NotFound("things.thing.failed", "The thing failed."),
         ErrorKind.Conflict => Error.Conflict("things.thing.failed", "The thing failed."),
         ErrorKind.Forbidden => Error.Forbidden("things.thing.failed", "The thing failed."),
+        ErrorKind.Unavailable => Error.Unavailable("things.thing.failed", "The thing failed."),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
