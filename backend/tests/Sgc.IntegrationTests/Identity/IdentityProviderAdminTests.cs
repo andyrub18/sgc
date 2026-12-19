@@ -9,6 +9,7 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Sgc.Modules.Identity.Features.Invitations;
 using Sgc.Modules.Identity.Infrastructure.Authentication;
 using Sgc.Modules.Identity.Infrastructure.IdentityProvider;
 
@@ -88,6 +89,29 @@ public sealed partial class IdentityProviderAdminTests(KeycloakFixture keycloak)
         // The log names the field and Keycloak's key, never the value, which Keycloak's answer quotes in its params.
         Assert.Contains(port.Logs.Entries, entry => entry.Message.Contains("firstName error-invalid-length-too-long", StringComparison.Ordinal));
         Assert.DoesNotContain(port.Logs.Entries, entry => entry.Message.Contains(new string('a', 256), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task CreateOrFindUser_RefusesANameWithACharacterTheInvitationRefuses_AndTakesOneWithEveryOther()
+    {
+        // The invitation refuses these characters itself (InviteUser.PersonName, D3), with a field's code: they must be the ones Keycloak's
+        // validator person-name-prohibited-characters refuses, or an invitation would fail with identity.provider.refused, or refuse a name for nothing.
+        await using var port = Port();
+        char[] candidates = [.. Enumerable.Range(0x20, 0x7F - 0x20).Select(code => (char)code), .. "§éÉèçñÑüßøÆœ’«»"];
+        var refused = candidates.Where(character => !InviteUser.PersonName().IsMatch($"A{character}b")).ToList();
+
+        Assert.Equal("<>&\"$%!#?§;*~/\\|^=[]{}()".Order(), refused.Order());
+        foreach (var character in refused)
+        {
+            var result = await port.Admin.CreateOrFindUserAsync(new NewProviderUser(NewAddress(), $"Marie{character}", "Joseph", "fr"), Ct);
+            Assert.True(result.Error?.Code == "identity.provider.refused", $"Keycloak took '{character}'.");
+        }
+
+        var taken = new string([.. candidates.Except(refused)]).Trim();
+        var accepted = await port.Admin.CreateOrFindUserAsync(new NewProviderUser(NewAddress(), taken, taken, "fr"), Ct);
+        Assert.True(accepted.IsSuccess, accepted.Error?.Code);
+        var user = await KeycloakUserAsync(accepted.Value.Subject);
+        Assert.Equal((taken, taken), (user.GetProperty("firstName").GetString(), user.GetProperty("lastName").GetString()));
     }
 
     [Fact]

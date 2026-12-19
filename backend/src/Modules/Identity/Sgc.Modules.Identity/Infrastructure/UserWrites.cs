@@ -1,0 +1,40 @@
+using Microsoft.EntityFrameworkCore;
+using Sgc.Shared.Kernel;
+
+namespace Sgc.Modules.Identity.Infrastructure;
+
+/// <summary>The reads and the lock that an invitation's rules need (Phase 1 task D3).</summary>
+internal static class UserWrites
+{
+    /// <summary>
+    /// Serializes the writes that decide whether an address is free in the tenant, until the transaction ends: two invitations of one address
+    /// sent at the same moment save one user. Take it, then read, decide and save.
+    /// </summary>
+    /// <remarks>
+    /// No unique index on the address backs the rule (owner's decision, 2026-12-19): sign-in copies the address the identity provider sends,
+    /// and an address changed there could match a pending invitee's. The unique (issuer, subject) index backs the race anyway, since two invitations
+    /// of one address get the same account at the provider. It needs a transaction (<c>Database.BeginTransactionAsync</c>).
+    /// </remarks>
+    public static async Task LockUsersAsync(this IdentityDbContext db, TenantId tenant, CancellationToken ct)
+    {
+        if (db.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("The users lock lasts for a transaction: begin one first.");
+        }
+
+        // As Organization's structure lock: one key per tenant, hashed to the 64 bits an advisory lock takes.
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"identity.users:" + tenant}, 0))", ct);
+    }
+
+    /// <summary>Whether a user of the tenant has <paramref name="email"/>, whatever the case of its ASCII letters (<see cref="EmailAddress.Fold"/>).</summary>
+    public static Task<bool> IsEmailTakenAsync(this IdentityDbContext db, string email, CancellationToken ct)
+    {
+        var folded = EmailAddress.Fold(email.Trim());
+
+        // lower(email COLLATE "C"): the "C" collation lowers ASCII letters only, as EmailAddress.Fold does, whatever the database's locale.
+        // Npgsql translates ToLower() to lower(), and it never runs in .NET, so the analyzers' culture rules don't apply.
+#pragma warning disable CA1304, CA1311, CA1862
+        return db.Users.AnyAsync(user => user.Email != null && EF.Functions.Collate(user.Email, "C").ToLower() == folded, ct);
+#pragma warning restore CA1304, CA1311, CA1862
+    }
+}

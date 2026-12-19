@@ -355,10 +355,15 @@ public sealed class RoleAssignmentsTests(RolesDatabase roles) : IClassFixture<Ro
         var deactivated = await GrantAsync(host, tenantAdmin, "user", paul.Value, validFrom: Past);
         await PostgresFixture.ExecuteAsync(host.Database.Superuser, $"UPDATE identity.users SET status = 'Deactivated' WHERE id = '{paul}'", Ct);
 
+        // An invited user (D3) hasn't signed in yet, and may never: they don't count either.
+        var luc = await UserAsync(host, "Luc Augustin");
+        var invited = await GrantAsync(host, tenantAdmin, "user", luc.Value, validFrom: Past);
+        await PostgresFixture.ExecuteAsync(host.Database.Superuser, $"UPDATE identity.users SET status = 'Invited' WHERE id = '{luc}'", Ct);
+
         using var refused = await host.SendAsync(HttpMethod.Post, $"{RoleAssignments}/{maries}/revoke", TestUser.Admin());
 
         Assert.Equal("access.role_assignment.last_admin", (await ReadProblemAsync(refused, 409)).GetProperty("code").GetString());
-        foreach (var other in new[] { toAPosition, future, ending, deactivated })
+        foreach (var other in new[] { toAPosition, future, ending, deactivated, invited })
         {
             await RevokeAsync(host, other);
         }

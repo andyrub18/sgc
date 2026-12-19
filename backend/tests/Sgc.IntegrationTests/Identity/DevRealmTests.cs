@@ -146,6 +146,14 @@ public sealed class DevRealmTests
     }
 
     [Fact]
+    public void TheWebClientsHomeUrl_IsTheWebAppsOrigin()
+    {
+        // The invitation's email names the web client without a redirect URI (D3, ADR-0027): Keycloak's last page links to this URL, to sign in.
+        Assert.Equal("", WebClient.GetProperty("rootUrl").GetString());
+        Assert.Equal($"{_devOrigins[0]}/", WebClient.GetProperty("baseUrl").GetString());
+    }
+
+    [Fact]
     public void TheRealm_HasNoRoleOfItsOwn_AndTheWebClientPutsNoneInItsTokens()
     {
         // SGC assigns its roles itself (ADR-0007, Phase 1 task C7): a realm role would decide nothing, and the session would carry it for nothing.

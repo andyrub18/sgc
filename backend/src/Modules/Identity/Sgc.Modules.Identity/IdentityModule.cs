@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Sgc.Modules.Identity.Contracts;
 using Sgc.Modules.Identity.Contracts.Queries;
 using Sgc.Modules.Identity.Features.Bff;
+using Sgc.Modules.Identity.Features.Invitations;
 using Sgc.Modules.Identity.Features.Preferences;
 using Sgc.Modules.Identity.Features.SignIn;
 using Sgc.Modules.Identity.Features.SignOut;
@@ -12,6 +13,7 @@ using Sgc.Modules.Identity.Infrastructure;
 using Sgc.Modules.Identity.Infrastructure.Authentication;
 using Sgc.Modules.Identity.Infrastructure.IdentityProvider;
 using Sgc.Shared.Infrastructure.Http;
+using Sgc.Shared.Infrastructure.Messaging;
 using Sgc.Shared.Infrastructure.Persistence;
 using Sgc.Shared.Infrastructure.Security;
 using Sgc.Shared.Infrastructure.Validation;
@@ -42,7 +44,8 @@ public static class IdentityModule
     /// <item>the module's permissions in the catalog, with their reach (D5, ADR-0028). The Access module decides who holds them (Phase 1 task C7);</item>
     /// <item>users, signed in to the request's tenant and created at their first sign-in, and their preferences (D3).
     /// <c>GET /bff/user</c> also returns the tenant's branding, which it asks the Tenancy module for, and the user's permissions (D5);</item>
-    /// <item><see cref="IIdentityQueries"/>, for the other modules: the session's user id (E3), and a user's display name (F2b);</item>
+    /// <item>the users' management (<see cref="AddIdentityUsers"/>): invitations (Phase 1 task D3), and <see cref="IIdentityQueries"/>
+    /// for the other modules;</item>
     /// <item>in Development, the development realm's accounts as users of the development tenant, before they sign in (Phase 1 task D1).</item>
     /// </list>
     /// </summary>
@@ -58,8 +61,7 @@ public static class IdentityModule
         services.AddPermissions(PermissionReach.EveryUser, IdentityPermissions.ManageOwnAccount);
         services.AddScoped<SignInUser>();
         services.AddScoped<SignOutUser>();
-        services.AddScoped<IIdentityQueries, IdentityQueries>();
-        services.AddRequestValidators(typeof(IdentityModule).Assembly);
+        services.AddIdentityUsers(configuration);
 
         // The development realm's accounts, as users of the development tenant before they sign in (Phase 1 task D1). Development only.
         services.AddDevelopmentTenantSeeder<DevelopmentUsersSeeder>();
@@ -75,12 +77,51 @@ public static class IdentityModule
 
     /// <summary>
     /// Maps the module's HTTP endpoints: the backend-for-frontend's <c>/bff/login</c>, <c>/bff/logout</c> and <c>/bff/user</c>,
-    /// and the signed-in user's <c>/api/v1/me/preferences</c>.
+    /// the signed-in user's <c>/api/v1/me/preferences</c>, and the users' management (<see cref="MapIdentityUserEndpoints"/>).
     /// </summary>
     public static IEndpointRouteBuilder MapIdentityEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapBffEndpoints();
         endpoints.MapApiGroup("me").MapUpdatePreferences();
+        endpoints.MapIdentityUserEndpoints();
+        return endpoints;
+    }
+
+    /// <summary>
+    /// Registers the users' management, which needs neither the session cookie nor OpenID Connect, so that a test host with its own authentication
+    /// runs it too:
+    /// <list type="bullet">
+    /// <item>invitations (Phase 1 task D3, ADR-0027), with <c>Identity:InvitationLifetime</c> checked at startup, and the handler that asks
+    /// the identity provider's admin port, which the caller registers, to send the set-up email;</item>
+    /// <item>the permission to manage users, which only Tenant scope gives (ADR-0028);</item>
+    /// <item>the module's request validators;</item>
+    /// <item><see cref="IIdentityQueries"/>, for the other modules: the session's user id (E3), a user's display name (F2b), and their status.</item>
+    /// </list>
+    /// </summary>
+    internal static IServiceCollection AddIdentityUsers(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<InvitationOptions>()
+            .Bind(configuration.GetSection(InvitationOptions.SectionName))
+            .Validate(
+                options => options.InvitationLifetime >= TimeSpan.FromSeconds(1) && options.InvitationLifetime <= InvitationOptions.MaxLifetime,
+                "Identity:InvitationLifetime must be at least 1 second, and at most 2147483647 seconds, as Keycloak takes it.")
+            .ValidateOnStart();
+
+        services.AddPermissions(PermissionReach.Tenant, IdentityPermissions.ManageUsers);
+        services.AddScoped<UserInvitations>();
+        services.AddScoped<SendInvitationEmail>();
+        services.AddScoped<IIdentityQueries, IdentityQueries>();
+        services.AddRequestValidators(typeof(IdentityModule).Assembly);
+        services.AddMessageHandlers(typeof(IdentityModule).Assembly);
+        return services;
+    }
+
+    /// <summary>
+    /// Maps the users' management under <c>/api/v1/users</c>: <c>POST /invitations</c> and <c>POST /{id}/invitation/resend</c> (Phase 1 task D3).
+    /// </summary>
+    internal static IEndpointRouteBuilder MapIdentityUserEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapApiGroup("users").MapInviteUser().MapResendInvitation();
         return endpoints;
     }
 }

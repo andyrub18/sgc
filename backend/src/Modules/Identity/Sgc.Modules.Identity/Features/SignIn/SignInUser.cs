@@ -13,7 +13,7 @@ namespace Sgc.Modules.Identity.Features.SignIn;
 /// </summary>
 /// <remarks>
 /// A user the provider signs in and SGC doesn't know is created, until task D4 refuses them: the development accounts are seeded before they sign in
-/// (D1), and nothing else invites users yet. Two first sign-ins of the same unknown user at the same instant both try to create them;
+/// (D1), and administrators invite the others (D3), who are refused, as not active, until D4 activates them at their first sign-in. Two first sign-ins of the same unknown user at the same instant both try to create them;
 /// the unique index refuses the second, whose browser lands on <c>/</c>, and signing in again finds the user.
 /// </remarks>
 internal sealed partial class SignInUser(IdentityDbContext db, TimeProvider clock, ILogger<SignInUser> logger)

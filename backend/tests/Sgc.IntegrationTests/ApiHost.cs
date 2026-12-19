@@ -10,6 +10,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Sgc.IntegrationTests.Identity;
 using Sgc.IntegrationTests.Persistence;
 using Sgc.Modules.Access;
 using Sgc.Modules.Audit;
@@ -17,7 +18,8 @@ using Sgc.Modules.Audit.Domain;
 using Sgc.Modules.Audit.Infrastructure;
 using Sgc.Modules.Identity;
 using Sgc.Modules.Identity.Contracts.Queries;
-using Sgc.Modules.Identity.Infrastructure;
+using Sgc.Modules.Identity.Infrastructure.Authentication;
+using Sgc.Modules.Identity.Infrastructure.IdentityProvider;
 using Sgc.Modules.Organization;
 using Sgc.Modules.Tenancy;
 using Sgc.Shared.Infrastructure;
@@ -50,14 +52,15 @@ internal sealed record ApiHostOptions
 
 /// <summary>
 /// A Host on Kestrel, set up like the real one (Program.cs): error handling, tenant resolution, authentication and authorization, the API conventions,
-/// messaging, the Tenancy, Organization, Access and Audit modules, and the Identity module's users and queries,
-/// connected as <c>sgc_app</c> to a database that the migration service's steps prepared.
+/// messaging, the Tenancy, Organization, Access and Audit modules, and the Identity module's users (their invitations and
+/// <see cref="IIdentityQueries"/>), connected as <c>sgc_app</c> to a database that the migration service's steps prepared.
 /// </summary>
 /// <remarks>
 /// ADR-0006 (Testing): a test authentication handler signs requests in instead of Keycloak (<see cref="TestUser"/>, sent in headers).
 /// Permissions are decided by the Access module's resolver, from role assignments (C7), and the session's user id is read through Identity's
 /// <see cref="IIdentityQueries"/>, as in the Host. Each tenant it serves has its administrator, with Tenant Admin, and its reader, with no role
-/// (<see cref="TestUser.AddToTenantAsync"/>). Sign-in itself is tested against Keycloak (<c>BffHost</c>).
+/// (<see cref="TestUser.AddToTenantAsync"/>). Sign-in itself is tested against Keycloak (<c>BffHost</c>), and so is the identity provider's admin port,
+/// which <see cref="IdentityProvider"/> stands in for here.
 /// </remarks>
 internal sealed class ApiHost : IAsyncDisposable
 {
@@ -82,6 +85,12 @@ internal sealed class ApiHost : IAsyncDisposable
 
     /// <summary>The id of the tenant's reader, a user with no role, whom <see cref="TestUser.Reader"/> signs in as.</summary>
     public UserId ReaderId => TestUser.ReaderIn(TenantId);
+
+    /// <summary>The identity provider's admin port, in memory: the accounts it has, the calls it got, and the calls it fails.</summary>
+    public FakeIdentityProvider IdentityProvider => _app.Services.GetRequiredService<FakeIdentityProvider>();
+
+    /// <summary>The issuer of the users the Host invites, the identity provider's <c>IdentityProvider:Authority</c> without a final slash.</summary>
+    public const string Issuer = "https://id.sgc.test/realms/sgc";
 
     /// <summary>The events handled so far, on a Host that records them (<see cref="ApiHostOptions.RecordEvents"/>).</summary>
     public RecordedEvents Events => _app.Services.GetRequiredService<RecordedEvents>();
@@ -132,8 +141,14 @@ internal sealed class ApiHost : IAsyncDisposable
             .AddAuthentication(TestAuthentication.SchemeName)
             .AddScheme<AuthenticationSchemeOptions, TestAuthentication>(TestAuthentication.SchemeName, configureOptions: null);
 
-        // The part of the Identity module that other modules use, and the users it reads (AddIdentityModule would add its own authentication).
-        builder.Services.AddIdentityPersistence(builder.Configuration).AddScoped<IIdentityQueries, IdentityQueries>();
+        // The Identity module's users, which other modules read, without its authentication: AddIdentityModule would add its own.
+        // The identity provider's admin port is in memory.
+        builder.Services
+            .AddIdentityPersistence(builder.Configuration)
+            .AddIdentityUsers(builder.Configuration)
+            .AddSingleton<FakeIdentityProvider>()
+            .AddSingleton<IIdentityProviderAdmin>(services => services.GetRequiredService<FakeIdentityProvider>())
+            .AddOptions<IdentityProviderOptions>().Bind(builder.Configuration.GetSection(IdentityProviderOptions.SectionName));
         if (options.RecordEvents)
         {
             builder.Services.AddMessageHandlers(typeof(ApiHost).Assembly).AddSingleton<RecordedEvents>();
@@ -154,6 +169,7 @@ internal sealed class ApiHost : IAsyncDisposable
         app.MapOrganizationEndpoints();
         app.MapAccessEndpoints();
         app.MapAuditEndpoints();
+        app.MapIdentityUserEndpoints();
         await app.StartAsync(Ct);
 
         var address = new Uri(app.Services.GetRequiredService<IServer>().Features.GetRequiredFeature<IServerAddressesFeature>().Addresses.Single());
@@ -214,6 +230,7 @@ internal sealed class ApiHost : IAsyncDisposable
                 new($"ConnectionStrings:{ModuleDbContextRegistration.ConnectionStringName}", connectionString),
                 new("Tenancy:Mode", "Single"),
                 new("Tenancy:DefaultTenantSlug", tenantSlug),
+                new($"{IdentityProviderOptions.SectionName}:Authority", $"{Issuer}/"),
             ])
             .Build();
 }

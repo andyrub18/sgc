@@ -40,8 +40,8 @@ internal sealed partial class DevelopmentUsersSeeder(
 
     public async Task SeedAsync(CancellationToken ct)
     {
-        // Checked at startup as an absolute URL (AddBffAuthentication). Keycloak's issuer never ends with a slash.
-        var issuer = provider.Value.Authority?.TrimEnd('/')
+        // Checked at startup as an absolute URL (AddBffAuthentication).
+        var issuer = provider.Value.Issuer
             ?? throw new InvalidOperationException("IdentityProvider:Authority is not configured, so the development users have no issuer.");
 
         string[] subjects = [.. Accounts.Select(account => account.Subject)];

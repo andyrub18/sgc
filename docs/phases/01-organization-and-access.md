@@ -562,7 +562,7 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   `manage-users` every call is a 403; `basic` and `kc-admin-api` give a token with no personal data; the set-up link carries only the action token,
   whose `azp` is `sgc-web`, and no `client_id`; a wrong secret is `unauthorized_client`; Keycloak keeps `locale: ht` before the realm supports it (D8).
   The realm file's service account has no `id`, so `DevRealmTests.Accounts()` lists the accounts people sign in with.*
-- [ ] **D3 Invite a user.** `POST /api/v1/users/invitations` takes an email, a first name, a last name and a language (the tenant's default if none),
+- [x] **D3 Invite a user.** `POST /api/v1/users/invitations` takes an email, a first name, a last name and a language (the tenant's default if none),
   with `identity.users.manage`. It follows ADR-0027's steps.
   - It creates the Keycloak user, or reuses the one with that email. It saves the local `User` as `Invited` and raises `UserInvited` in the same transaction.
   - A handler of `UserInvited` asks Keycloak to send the email: `VERIFY_EMAIL` and `UPDATE_PASSWORD`, `client_id=sgc-web`, for `Identity:InvitationLifetime` (7 days by default).
@@ -574,6 +574,26 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
     from `Active`, and `RoleWrites.CountingAdminAssignmentsAsync` counts `Active` users only. An invited user may still be given a role.
   - **Done when:** if Keycloak fails, nothing is saved; if the save fails after Keycloak created the user, a second try reuses that user.
   - **Tests:** the standard four, with a fake port; the two failures above; the handler run twice sends again and breaks nothing.
+
+  *Done: decisions of the project owner (2026-12-19):
+  - **A picked language is the user's own.** The language the administrator picks becomes the user's `Locale`. Without one, the invitation is in
+    the tenant's default and `Locale` stays empty, so the user follows the tenant's default.
+  - **An account Keycloak has already is taken unchanged** (ADR-0027): the port stays as D2 made it, and the local user gets the invitation's names.
+  - **The address is unique per tenant under a lock:** a check before Keycloak, then a check again under the tenant's `identity.users` advisory lock.
+    The unique (tenant, issuer, subject) index backs it. There's no index on the address.
+  - **`UserInvited`'s audit entry** has the user and their name as subject, the administrator as actor, and the language and whether the account
+    existed as data. Never the address.
+
+  `UserInvitations` takes the language from the request or `ITenancyQueries.GetLocalesAsync` (new), calls Keycloak outside any transaction, then saves
+  the user under the lock, keyed on `IdentityProvider:Authority` without a final slash. `InvitationEmailHandler` sends the email for `UserInvited`
+  and for `UserInvitationResent`, which a resend raises (202, audited as `identity.user.invitation_resent`). It skips a user who isn't `Invited` any more.
+  Keycloak unavailable is retried by Wolverine; a refusal goes to the dead letters, and the user stays invited.
+  `UserStatus` moves to Identity.Contracts, and `UserSummary` carries it. An id the tenant doesn't have is `identity.user.unknown` (404), since the SPA
+  treats `identity.user.not_found` as signed out. A name refuses the characters Keycloak's `person-name-prohibited-characters` refuses, with a field's code:
+  against Keycloak 26.8.2 it refuses exactly those 24 (`<>&"$%!#?§;*~/\|^=[]{}()`) and takes every other printable ASCII character and the accents
+  tried (`IdentityProviderAdminTests`). Two names of 100 characters make a display name cut to its 200. `sgc-web`'s home URL is `http://localhost:3000/`,
+  and `InvitationFlowTests` follows a real email's link through Keycloak's pages: the address is verified, the password chosen, and the last page
+  links back to SGC. Until D4, an invited user's sign-in is refused with `identity.user.deactivated`.*
 - [ ] **D4 Only an invited user signs in.** `SignInUser` finds the user by issuer and subject and never creates one.
   - An `Invited` user becomes `Active` at the first sign-in. A `Deactivated` one is refused, as today.
     An unknown one is sent to `/?error=identity.user.not_invited`, and the landing page shows its message in fr, ht and en.
@@ -750,8 +770,9 @@ Items discovered during Phase 1 that belong to later phases.
 - **E7: B4's `primary_exists` message on an import line.** The message offers to replace the primary, which a form can and a file line can't.
   The wizard words it for a line, or the import gets a code of its own (found with B8).
 - **D7: the addresses Keycloak accepts.** `EmailAddress.IsValid` (B8) accepts characters such as `<`, `(` or `"` in a local part, which
-  Keycloak may refuse when it creates the invited user. Check its rules with D7, so that an address the import accepts is one an invitation
-  accepts too, and narrow `IsValid` if they differ (found with B8).
+  Keycloak may refuse when it creates the invited user. An invitation (D3) meets it already: such an address gets 409 `identity.provider.refused`.
+  Check Keycloak's rules with D7, so that an address the import accepts is one an invitation accepts too, and narrow `IsValid` if they differ
+  (found with B8).
 - **Decide: the image's ICU.** The `-chiseled-extra` image (B8) adds about 57 MB, mostly ICU, which .NET doesn't load while globalization stays
   invariant; the time zones' data is about 4 MB. If its size matters before a feature formats for a language, copy only `/usr/share/zoneinfo`
   from the build stage into the plain chiseled image, and keep the startup check (found with B8).
@@ -772,6 +793,15 @@ Items discovered during Phase 1 that belong to later phases.
 - **Decide: required query parameters in the API document.** A list's or the explainer's query parameters bind as nullable, so that a missing one
   gets the validator's `validation.required` rather than a bare 400, and the document lists them all as optional: the generated client lets a caller
   leave out `GET /explain`'s `userId` and `permission`. A transformer could mark the ones a validator requires, or the client lives with it (found with C8).
+- **Decide: a limit on sending an invitation again.** Nothing limits how often an administrator resends an invitation (D3), and each sends
+  an email through the realm's SMTP server. A cooldown per user, or a rate limit (a 429, whose messages `ErrorMessagesTests` would then require),
+  would bound it (found with D3).
+- **Decide: an invitation whose email never left.** When Keycloak refuses the set-up email, or stays unreachable past Wolverine's retries, the message
+  goes to the dead letters and the administrator sees nothing: the user stays invited, and sending the invitation again is the remedy only if someone
+  notices. D6's list could show such invitations, or the operators get an alert (found with D3).
+- **D7: an index on the users' addresses.** The address check reads `lower(email COLLATE "C")`, which no index serves, so it reads the tenant's users,
+  and an import checks it about twice per person. Measure it with D7's 500 people. If it lags, a non-unique expression index on
+  `(tenant_id, lower(email COLLATE "C"))` serves it without going against D3's decision of no unique index (found with D3).
 - **Decide with the first deployment on another OpenID Connect provider: the admin client's secret.** Signing in works with any provider (ADR-0006),
   and the admin port then fails every call with an error in the log (D2). But ADR-0027 checks `IdentityProvider:Admin:ClientSecret` at startup,
   so such a deployment must set a secret that serves nothing. The ADR or the adapter for that provider decides whether the check depends on the provider

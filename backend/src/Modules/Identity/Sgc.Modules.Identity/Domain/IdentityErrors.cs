@@ -33,6 +33,32 @@ internal static class IdentityErrors
     public static readonly Error IdentityProviderRefused =
         Error.Conflict("identity.provider.refused", "The identity provider refused the request for this user.");
 
+    /// <summary>
+    /// The user a request names isn't one of the tenant's: they never existed, or they're another tenant's (ADR-0005). Not <see cref="UserNotFound"/>,
+    /// which is about the session's own user, and which the web app reads as signed out.
+    /// </summary>
+    public static readonly Error UserUnknown = Error.NotFound("identity.user.unknown", "This organization has no such user.");
+
+    /// <summary>
+    /// An invitation's address is one a user of the tenant has already, whatever the case of its ASCII letters, or the identity provider's account
+    /// for it is a user of the tenant already (Phase 1 task D3).
+    /// </summary>
+    public static readonly Error UserEmailTaken = Error.Conflict("identity.user.email_taken", "A user of this organization has this email address already.");
+
+    /// <summary>An invitation in a language the tenant doesn't enable (Phase 1 task D3): the tenant's settings list the languages its users may have.</summary>
+    public static readonly Error InvitationLanguageNotEnabled =
+        Error.Invalid("identity.invitation.language_not_enabled", "This organization doesn't enable this language.");
+
+    /// <summary>
+    /// The invitation can't be sent again: the user isn't invited any more. They signed in, which made them active (D4), or they're deactivated (D5),
+    /// which withdraws an invitation (ADR-0027).
+    /// </summary>
+    public static readonly Error InvitationNotPending =
+        Error.Conflict("identity.invitation.not_pending", "Only a user who is invited and hasn't signed in yet can be sent the invitation again.");
+
+    /// <summary>An invitation's language other than <c>fr</c>, <c>ht</c> or <c>en</c>.</summary>
+    public const string InvitationLanguageNotSupported = "identity.invitation.language_not_supported";
+
     /// <summary>A locale other than <c>fr</c>, <c>ht</c> or <c>en</c>.</summary>
     public const string LocaleNotSupported = "identity.preferences.locale_not_supported";
 

@@ -1,0 +1,143 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Sgc.IntegrationTests.Persistence;
+using Sgc.Modules.Identity.Contracts;
+using static Sgc.IntegrationTests.Identity.KeycloakSignIn;
+
+namespace Sgc.IntegrationTests.Identity;
+
+/// <summary>
+/// An invitation from end to end (Phase 1 task D3, ADR-0027), against the pinned Keycloak and the development realm: the administrator invites,
+/// Keycloak creates the account and emails the link, and the invited user follows it, chooses a password, and is sent back to SGC.
+/// Signing in then is D4's. The endpoint's rules are in <see cref="InvitationsTests"/>, with the identity provider in memory.
+/// </summary>
+[Collection(WithKeycloak.Name)]
+public sealed partial class InvitationFlowTests(RolesDatabase roles, KeycloakFixture keycloak)
+{
+    private const string Realm = "/admin/realms/sgc-dev";
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task TheInvitedUser_FollowsTheEmailsLink_ChoosesAPassword_AndKeycloaksLastPageLinksBackToSgc()
+    {
+        await using var host = await BffHost.StartAsync(roles, keycloak, new BffHostOptions());
+        using var admin = host.Browser();
+        await SignInAsync(admin, "admin@demo.test");
+        var email = $"Invited.{Guid.NewGuid():N}@Demo.Test";
+        HttpResponseMessage response = null!;
+
+        await host.TrackAsync(async () => response = await admin.SendAsync(
+            SpaRequest(admin, HttpMethod.Post, InvitationsTests.Invitations, new { email, firstName = "Marie-Ange", lastName = "O'Neil", language = "en" }), Ct));
+
+        using (response)
+        {
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        }
+
+        // SGC's user is Keycloak's new account, invited, under the realm's issuer.
+        var account = Assert.Single((await AdminGetAsync($"{Realm}/users?email={Uri.EscapeDataString(email)}&exact=true")).EnumerateArray());
+        var subject = account.GetProperty("id").GetString();
+        var user = Assert.Single(await host.UsersAsync(), candidate => candidate.Subject == subject);
+        Assert.Equal((keycloak.Authority, UserStatus.Invited, "Marie-Ange O'Neil", "en"), (user.Issuer, user.Status, user.DisplayName, user.Locale));
+        Assert.Equal(("Marie-Ange", "O'Neil", false), (account.GetProperty("firstName").GetString(), account.GetProperty("lastName").GetString(), account.GetProperty("emailVerified").GetBoolean()));
+        Assert.Contains(await host.AuditEntriesAsync(), entry => entry.Action == "identity.user.invited" && entry.SubjectId == user.Id.ToString());
+
+        // The invited user's own browser, with no Keycloak session.
+        var received = Assert.Single(await keycloak.EmailsToAsync(email, 1, Ct));
+        using var invited = host.Browser();
+        var lastPage = await SetUpAsync(invited, new Uri(ActionLink().Match(received.Text).Value), "Un-mot-de-passe-solide-2026");
+
+        Assert.Contains($"href=\"{BffHost.PublicOrigin}\"", lastPage, StringComparison.Ordinal); // http://localhost:3000/
+        var updated = await AdminGetAsync($"{Realm}/users/{subject}");
+        Assert.True(updated.GetProperty("emailVerified").GetBoolean());
+        Assert.Empty(updated.GetProperty("requiredActions").EnumerateArray());
+        Assert.Contains((await AdminGetAsync($"{Realm}/users/{subject}/credentials")).EnumerateArray(), credential => credential.GetProperty("type").GetString() == "password");
+    }
+
+    [Fact]
+    public async Task AnInvitationAgain_SendsASecondEmail()
+    {
+        await using var host = await BffHost.StartAsync(roles, keycloak, new BffHostOptions());
+        using var admin = host.Browser();
+        await SignInAsync(admin, "admin@demo.test");
+        var email = $"Invited.{Guid.NewGuid():N}@Demo.Test";
+        HttpResponseMessage invitation = null!;
+        await host.TrackAsync(async () => invitation = await admin.SendAsync(
+            SpaRequest(admin, HttpMethod.Post, InvitationsTests.Invitations, new { email, firstName = "Jean", lastName = "Pierre" }), Ct));
+        var id = (await ReadJsonAsync(invitation)).GetProperty("id").GetGuid();
+        invitation.Dispose();
+        Assert.Single(await keycloak.EmailsToAsync(email, 1, Ct));
+        HttpResponseMessage resent = null!;
+
+        await host.TrackAsync(async () => resent = await admin.SendAsync(SpaRequest(admin, HttpMethod.Post, $"/api/v1/users/{id}/invitation/resend"), Ct));
+
+        using (resent)
+        {
+            Assert.Equal(HttpStatusCode.Accepted, resent.StatusCode);
+        }
+
+        Assert.Equal(2, (await keycloak.EmailsToAsync(email, 2, Ct)).Count);
+    }
+
+    // Follows the email's link as a browser would: Keycloak's pages that ask to go on, then the password, which it chooses, until the last page.
+    // Returns that page's HTML.
+    private static async Task<string> SetUpAsync(TestBrowser browser, Uri link, string password)
+    {
+        var page = await FollowWithinKeycloakAsync(browser, link);
+        try
+        {
+            for (var step = 0; step < 6; step++)
+            {
+                Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+                var html = await page.Content.ReadAsStringAsync(Ct);
+                HttpResponseMessage next;
+                if (html.Contains("name=\"password-new\"", StringComparison.Ordinal))
+                {
+                    var (action, fields) = await TestBrowser.ReadFormAsync(page, Ct);
+                    next = await browser.PostFormAsync(action, [.. fields, KeyValuePair.Create("password-new", password), KeyValuePair.Create("password-confirm", password)], Ct);
+                    if (next.StatusCode == HttpStatusCode.Found)
+                    {
+                        var location = new Uri(action, next.Headers.Location!);
+                        next.Dispose();
+                        next = await FollowWithinKeycloakAsync(browser, location);
+                    }
+                }
+                else if (ProceedLink().Match(html) is { Success: true } proceed)
+                {
+                    next = await FollowWithinKeycloakAsync(browser, new Uri(page.RequestMessage!.RequestUri!, WebUtility.HtmlDecode(proceed.Groups["url"].Value)));
+                }
+                else
+                {
+                    return html;
+                }
+
+                page.Dispose();
+                page = next;
+            }
+
+            Assert.Fail("Keycloak's pages didn't end after six steps.");
+            return "";
+        }
+        finally
+        {
+            page.Dispose();
+        }
+    }
+
+    // A read through the Admin API as the bootstrap administrator, which may read anything.
+    private async Task<JsonElement> AdminGetAsync(string path)
+    {
+        using var client = await keycloak.AdminClientAsync(Ct);
+        return await client.GetFromJsonAsync<JsonElement>(path, Ct);
+    }
+
+    [GeneratedRegex(@"https?://\S+/login-actions/action-token\?\S+")]
+    private static partial Regex ActionLink();
+
+    // A link of Keycloak's info page to go on with the actions.
+    [GeneratedRegex("""href="(?<url>[^"]*/login-actions/(?:action-token|required-action)[^"]*)"[^>]*>""")]
+    private static partial Regex ProceedLink();
+}

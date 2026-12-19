@@ -242,7 +242,8 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
 - The cookie is the default challenge and forbid scheme: a request without a session gets 401, a forbidden one 403, never a redirect. Only `GET /bff/login` challenges OpenID Connect.
 - Claims keep their JWT names (`sub`, `name`, `email`). Application code reads the user from `SgcClaimTypes`, never from `sub`.
   The session drops an identity provider's `roles`: SGC assigns its own (ADR-0007, C7).
-- Signing in (D3, `SignInEvents` then `Features/SignIn`) finds or creates the `User` by (issuer, subject) in the request's tenant, refuses a deactivated one,
+- Signing in (D3, `SignInEvents` then `Features/SignIn`) finds or creates the `User` by (issuer, subject) in the request's tenant, refuses one who isn't
+  active (deactivated, or invited until Phase 1 task D4 activates them at their first sign-in) with `identity.user.deactivated`,
   and adds `sgc:user_id` and `sgc:tenant_id` to the session. It first removes every `sgc:*` claim that came from the identity provider.
   The cookie ends a session without both claims. The user comes from the session, never from a request.
   Identity reads it with `ClaimsPrincipal.FindUserId()` (`SessionClaims`, internal). Other modules ask `IIdentityQueries.FindUserId(principal)`
@@ -272,9 +273,33 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
     `IdentityProviderAdminTests` checks it.
   - Contract tests against the pinned Keycloak (`IdentityProviderAdminTests`, with `KeycloakFixture`, whose Mailpit receives the realm's emails) check each
     method, what the service account may not do, and that a token without `kc-admin-api` gets 401. Run them when Keycloak's version changes.
+- **Invitations** (Phase 1, D3; ADR-0027): `POST /api/v1/users/invitations` and `POST /api/v1/users/{id}/invitation/resend`, with `identity.users.manage`
+  (Tenant reach), in `Features/Invitations`. `UserInvitations` takes ADR-0027's steps, which the import of a people file (D7) reuses:
+  - The language is the request's, else the tenant's default (`ITenancyQueries.GetLocalesAsync`), and one the tenant enables (`identity.invitation.language_not_enabled`).
+    A language the administrator picked becomes the user's own `Locale`; the default leaves it `null`, so the user follows the tenant's (owner's decision, 2026-12-19).
+  - It checks the address (folded, see Endpoints), calls `CreateOrFindUserAsync` outside any transaction, then, in a transaction under `LockUsersAsync`
+    (`identity.users:` and the tenant), reads the address and the (issuer, subject) again, and `User.Invite` refuses a taken one (`emailTaken`,
+    as `Role.Create`'s `nameTaken`) or makes the user `Invited`, which raises `UserInvited`, saved in that transaction.
+    No unique index on the address: the lock decides, and the unique (tenant, issuer, subject) index backs it (owner's decision, 2026-12-19).
+    An account the provider has already, from an invitation that failed halfway or another tenant of the realm, is taken unchanged.
+  - The provider's failure saves nothing. A save that fails after the provider created the account leaves it there, and the next attempt finds it.
+  - `InvitationEmailHandler` (`UserInvited`, `UserInvitationResent`) asks the provider for the set-up email, for a user who is still `Invited`, valid for
+    `Identity:InvitationLifetime` (7 days by default, checked at startup). Unavailable throws, for Wolverine's retries; another refusal, or a user the tenant
+    doesn't have, is unprocessable. Run twice, it sends twice: each email has its own link, which breaks nothing.
+  - `UserInvited`'s data is the language and whether the account existed, never the address (owner's decision, 2026-12-19).
+  - Invited users' issuer is `IdentityProvider:Authority` without a final slash (`IdentityProviderOptions.Issuer`), as their sign-in's.
+  - `UserStatus` (Identity.Contracts, stored by name) is `Invited`, `Active` or `Deactivated`, and `UserSummary` carries it: only an `Active` user's
+    assignment counts for last-admin protection (`RoleWrites`).
+  - `identity.user.unknown` (404) is a user id the tenant doesn't have. `identity.user.not_found` means the session's own user, which the SPA treats as signed out.
+  - A name refuses the characters Keycloak's `person-name-prohibited-characters` refuses (`InviteUser.PersonName`), so that it gets a field's code rather than
+    `identity.provider.refused`. `IdentityProviderAdminTests` checks that both refuse the same: run it when Keycloak's version changes.
+  - The email names `sgc-web` without a redirect URI, so Keycloak's last page links to that client's home URL, which must be SGC's public origin
+    (`deploy/keycloak/README.md`). `InvitationFlowTests` follows the link through Keycloak's pages.
 - Sign-in is tested against a real Keycloak with the development realm (`KeycloakFixture`). Other integration tests replace it with a test authentication handler (ADR-0006):
   `ApiHost` (Sgc.IntegrationTests) copies the Host's middleware order with the Tenancy, Organization, Access and Audit modules, Access's resolver,
-  and Identity's users and `IIdentityQueries`. It doesn't add `AddIdentityModule`, which would add its own authentication.
+  and Identity's users (`AddIdentityUsers`: the invitations and `IIdentityQueries`). It doesn't add `AddIdentityModule`, which would add its own authentication.
+  Its identity provider's admin port is in memory (`host.IdentityProvider`, a `FakeIdentityProvider` that records its calls and fails the ones a test asks it to),
+  with `ApiHost.Issuer` as the issuer.
   - It signs requests in as `TestUser.Admin()`, who holds Tenant Admin at Tenant scope through a role assignment, so every permission,
     as `TestUser.Reader()`, a user with no role, who holds the EveryUser ones, or as a user a test added (`new TestUser(id)`), who holds what their assignments give.
   - A user belongs to one tenant, so the admin and the reader are each tenant's own: `TestUser.AddToTenantAsync` adds them to each tenant
@@ -337,7 +362,8 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
 - A rule that reads other rows of the tenant (a unique code, the shape of a tree) is decided under a lock that serializes the writes it concerns:
   in a transaction, first take `pg_advisory_xact_lock(hashtextextended('<module>.<what>:' || tenant, 0))`, then read, decide and save
   (Organization's `OrgStructure.LockAsync`, Access's `RoleWrites.LockRolesAsync` for roles and role assignments, last-admin protection included).
-  A unique index backs a uniqueness rule anyway. Take "now" once the lock is held, so that a request that waited decides at the instant it decides.
+  A unique index backs a uniqueness rule anyway, except the users' address, which the lock alone decides (Phase 1 task D3, see Invitations).
+  Take "now" once the lock is held, so that a request that waited decides at the instant it decides.
 - Raw SQL only through the DbContext's `Database.SqlQuery`, `ExecuteSql` or `FromSql`, always parameterized, so the RLS connection interceptor applies.
   Never open `Database.GetDbConnection()` yourself, and no Dapper: a connection EF Core doesn't open never gets `app.tenant_id`.
   No `NpgsqlConnection`, `NpgsqlDataSource`, `IDbConnection` or command of a module's own either (`PersistenceTests`).

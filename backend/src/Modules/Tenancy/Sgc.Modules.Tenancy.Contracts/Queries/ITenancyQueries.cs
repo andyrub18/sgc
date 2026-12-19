@@ -18,4 +18,9 @@ public interface ITenancyQueries
     /// <param name="ct">The request's or the message's cancellation token.</param>
     /// <exception cref="InvalidOperationException">The scope has no tenant.</exception>
     Task<string> GetDefaultLocaleAsync(CancellationToken ct);
+
+    /// <summary>The current tenant's default language and the languages it enables, in one read (Phase 1 task D3: an invitee's language).</summary>
+    /// <param name="ct">The request's or the message's cancellation token.</param>
+    /// <exception cref="InvalidOperationException">The scope has no tenant.</exception>
+    Task<TenantLocales> GetLocalesAsync(CancellationToken ct);
 }

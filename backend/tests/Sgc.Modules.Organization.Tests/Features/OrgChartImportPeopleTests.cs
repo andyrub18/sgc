@@ -1,4 +1,5 @@
 using Sgc.Modules.Audit.Contracts;
+using Sgc.Modules.Identity.Contracts;
 using Sgc.Modules.Identity.Contracts.Queries;
 using Sgc.Modules.Organization.Contracts;
 using Sgc.Modules.Organization.Contracts.Events;
@@ -250,7 +251,7 @@ public sealed class OrgChartImportPeopleTests
     [Fact]
     public void AnAddressTwoUsersHave_IsAmbiguous()
     {
-        _users["rose@demo.test"] = [new UserSummary(UserId.New(), "Rose Célestin", false), new UserSummary(UserId.New(), "Jean Pierre", false)];
+        _users["rose@demo.test"] = [new UserSummary(UserId.New(), "Rose Célestin", UserStatus.Active), new UserSummary(UserId.New(), "Jean Pierre", UserStatus.Active)];
 
         var plan = Plan([new(2, "rose@demo.test", "DIR-PV", "", "")]);
 
@@ -387,7 +388,7 @@ public sealed class OrgChartImportPeopleTests
 
     private UserId User(string email, string? name = null, bool deactivated = false)
     {
-        var user = new UserSummary(UserId.New(), name ?? email, deactivated);
+        var user = new UserSummary(UserId.New(), name ?? email, deactivated ? UserStatus.Deactivated : UserStatus.Active);
         _users[email] = [user];
         return user.Id;
     }
