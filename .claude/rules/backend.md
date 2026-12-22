@@ -242,9 +242,19 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
 - The cookie is the default challenge and forbid scheme: a request without a session gets 401, a forbidden one 403, never a redirect. Only `GET /bff/login` challenges OpenID Connect.
 - Claims keep their JWT names (`sub`, `name`, `email`). Application code reads the user from `SgcClaimTypes`, never from `sub`.
   The session drops an identity provider's `roles`: SGC assigns its own (ADR-0007, C7).
-- Signing in (D3, `SignInEvents` then `Features/SignIn`) finds or creates the `User` by (issuer, subject) in the request's tenant, refuses one who isn't
-  active (deactivated, or invited until Phase 1 task D4 activates them at their first sign-in) with `identity.user.deactivated`,
-  and adds `sgc:user_id` and `sgc:tenant_id` to the session. It first removes every `sgc:*` claim that came from the identity provider.
+- Signing in (D3, `SignInEvents` then `Features/SignIn`) finds the `User` by (issuer, subject) in the request's tenant and never creates one
+  (Phase 1 task D4, ADR-0027), and adds `sgc:user_id` and `sgc:tenant_id` to the session. It first removes every `sgc:*` claim that came from the identity provider.
+  - An `Invited` user becomes `Active` at their first sign-in, which the audit log records as `identity.user.signed_in` with `firstSignIn`, and no other fact.
+    It's decided under the users lock (`LockUsersAsync`) on the row read again once the lock is held, so a deactivation (D5), which takes the lock too,
+    is never undone. An active user's sign-in doesn't write the status, and takes no lock.
+  - An account the tenant doesn't have is refused with `identity.user.not_invited`, a deactivated user with `identity.user.deactivated`: no session,
+    nothing saved or published. The log names the account by its subject, never its address, and logs an error naming both issuers when the token's
+    isn't the configured one (`IdentityProviderOptions.Issuer`), under which users are invited and seeded: then nobody can sign in.
+  - A refusal ends the account's sessions at the provider through the admin port (`EndSessionsAsync`), outside any transaction: otherwise the provider
+    would sign the same account in again at the next attempt, and nobody could sign in with another account from that browser (owner's decision, 2026-12-21).
+    The browser then goes straight to `/?error=<code>`, where the landing page shows its message. It never goes through the end-session endpoint:
+    the ID token would reach the browser, which ADR-0021 allows at sign-out only. If the port fails, the refusal stands and a warning says
+    the provider's sessions remain. The call ends every session of the account at the provider, not only this browser's.
   The cookie ends a session without both claims. The user comes from the session, never from a request.
   Identity reads it with `ClaimsPrincipal.FindUserId()` (`SessionClaims`, internal). Other modules ask `IIdentityQueries.FindUserId(principal)`
   (`Identity.Contracts/Queries`, E3), such as for an event's actor; they never parse `sgc:user_id` themselves.
@@ -313,7 +323,10 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
   and fill `RecordedEvents`.
   `BffHost` and `HostFactory` start in Development, so Identity's `DevelopmentUsersSeeder` adds the realm's `admin`, `author` and `reader@demo.test`
   to the tenant before anyone signs in (Phase 1 task D1), keyed by the configured issuer and the realm file's fixed ids, with no audit fact.
-  Their first sign-in finds them. `outsider@demo.test` is the realm's account that SGC doesn't know. A test that counts users counts the seeded ones too.
+  Their first sign-in finds them. `outsider@demo.test` is the realm's account that SGC doesn't know, whose sign-in is refused (D4).
+  A test that counts users counts the seeded ones too. A sign-in never creates a user: a test that needs one who signed in saves them with
+  `SignedInUsers.Create` (an active user and their first sign-in, whose `UserSignedIn` the audit log records). A test that calls `SignInUser` itself,
+  as the OpenID Connect callback does, resolves it from `BffHost.CreateScope()`, a scope in the Host's tenant.
   Access's seeder then gives the tenant its default roles and `admin@demo.test` Tenant Admin (C3, C7), with their audit facts: `BffHost` runs the
   Organization and Access modules for that, and for Access's resolver. `HostFactory` adds the demo tenant's test admin and reader once the Host has started.
   A Development host without the development tenant, built without a database (`BffSettingsTests`) or for a missing tenant (`HostPipelineTests`),

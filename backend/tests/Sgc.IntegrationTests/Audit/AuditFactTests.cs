@@ -305,10 +305,10 @@ public sealed class AuditFactTests(RolesDatabase roles) : IClassFixture<RolesDat
         Assert.Empty(await demo.AuditEntriesAsync(acme));
     }
 
-    // A user's first sign-in, saved as sign-in saves it (D3), which the audit log records too.
+    // A user of the tenant and their first sign-in (SignedInUsers), which the audit log records too.
     private static async Task<User> SignInFirstTimeAsync(ApiHost host, string name)
     {
-        var user = User.SignInFirstTime("https://keycloak.test/realms/sgc", Guid.NewGuid().ToString(), email: null, name, _at);
+        var user = SignedInUsers.Create("https://keycloak.test/realms/sgc", Guid.NewGuid().ToString(), email: null, name, _at);
         await host.TrackAsync(async () =>
         {
             await using var scope = host.CreateScope(host.TenantId);

@@ -71,13 +71,14 @@ describe("the landing page", () => {
 		expect(await signInLink()).toBe("/bff/login?returnUrl=%2Fdashboard");
 	});
 
-	it("shows why a sign-in was refused", async () => {
+	it.each([
+		["identity.user.deactivated", fr.err_identity_user_deactivated],
+		["identity.user.not_invited", fr.err_identity_user_not_invited],
+	])("shows why a sign-in was refused (%s)", async (code, message) => {
 		stubFetch(signedOut);
-		renderApp("/?error=identity.user.deactivated");
+		renderApp(`/?error=${code}`);
 
-		expect((await screen.findByRole("alert")).textContent).toContain(
-			fr.err_identity_user_deactivated,
-		);
+		expect((await screen.findByRole("alert")).textContent).toContain(message);
 	});
 
 	it("shows the general message for a code it doesn't know, never the parameter", async () => {

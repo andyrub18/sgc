@@ -3,7 +3,7 @@ using Sgc.Shared.Kernel;
 namespace Sgc.Modules.Identity.Infrastructure.IdentityProvider;
 
 /// <summary>
-/// The identity provider's admin API, as the invitations need it (ADR-0027, ADR-0013, Phase 1 task D2). Keycloak's adapter is
+/// The identity provider's admin API, as the invitations and a refused sign-in need it (ADR-0027, ADR-0013, Phase 1 tasks D2 and D4). Keycloak's adapter is
 /// <see cref="KeycloakIdentityProviderAdmin"/>. A user is named by their subject: the provider's id for them, the <c>sub</c> of their tokens,
 /// which SGC keeps as <c>User.Subject</c>.
 /// </summary>
@@ -30,7 +30,10 @@ internal interface IIdentityProviderAdmin
     /// <summary>Enables or disables the user. A disabled user can't sign in, and their set-up links stop working until they're enabled again.</summary>
     Task<Result> SetEnabledAsync(string subject, bool enabled, CancellationToken ct);
 
-    /// <summary>Ends the user's sessions at the provider, so that signing in to SGC again asks for their password. SGC's own session is SGC's.</summary>
+    /// <summary>
+    /// Ends the user's sessions at the provider, so that signing in to SGC again asks for their password, and another account may sign in from
+    /// the same browser after SGC refused one (D4). SGC's own session is SGC's.
+    /// </summary>
     Task<Result> EndSessionsAsync(string subject, CancellationToken ct);
 }
 

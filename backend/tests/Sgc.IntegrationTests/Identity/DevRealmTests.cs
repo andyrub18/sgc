@@ -241,6 +241,10 @@ public sealed class DevRealmTests
             .Single(user => user.GetProperty("username").GetString() == username)
             .GetProperty("credentials")[0].GetProperty("value").GetString()!;
 
+    /// <summary>A development account's fixed id, the subject of its tokens, read from the realm file (Phase 1 task D1).</summary>
+    internal static string Subject(string username) =>
+        Accounts().Single(user => user.GetProperty("username").GetString() == username).GetProperty("id").GetString()!;
+
     /// <summary>The realm file, found above the test's output folder. <see cref="KeycloakFixture"/> imports it too.</summary>
     internal static string RealmFilePath()
     {

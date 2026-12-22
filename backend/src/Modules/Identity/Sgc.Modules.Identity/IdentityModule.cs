@@ -21,7 +21,7 @@ using Sgc.Shared.Infrastructure.Validation;
 namespace Sgc.Modules.Identity;
 
 /// <summary>
-/// Entry point of the Identity module: sign-in through the backend-for-frontend (ADR-0006), users, provisioned on first sign-in, and their preferences.
+/// Entry point of the Identity module: sign-in through the backend-for-frontend (ADR-0006), users, invited by an administrator (ADR-0027), and their preferences.
 /// This is the module's only public type besides its Contracts (ADR-0002).
 /// </summary>
 public static class IdentityModule
@@ -42,7 +42,7 @@ public static class IdentityModule
     /// <item>the identity provider's admin port, Keycloak's Admin API as the client <c>sgc-admin-api</c>, for the invitations
     /// (Phase 1 task D2, ADR-0027), with <c>IdentityProvider:Admin</c> checked at startup;</item>
     /// <item>the module's permissions in the catalog, with their reach (D5, ADR-0028). The Access module decides who holds them (Phase 1 task C7);</item>
-    /// <item>users, signed in to the request's tenant and created at their first sign-in, and their preferences (D3).
+    /// <item>users, signed in to the request's tenant if it invited them (D3, Phase 1 task D4), and their preferences.
     /// <c>GET /bff/user</c> also returns the tenant's branding, which it asks the Tenancy module for, and the user's permissions (D5);</item>
     /// <item>the users' management (<see cref="AddIdentityUsers"/>): invitations (Phase 1 task D3), and <see cref="IIdentityQueries"/>
     /// for the other modules;</item>

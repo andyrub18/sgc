@@ -1,17 +1,21 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Claims;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Sgc.IntegrationTests.Persistence;
+using Sgc.Modules.Audit.Domain;
 using Sgc.Modules.Identity.Contracts;
+using Sgc.Shared.Infrastructure.Security;
 using static Sgc.IntegrationTests.Identity.KeycloakSignIn;
 
 namespace Sgc.IntegrationTests.Identity;
 
 /// <summary>
 /// An invitation from end to end (Phase 1 task D3, ADR-0027), against the pinned Keycloak and the development realm: the administrator invites,
-/// Keycloak creates the account and emails the link, and the invited user follows it, chooses a password, and is sent back to SGC.
-/// Signing in then is D4's. The endpoint's rules are in <see cref="InvitationsTests"/>, with the identity provider in memory.
+/// Keycloak creates the account and emails the link, and the invited user follows it, chooses a password, is sent back to SGC, and signs in,
+/// which makes them active (D4). The endpoint's rules are in <see cref="InvitationsTests"/>, with the identity provider in memory.
 /// </summary>
 [Collection(WithKeycloak.Name)]
 public sealed partial class InvitationFlowTests(RolesDatabase roles, KeycloakFixture keycloak)
@@ -21,7 +25,7 @@ public sealed partial class InvitationFlowTests(RolesDatabase roles, KeycloakFix
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task TheInvitedUser_FollowsTheEmailsLink_ChoosesAPassword_AndKeycloaksLastPageLinksBackToSgc()
+    public async Task TheInvitedUser_FollowsTheEmailsLink_ChoosesAPassword_ComesBackToSgc_AndTheirFirstSignInActivatesThem()
     {
         await using var host = await BffHost.StartAsync(roles, keycloak, new BffHostOptions());
         using var admin = host.Browser();
@@ -48,13 +52,31 @@ public sealed partial class InvitationFlowTests(RolesDatabase roles, KeycloakFix
         // The invited user's own browser, with no Keycloak session.
         var received = Assert.Single(await keycloak.EmailsToAsync(email, 1, Ct));
         using var invited = host.Browser();
-        var lastPage = await SetUpAsync(invited, new Uri(ActionLink().Match(received.Text).Value), "Un-mot-de-passe-solide-2026");
+        const string password = "Un-mot-de-passe-solide-2026";
+        var lastPage = await SetUpAsync(invited, new Uri(ActionLink().Match(received.Text).Value), password);
 
         Assert.Contains($"href=\"{BffHost.PublicOrigin}\"", lastPage, StringComparison.Ordinal); // http://localhost:3000/
         var updated = await AdminGetAsync($"{Realm}/users/{subject}");
         Assert.True(updated.GetProperty("emailVerified").GetBoolean());
         Assert.Empty(updated.GetProperty("requiredActions").EnumerateArray());
         Assert.Contains((await AdminGetAsync($"{Realm}/users/{subject}/credentials")).EnumerateArray(), credential => credential.GetProperty("type").GetString() == "password");
+
+        // Phase 1 task D4: the invited user signs in to SGC with the password they chose (Keycloak's username is the address, in lowercase),
+        // which makes them active. The audit log records a first sign-in, and nothing else.
+        using var signedIn = host.Browser();
+        await host.TrackAsync(() => SignInAsync(signedIn, email.ToLowerInvariant(), password));
+
+        var active = Assert.Single(await host.UsersAsync(), candidate => candidate.Id == user.Id);
+        Assert.Equal((UserStatus.Active, "Marie-Ange O'Neil", "en"), (active.Status, active.DisplayName, active.Locale));
+        Assert.NotNull(active.LastSignedInAt);
+        Assert.Equal(user.Id.ToString(), host.ReadSessionTicket(signedIn).Principal.FindFirstValue(SgcClaimTypes.UserId));
+        var entries = (await host.AuditEntriesAsync()).Where(entry => entry.SubjectId == user.Id.ToString()).ToList();
+        Assert.Equal(["identity.user.invited", "identity.user.signed_in"], entries.Select(entry => entry.Action));
+        Assert.Equal("""{"firstSignIn":true}""", Encoding.UTF8.GetString(CanonicalJson.Canonicalize(entries[1].Data)));
+
+        // The invitation is over: it can't be sent again.
+        using var resend = await admin.SendAsync(SpaRequest(admin, HttpMethod.Post, $"/api/v1/users/{user.Id}/invitation/resend"), Ct);
+        Assert.Equal("identity.invitation.not_pending", (await ReadProblemAsync(resend, 409)).GetProperty("code").GetString());
     }
 
     [Fact]

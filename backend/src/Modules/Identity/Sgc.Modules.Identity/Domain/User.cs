@@ -5,9 +5,8 @@ using Sgc.Shared.Kernel;
 namespace Sgc.Modules.Identity.Domain;
 
 /// <summary>
-/// A person with a login, in one tenant (docs/vision.md). Created by an invitation (Phase 1 task D3, ADR-0027), at the first sign-in
-/// (ADR-0006, JIT provisioning, until D4), or before it for the development accounts (D1), and found again by the identity provider's
-/// (issuer, subject), never by email.
+/// A person with a login, in one tenant (docs/vision.md). Created by an invitation (Phase 1 task D3, ADR-0027), or active from the start for the
+/// development accounts (D1), and never at a sign-in, which finds them by the identity provider's (issuer, subject), never by email (D4).
 /// Identity stays in the provider: the email and the name are copied from it at each sign-in.
 /// Everything business-related (preferences, status, and later positions and roles) lives here.
 /// </summary>
@@ -70,27 +69,6 @@ internal sealed class User : AggregateRoot, ITenantOwned
 
     /// <summary>When the user last signed in; <see langword="null"/> until their first sign-in.</summary>
     public DateTimeOffset? LastSignedInAt { get; private set; }
-
-    /// <summary>The user's first sign-in in the tenant: creates them, active, and raises <see cref="UserSignedIn"/> as a first sign-in.</summary>
-    /// <param name="issuer">The ID token's <c>iss</c>.</param>
-    /// <param name="subject">The ID token's <c>sub</c>.</param>
-    /// <param name="email">The ID token's <c>email</c>, if it has one.</param>
-    /// <param name="name">The ID token's <c>name</c>, if it has one.</param>
-    /// <param name="now">The time of the sign-in.</param>
-    /// <exception cref="ArgumentException">The issuer or the subject is empty or too long.</exception>
-    public static User SignInFirstTime(string issuer, string subject, string? email, string? name, DateTimeOffset now)
-    {
-        var user = new User
-        {
-            Id = UserId.New(),
-            Issuer = Required(issuer, IssuerMaxLength, nameof(issuer)),
-            Subject = Required(subject, SubjectMaxLength, nameof(subject)),
-            Status = UserStatus.Active,
-        };
-
-        user.Record(email, name, now);
-        return user;
-    }
 
     /// <summary>
     /// A user who may sign in without an invitation, before they ever have: active, with the provider's email and name as they are known.
@@ -200,14 +178,20 @@ internal sealed class User : AggregateRoot, ITenantOwned
 
     /// <summary>
     /// A sign-in of a user SGC knows: copies the provider's email and name, and raises <see cref="UserSignedIn"/>, as a first sign-in when they
-    /// never signed in before. A user who isn't active is refused, and nothing changes: a deactivated one, and until D4, which activates them
-    /// at their first sign-in, an invited one.
+    /// never signed in before. An invited user becomes active (Phase 1 task D4, ADR-0027): no other event, since the audit log records a first
+    /// sign-in as <c>identity.user.signed_in</c> with <c>firstSignIn</c>. A deactivated user is refused, and nothing changes.
     /// </summary>
+    /// <returns>Success; or <c>identity.user.deactivated</c>.</returns>
     public Result SignIn(string? email, string? name, DateTimeOffset now)
     {
-        if (Status != UserStatus.Active)
+        if (Status == UserStatus.Deactivated)
         {
             return IdentityErrors.UserDeactivated;
+        }
+
+        if (Status == UserStatus.Invited)
+        {
+            Status = UserStatus.Active;
         }
 
         Record(email, name, now);

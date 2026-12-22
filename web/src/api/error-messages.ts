@@ -30,6 +30,7 @@ const messages = new Map<string, () => string>([
 	],
 	["identity.user.deactivated", m.err_identity_user_deactivated],
 	["identity.user.not_found", m.err_identity_user_not_found],
+	["identity.user.not_invited", m.err_identity_user_not_invited],
 	[
 		"identity.preferences.locale_not_supported",
 		m.err_identity_preferences_locale_not_supported,

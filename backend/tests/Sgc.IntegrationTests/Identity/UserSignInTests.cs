@@ -3,6 +3,8 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using Sgc.IntegrationTests.Persistence;
 using Sgc.Modules.Audit.Contracts;
@@ -10,6 +12,7 @@ using Sgc.Modules.Audit.Domain;
 using Sgc.Modules.Identity.Contracts;
 using Sgc.Modules.Identity.Contracts.Events;
 using Sgc.Modules.Identity.Domain;
+using Sgc.Modules.Identity.Features.SignIn;
 using Sgc.Modules.Identity.Infrastructure;
 using Sgc.Modules.Identity.Infrastructure.Authentication;
 using Sgc.Shared.Infrastructure.Security;
@@ -19,52 +22,120 @@ using static Sgc.IntegrationTests.Identity.KeycloakSignIn;
 namespace Sgc.IntegrationTests.Identity;
 
 /// <summary>
-/// Signing in to SGC (task D3, ADR-0006): the user is found by the provider's (issuer, subject), or created at their first sign-in,
+/// Signing in to SGC (task D3, ADR-0006 as ADR-0027 amends it): the user is found by the provider's (issuer, subject) and never created (Phase 1 task D4),
 /// the session gets <c>sgc:user_id</c> and <c>sgc:tenant_id</c>, and sign-in and sign-out publish their events in the tenant (ADR-0005, ADR-0014).
+/// An account the tenant doesn't have, or a deactivated user, is refused, and its Keycloak sessions end too, through the Admin API.
 /// </summary>
 /// <remarks>
 /// <see cref="BffHost"/> starts in Development, so Identity's seeder adds the realm's accounts to the tenant before anyone signs in (Phase 1 task D1):
-/// <c>admin</c>, <c>author</c> and <c>reader@demo.test</c> are found at their first sign-in. <c>outsider@demo.test</c> is the account SGC doesn't know,
-/// which its first sign-in creates until task D4 refuses it.
+/// <c>admin</c>, <c>author</c> and <c>reader@demo.test</c> are found at their first sign-in. <c>outsider@demo.test</c> is the account SGC doesn't know.
+/// An invited user's first sign-in, which activates them, is in <see cref="InvitationFlowTests"/>, after the invitation's email.
 /// </remarks>
 [Collection(WithKeycloak.Name)]
 public sealed class UserSignInTests(RolesDatabase roles, KeycloakFixture keycloak)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    // Phase 1 task D4, ADR-0027: only an invited user signs in. Its Keycloak sessions end too (owner's decision, 2026-12-21),
+    // so that another account can sign in from this browser, and the browser goes straight to the landing page: the ID token never reaches it.
     [Fact]
-    public async Task TheFirstSignIn_OfAUserSgcDoesntKnow_CreatesThem_AndPutsTheirIdsInTheSession()
+    public async Task AnAccountSgcDoesntKnow_IsRefused_AndCreatesNoUser_AndItsKeycloakSessionEnds()
     {
-        await using var host = await StartHostAsync();
-        using var browser = host.Browser();
-        var before = host.Clock.GetUtcNow();
+        var logs = new LogRecorder();
+        await using var host = await StartHostAsync(new BffHostOptions { RecordEvents = true, Logs = logs });
         var seeded = await host.UsersAsync();
+        using var browser = host.Browser();
+        using var login = await browser.GetAsync("/bff/login?returnUrl=/dashboard", Ct);
 
-        await SignInAsync(browser, "outsider@demo.test");
+        await host.TrackAsync(async () =>
+        {
+            using var refused = await CompleteSignInAsync(browser, login.Headers.Location!, "outsider@demo.test");
+            Assert.Equal(HttpStatusCode.Redirect, refused.StatusCode);
+            Assert.Equal("/?error=identity.user.not_invited", refused.Headers.Location!.OriginalString);
+        });
 
-        var user = await UserAsync(host, "outsider@demo.test");
-        Assert.Equal(seeded.Count + 1, (await host.UsersAsync()).Count);
-        var ticket = host.ReadSessionTicket(browser);
-        Assert.Equal(host.TenantId, user.TenantId);
-        Assert.Equal(keycloak.Authority, user.Issuer);
-        Assert.Equal(JwtPayload(ticket.Properties.GetTokenValue("id_token")!).GetProperty("sub").GetString(), user.Subject);
-        Assert.Equal("outsider@demo.test", user.Email);
-        Assert.Equal("Externe Démo", user.DisplayName);
-        Assert.Equal(UserStatus.Active, user.Status);
-        Assert.InRange(user.LastSignedInAt!.Value, before.AddMilliseconds(-1), host.Clock.GetUtcNow()); // Postgres keeps microseconds
-        Assert.Equal(user.Id.ToString(), ticket.Principal.FindFirstValue(SgcClaimTypes.UserId));
-        Assert.Equal(host.TenantId.ToString(), ticket.Principal.FindFirstValue(SgcClaimTypes.TenantId));
+        Assert.Null(browser.Cookie("__Host-sgc"));
+        Assert.Equal(seeded.Select(user => user.Id.Value).Order(), (await host.UsersAsync()).Select(user => user.Id.Value).Order());
+        Assert.Empty(host.Events.Handled);
 
-        // GET /bff/user returns the record, without preferences yet.
-        using var response = await browser.GetAsync("/bff/user", Ct);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var body = await ReadJsonAsync(response);
-        Assert.Equal(user.Id.ToString(), body.GetProperty("id").GetString());
-        Assert.Equal("Externe Démo", body.GetProperty("displayName").GetString());
-        Assert.Equal("outsider@demo.test", body.GetProperty("email").GetString());
-        Assert.Equal(JsonValueKind.Null, body.GetProperty("locale").ValueKind);
-        Assert.Equal(JsonValueKind.Null, body.GetProperty("theme").ValueKind);
-        Assert.False(body.GetProperty("tourCompleted").GetBoolean());
+        // The log names the account by its id at Keycloak, never by its address. The token's issuer is the configured one: no configuration error,
+        // and Keycloak ended the sessions: no warning about them.
+        var refusal = Assert.Single(logs.Entries, entry => entry.Category == typeof(SignInUser).FullName);
+        Assert.Equal(LogLevel.Warning, refusal.Level);
+        Assert.Contains(DevRealmTests.Subject("outsider@demo.test"), refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("outsider", refusal.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(logs.Entries, entry => entry.Level >= LogLevel.Error);
+
+        // Signing in again shows Keycloak's sign-in page, where another account can sign in.
+        using (var again = await browser.GetAsync("/bff/login", Ct))
+        using (var page = await FollowWithinKeycloakAsync(browser, again.Headers.Location!))
+        {
+            Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+            Assert.Contains("kc-form-login", await page.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        }
+
+        await SignInAsync(browser, "reader@demo.test");
+        Assert.Equal((await UserAsync(host, "reader@demo.test")).Id.ToString(), host.ReadSessionTicket(browser).Principal.FindFirstValue(SgcClaimTypes.UserId));
+    }
+
+    // Users are invited and seeded under the configured issuer (D1, D3). Keycloak's hostname setting could make its tokens name another:
+    // then nobody can sign in, and the log says why.
+    [Fact]
+    public async Task AnAccountOfAnotherIssuer_IsRefused_AndTheLogNamesBothIssuers()
+    {
+        var logs = new LogRecorder();
+        await using var host = await StartHostAsync(new BffHostOptions { Logs = logs });
+        var reader = await UserAsync(host, "reader@demo.test");
+        const string elsewhere = "https://id.example.test/realms/sgc-dev";
+
+        await using (var scope = host.CreateScope())
+        {
+            var refused = await scope.ServiceProvider.GetRequiredService<SignInUser>()
+                .HandleAsync(elsewhere, reader.Subject, "reader@demo.test", "Lecteur Démo", Ct);
+            Assert.Equal(IdentityErrors.UserNotInvited, refused.Error);
+        }
+
+        var error = Assert.Single(logs.Entries, entry => entry.Level == LogLevel.Error);
+        Assert.Equal(typeof(SignInUser).FullName, error.Category);
+        Assert.Contains(elsewhere, error.Message, StringComparison.Ordinal);
+        Assert.Contains(keycloak.Authority, error.Message, StringComparison.Ordinal);
+        Assert.Null((await UserAsync(host, "reader@demo.test")).LastSignedInAt);
+    }
+
+    // D4 is the first time a sign-in changes a user's status. An invited user's first sign-in decides under the tenant's users lock,
+    // on the row as it is once the lock is held, so a deactivation saved meanwhile (D5, which takes the lock too) is never undone.
+    [Fact]
+    public async Task AnInvitedUsersFirstSignIn_WaitsForTheUsersLock_AndDecidesOnTheUserAsTheLockLeavesThem()
+    {
+        await using var host = await StartHostAsync(new BffHostOptions { RecordEvents = true });
+        var author = await UserAsync(host, "author@demo.test");
+
+        // Nothing makes a seeded user invited, or deactivates one before D5: the rows are changed directly, as the superuser.
+        await PostgresFixture.ExecuteAsync(host.Database.Superuser, $"UPDATE identity.users SET status = 'Invited' WHERE id = '{author.Id}'", Ct);
+        await using var connection = new NpgsqlConnection(host.Database.Superuser);
+        await connection.OpenAsync(Ct);
+        await using var transaction = await connection.BeginTransactionAsync(Ct);
+        await using (var lockUsers = new NpgsqlCommand($"SELECT pg_advisory_xact_lock(hashtextextended('identity.users:{host.TenantId}', 0))", connection, transaction))
+        {
+            await lockUsers.ExecuteNonQueryAsync(Ct);
+        }
+
+        await using var scope = host.CreateScope();
+        var signIn = scope.ServiceProvider.GetRequiredService<SignInUser>().HandleAsync(author.Issuer, author.Subject, author.Email, author.DisplayName, Ct);
+        await Task.Delay(TimeSpan.FromMilliseconds(500), Ct);
+        Assert.False(signIn.IsCompleted, "The sign-in didn't wait for the users lock.");
+
+        await using (var deactivate = new NpgsqlCommand($"UPDATE identity.users SET status = 'Deactivated' WHERE id = '{author.Id}'", connection, transaction))
+        {
+            await deactivate.ExecuteNonQueryAsync(Ct);
+        }
+
+        await transaction.CommitAsync(Ct);
+
+        Assert.Equal(IdentityErrors.UserDeactivated, (await signIn).Error);
+        var after = await UserAsync(host, "author@demo.test");
+        Assert.Equal((UserStatus.Deactivated, (DateTimeOffset?)null), (after.Status, after.LastSignedInAt));
+        Assert.Empty(host.Events.Handled);
     }
 
     // Phase 1 task D1: on an empty database, the realm's accounts are users before they sign in, keyed by the realm file's fixed ids,
@@ -86,9 +157,22 @@ public sealed class UserSignInTests(RolesDatabase roles, KeycloakFixture keycloa
         var ticket = host.ReadSessionTicket(browser);
         Assert.Equal(admin.Subject, JwtPayload(ticket.Properties.GetTokenValue("id_token")!).GetProperty("sub").GetString());
         Assert.Equal(admin.Id.ToString(), ticket.Principal.FindFirstValue(SgcClaimTypes.UserId));
+        Assert.Equal(host.TenantId.ToString(), ticket.Principal.FindFirstValue(SgcClaimTypes.TenantId));
         var users = await host.UsersAsync();
         Assert.Equal(seeded.Select(user => user.Id.Value).Order(), users.Select(user => user.Id.Value).Order());
+        Assert.Equal(UserStatus.Active, users.Single(user => user.Id == admin.Id).Status);
         Assert.NotNull(users.Single(user => user.Id == admin.Id).LastSignedInAt);
+
+        // GET /bff/user returns the record, without preferences yet.
+        using var response = await browser.GetAsync("/bff/user", Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await ReadJsonAsync(response);
+        Assert.Equal(admin.Id.ToString(), body.GetProperty("id").GetString());
+        Assert.Equal(admin.DisplayName, body.GetProperty("displayName").GetString());
+        Assert.Equal("admin@demo.test", body.GetProperty("email").GetString());
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("locale").ValueKind);
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("theme").ValueKind);
+        Assert.False(body.GetProperty("tourCompleted").GetBoolean());
     }
 
     [Fact]
@@ -117,7 +201,7 @@ public sealed class UserSignInTests(RolesDatabase roles, KeycloakFixture keycloa
     public async Task EachUser_GetsTheirOwnRecord()
     {
         await using var host = await StartHostAsync();
-        string[] usernames = ["admin@demo.test", "author@demo.test", "outsider@demo.test", "reader@demo.test"];
+        string[] usernames = ["admin@demo.test", "author@demo.test", "reader@demo.test"];
         foreach (var username in usernames)
         {
             using var browser = host.Browser();
@@ -227,6 +311,13 @@ public sealed class UserSignInTests(RolesDatabase roles, KeycloakFixture keycloa
             Assert.Equal(HttpStatusCode.Redirect, refused.StatusCode);
             Assert.Equal("/?error=identity.user.deactivated", refused.Headers.Location!.OriginalString);
         });
+
+        // Keycloak's sessions ended too (D4): signing in again shows its sign-in page.
+        using (var again = await browser.GetAsync("/bff/login", Ct))
+        using (var page = await FollowWithinKeycloakAsync(browser, again.Headers.Location!))
+        {
+            Assert.Contains("kc-form-login", await page.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        }
 
         Assert.Null(browser.Cookie("__Host-sgc"));
         Assert.Single(host.Events.Handled); // the first sign-in's: a refused one publishes nothing

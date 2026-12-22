@@ -13,36 +13,9 @@ public sealed class UserTests
     private static readonly DateTimeOffset _now = new(2026, 12, 8, 9, 30, 0, TimeSpan.Zero);
 
     [Fact]
-    public void SignInFirstTime_CreatesAnActiveUser_WithTheProvidersValues_AndNoPreferences()
-    {
-        var user = User.SignInFirstTime(Issuer, Subject, "ada@example.test", "Ada Lovelace", _now);
-        var other = User.SignInFirstTime(Issuer, Subject, "ada@example.test", "Ada Lovelace", _now);
-
-        Assert.NotEqual(other.Id, user.Id);
-        Assert.Equal(Issuer, user.Issuer);
-        Assert.Equal(Subject, user.Subject);
-        Assert.Equal("ada@example.test", user.Email);
-        Assert.Equal("Ada Lovelace", user.DisplayName);
-        Assert.Equal(UserStatus.Active, user.Status);
-        Assert.Equal(_now, user.LastSignedInAt);
-        Assert.Null(user.Locale);
-        Assert.Null(user.Theme);
-        Assert.False(user.TourCompleted);
-    }
-
-    [Fact]
-    public void SignInFirstTime_RaisesUserSignedIn()
-    {
-        var user = User.SignInFirstTime(Issuer, Subject, "ada@example.test", "Ada Lovelace", _now);
-
-        var signedIn = Assert.IsType<UserSignedIn>(Assert.Single(Events(user)));
-        Assert.Equal(new UserSignedIn(user.Id, _now, FirstSignIn: true) { FactId = signedIn.FactId }, signedIn);
-    }
-
-    [Fact]
     public void SignIn_CopiesTheProvidersEmailAndName_AndRaisesUserSignedIn()
     {
-        var user = User.SignInFirstTime(Issuer, Subject, "ada@example.test", "Ada Lovelace", _now);
+        var user = SignedIn();
         var later = _now.AddDays(1);
 
         var result = user.SignIn("ada.king@example.test", "Ada King", later);
@@ -87,7 +60,7 @@ public sealed class UserTests
         Assert.Throws<ArgumentException>(() => User.CreateActive(Issuer, new string('a', User.SubjectMaxLength + 1), null, "Ada"));
     }
 
-    // A first sign-in is one by a user who never signed in before, whether it creates them or finds them (D1).
+    // A first sign-in is one by a user who never signed in before, created active before it (D1) or invited (D3, D4).
     [Fact]
     public void TheFirstSignIn_OfAUserCreatedActive_IsAFirstSignIn_AndTheNextIsnt()
     {
@@ -107,7 +80,7 @@ public sealed class UserTests
     [Fact]
     public void SignIn_KeepsThePreferences()
     {
-        var user = User.SignInFirstTime(Issuer, Subject, "ada@example.test", "Ada Lovelace", _now);
+        var user = SignedIn();
         user.ChangePreferences("ht", "dark", tourCompleted: true);
 
         user.SignIn("ada@example.test", "Ada Lovelace", _now.AddDays(1));
@@ -123,7 +96,7 @@ public sealed class UserTests
     [InlineData("", "", Subject)]
     public void TheDisplayName_IsTheName_ElseTheEmail_ElseTheSubject(string? name, string? email, string expected)
     {
-        var user = User.SignInFirstTime(Issuer, Subject, email, name, _now);
+        var user = SignedIn(email, name);
 
         Assert.Equal(expected, user.DisplayName);
     }
@@ -133,7 +106,7 @@ public sealed class UserTests
     {
         var name = new string('a', User.DisplayNameMaxLength - 1) + "😀"; // the emoji is two UTF-16 units, the second one past the limit
 
-        var user = User.SignInFirstTime(Issuer, Subject, null, name + "tail", _now);
+        var user = SignedIn(email: null, name + "tail");
 
         Assert.Equal(new string('a', User.DisplayNameMaxLength - 1), user.DisplayName);
     }
@@ -143,7 +116,7 @@ public sealed class UserTests
     {
         var email = new string('a', User.EmailMaxLength - "@example.test".Length + 1) + "@example.test";
 
-        var user = User.SignInFirstTime(Issuer, Subject, email, "Ada", _now);
+        var user = SignedIn(email, "Ada");
 
         Assert.Null(user.Email);
     }
@@ -151,30 +124,21 @@ public sealed class UserTests
     [Fact]
     public void AnEmail_IsTrimmed_AndAnEmptyOneIsNotKept()
     {
-        Assert.Equal("ada@example.test", User.SignInFirstTime(Issuer, Subject, " ada@example.test ", "Ada", _now).Email);
-        Assert.Null(User.SignInFirstTime(Issuer, Subject, "  ", "Ada", _now).Email);
-    }
-
-    [Theory]
-    [InlineData("", Subject)]
-    [InlineData(" ", Subject)]
-    [InlineData(Issuer, "")]
-    public void SignInFirstTime_RefusesAnEmptyIssuerOrSubject(string issuer, string subject)
-    {
-        Assert.ThrowsAny<ArgumentException>(() => User.SignInFirstTime(issuer, subject, null, "Ada", _now));
+        Assert.Equal("ada@example.test", SignedIn(" ada@example.test ", "Ada").Email);
+        Assert.Null(SignedIn("  ", "Ada").Email);
     }
 
     [Fact]
-    public void SignInFirstTime_RefusesAnIssuerOrSubjectLongerThanTheColumn()
+    public void CreateActive_RefusesAnIssuerOrSubjectLongerThanTheColumn()
     {
-        Assert.Throws<ArgumentException>(() => User.SignInFirstTime(new string('a', User.IssuerMaxLength + 1), Subject, null, "Ada", _now));
-        Assert.Throws<ArgumentException>(() => User.SignInFirstTime(Issuer, new string('a', User.SubjectMaxLength + 1), null, "Ada", _now));
+        Assert.Throws<ArgumentException>(() => User.CreateActive(new string('a', User.IssuerMaxLength + 1), Subject, null, "Ada"));
+        Assert.Throws<ArgumentException>(() => User.CreateActive(Issuer, new string('a', User.SubjectMaxLength + 1), null, "Ada"));
     }
 
     [Fact]
     public void SignOut_RaisesUserSignedOut_AndChangesNothingElse()
     {
-        var user = User.SignInFirstTime(Issuer, Subject, "ada@example.test", "Ada Lovelace", _now);
+        var user = SignedIn();
         var later = _now.AddHours(3);
 
         user.SignOut(later);
@@ -187,7 +151,7 @@ public sealed class UserTests
     [Fact]
     public void ChangePreferences_ChangesOnlyThoseWithAValue()
     {
-        var user = User.SignInFirstTime(Issuer, Subject, "ada@example.test", "Ada Lovelace", _now);
+        var user = User.CreateActive(Issuer, Subject, "ada@example.test", "Ada Lovelace");
 
         user.ChangePreferences("ht", null, null);
         Assert.Equal(("ht", (string?)null, false), (user.Locale, user.Theme, user.TourCompleted));
@@ -202,7 +166,7 @@ public sealed class UserTests
     [Fact]
     public void ChangePreferences_AcceptsEverySupportedLocaleAndTheme()
     {
-        var user = User.SignInFirstTime(Issuer, Subject, "ada@example.test", "Ada Lovelace", _now);
+        var user = User.CreateActive(Issuer, Subject, "ada@example.test", "Ada Lovelace");
 
         foreach (var locale in Locales.Supported)
         {
@@ -225,7 +189,7 @@ public sealed class UserTests
     [InlineData(null, "system")]
     public void ChangePreferences_RefusesAnUnsupportedLocaleOrTheme_AndChangesNothing(string? locale, string? theme)
     {
-        var user = User.SignInFirstTime(Issuer, Subject, "ada@example.test", "Ada Lovelace", _now);
+        var user = User.CreateActive(Issuer, Subject, "ada@example.test", "Ada Lovelace");
 
         Assert.Throws<ArgumentException>(() => user.ChangePreferences(locale, theme, true));
 
@@ -308,17 +272,35 @@ public sealed class UserTests
             User.Invite(Issuer, Subject, email, firstName, lastName, language, languagePicked: true, existingAccount: false, emailTaken: false, UserId.New(), _now));
     }
 
+    // Phase 1 task D4, ADR-0027: an invited user becomes active at their first sign-in, which the audit log records as a first sign-in.
     [Fact]
-    public void SignIn_OfAnInvitedUser_IsRefused_AndChangesNothing_UntilD4()
+    public void SignIn_OfAnInvitedUser_ActivatesThem_AsAFirstSignIn_WithTheProvidersValues()
     {
-        // Until Phase 1 task D4 activates an invited user at their first sign-in, sign-in refuses anyone who isn't active.
+        var user = User.Invite(Issuer, Subject, "ada@example.test", "Ada", "Lovelace", "ht", languagePicked: true, existingAccount: false, emailTaken: false, UserId.New(), _now).Value;
+        var signedInAt = _now.AddHours(1);
+        var later = _now.AddDays(1);
+
+        Assert.True(user.SignIn("ada@example.test", "Ada King", signedInAt).IsSuccess);
+        Assert.Equal((UserStatus.Active, "Ada King", (DateTimeOffset?)signedInAt), (user.Status, user.DisplayName, user.LastSignedInAt));
+        Assert.Equal("ht", user.Locale);
+
+        Assert.True(user.SignIn("ada@example.test", "Ada King", later).IsSuccess);
+        Assert.Equal((UserStatus.Active, (DateTimeOffset?)later), (user.Status, user.LastSignedInAt));
+        var events = Events(user);
+        Assert.IsType<UserInvited>(events[0]);
+        Assert.Equal(
+            [new UserSignedIn(user.Id, signedInAt, FirstSignIn: true) { FactId = ((UserSignedIn)events[1]).FactId }, new UserSignedIn(user.Id, later, FirstSignIn: false) { FactId = ((UserSignedIn)events[2]).FactId }],
+            events.Skip(1).Cast<UserSignedIn>());
+    }
+
+    [Fact]
+    public void ResendInvitation_OfAUserWhoSignedIn_IsNotPending()
+    {
         var user = User.Invite(Issuer, Subject, "ada@example.test", "Ada", "Lovelace", "fr", languagePicked: false, existingAccount: false, emailTaken: false, UserId.New(), _now).Value;
+        user.SignIn("ada@example.test", "Ada Lovelace", _now.AddHours(1));
 
-        var result = user.SignIn("ada@example.test", "Ada King", _now.AddHours(1));
-
-        Assert.Equal(IdentityErrors.UserDeactivated, result.Error);
-        Assert.Equal((UserStatus.Invited, "Ada Lovelace", (DateTimeOffset?)null), (user.Status, user.DisplayName, user.LastSignedInAt));
-        Assert.IsType<UserInvited>(Assert.Single(Events(user)));
+        Assert.Equal(IdentityErrors.InvitationNotPending, user.ResendInvitation(UserId.New(), _now.AddDays(1)).Error);
+        Assert.DoesNotContain(Events(user), raised => raised is UserInvitationResent);
     }
 
     [Fact]
@@ -345,6 +327,14 @@ public sealed class UserTests
 
         Assert.Equal(IdentityErrors.InvitationNotPending, result.Error);
         Assert.Empty(Events(user));
+    }
+
+    // A user the provider signed in once, at _now: created active, as the development accounts are (D1), since a sign-in never creates one (D4).
+    private static User SignedIn(string? email = "ada@example.test", string? name = "Ada Lovelace")
+    {
+        var user = User.CreateActive(Issuer, Subject, null, null);
+        Assert.True(user.SignIn(email, name, _now).IsSuccess);
+        return user;
     }
 
     private static List<IIntegrationEvent> Events(User user) => [.. ((IHasIntegrationEvents)user).IntegrationEvents];

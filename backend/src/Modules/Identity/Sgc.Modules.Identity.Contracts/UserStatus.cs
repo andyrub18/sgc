@@ -5,6 +5,7 @@ public enum UserStatus
 {
     /// <summary>
     /// Invited (Phase 1 task D3): their account at the identity provider waits for them to choose a password, and they haven't signed in yet.
+    /// Their first sign-in makes them <see cref="Active"/> (D4).
     /// They may be given positions and roles, but don't count for last-admin protection (owner's decision, 2026-12-16).
     /// </summary>
     Invited,

@@ -594,12 +594,33 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   tried (`IdentityProviderAdminTests`). Two names of 100 characters make a display name cut to its 200. `sgc-web`'s home URL is `http://localhost:3000/`,
   and `InvitationFlowTests` follows a real email's link through Keycloak's pages: the address is verified, the password chosen, and the last page
   links back to SGC. Until D4, an invited user's sign-in is refused with `identity.user.deactivated`.*
-- [ ] **D4 Only an invited user signs in.** `SignInUser` finds the user by issuer and subject and never creates one.
+- [x] **D4 Only an invited user signs in.** `SignInUser` finds the user by issuer and subject and never creates one.
   - An `Invited` user becomes `Active` at the first sign-in. A `Deactivated` one is refused, as today.
     An unknown one is sent to `/?error=identity.user.not_invited`, and the landing page shows its message in fr, ht and en.
   - `.claude/rules/backend.md` (Authentication) is updated.
   - **Done when:** `outsider@demo.test` can't sign in, and creates no user.
   - **Tests:** against a real Keycloak: the outsider is refused, an invited user's first sign-in activates them, and a seeded user signs in.
+
+  *Done: decisions of the project owner (2026-12-19, and 2026-12-21 for the first):
+  - **A refused sign-in ends the account's Keycloak sessions too,** for `identity.user.not_invited` and `identity.user.deactivated` alike.
+    Otherwise Keycloak signed the same account in again at each attempt: the person could never sign in with another account, nor a shared
+    computer's next user. `SignInUser` ends them through D2's admin port (`EndSessionsAsync`), then the browser lands on `/?error=…`.
+    Sending the browser through Keycloak's end-session endpoint was decided first, then dropped (2026-12-21): its URL carries the ID token,
+    which ADR-0021 lets reach the browser at sign-out only. The admin port ends every session of the account, on every browser; if it fails,
+    the refusal stands and a warning says the sessions remain.
+  - **The activation is decided under the users lock now.** D4 is the first time a sign-in writes a user's status. An invited user's first sign-in
+    takes D3's `LockUsersAsync`, reads the user again, then decides, so a deactivation saved meanwhile is never undone. D5 takes the same lock
+    (see D5). An active user's sign-in doesn't write the status, and takes no lock.
+  - **The message** names the account rather than the person ("Ce compte n'est pas invité…") and says to sign in with the invited account,
+    or to ask for an invitation.
+
+  The first sign-in is `identity.user.signed_in` with `firstSignIn`, and no other fact (§3). `User.SignInFirstTime` is gone: tests save users who signed in
+  with `SignedInUsers.Create`. The refusal's log names the account by its subject; when the token's issuer isn't the configured one, under which users
+  are invited and seeded, an error names both, since nobody could sign in. Tested against Keycloak 26.8.2: the outsider is refused, creates no user and
+  publishes nothing, and the next attempt shows Keycloak's sign-in form, where another account signs in; a deactivated user goes the same way
+  (`SignInRefusalTests` checks, with the port in memory, which refusals end sessions, and that a failure leaves the refusal as it is);
+  `InvitationFlowTests` signs the invited user in with the password they chose, which activates them, and a resend is then 409
+  `identity.invitation.not_pending`. A sign-in that waits for the users lock decides on the row as the lock leaves it.*
 - [ ] **D5 Deactivate and reactivate.** `POST /api/v1/users/{id}/deactivate` and `/reactivate`, with `identity.users.manage`.
   - Deactivating sets the status and raises `UserDeactivated`. Its handler disables the Keycloak user and ends their Keycloak sessions.
     It withdraws an invitation too: the link stops working (ADR-0027).
@@ -607,6 +628,8 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
     C5's resolver reads it on each request too, and gives a deactivated user nothing: the two reads could share one per request.
     It ends the session of a user the tenant doesn't have too: since C7 such a session gets 403 on `GET /bff/user`, which the SPA doesn't read
     as signed out, where it got 404 `identity.user.not_found`.
+  - Deactivating and reactivating take Identity's users lock (`LockUsersAsync`), as an invited user's first sign-in does since D4, and read the user
+    under it: otherwise a first sign-in and a deactivation sent at the same moment could leave the withdrawn invitee active.
   - Refused with 409: deactivating oneself, and deactivating the user who holds the last Tenant Admin assignment that counts (`IAccessQueries`, ADR-0028).
     A deactivation and a revoke of another admin's assignment sent at the same moment could each pass, since each reads what the other module
     committed: serialize them, such as with Access's roles lock taken in both transactions (found with C4).
@@ -734,6 +757,11 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
 ## 8. Follow-ups
 
 Items discovered during Phase 1 that belong to later phases.
+
+- **Before the pilot, refused sign-ins in the audit log?** A sign-in SGC refuses (`identity.user.not_invited`, `identity.user.deactivated`, D4) is logged,
+  with the account's subject or the user's id, and not audited, as D3 did for deactivated users and §3 lists. ADR-0014 counts sign-in among the security
+  events, and a regulated customer may expect failed attempts in the trail. An entry for an account the tenant doesn't have has no user to name,
+  and anyone with an account at the provider could fill the log: the owner decides, with a limit if it's audited (found with D4).
 
 - **V2, periodic review: who is notified when the owner position has several holders.** A position can have several holders at once (§1),
   and [vision §8.4](../vision.md#84-periodic-review) says "the owner position's holder is notified". Decide with the review cycles

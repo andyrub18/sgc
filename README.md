@@ -104,7 +104,7 @@ keyed by the fixed ids that the realm file gives them. Nobody invites a tenant's
 | `admin@demo.test` | Everything: the API gives it the Tenant Admin role in the demo tenant when it starts, and never again once an administrator revokes it |
 | `author@demo.test` | What every user can do: read the org chart and the branding, and manage their own account. An administrator gives it more by assigning it a role in SGC |
 | `reader@demo.test` | What every user can do, like `author@demo.test` |
-| `outsider@demo.test` | An account SGC doesn't know, for checking that it can't sign in. Until Phase 1 refuses users who weren't invited, its first sign-in still creates a user, who can read like `reader@demo.test` |
+| `outsider@demo.test` | Nothing: an account SGC doesn't know, for checking that it can't sign in. Signing in with it lands on the landing page with a message, and SGC ends its Keycloak session, so another account can sign in. A database where it signed in before Phase 1 task D4 still has its user: delete `sgc-postgres-data` to see the refusal |
 
 Keycloak sends its emails, such as password resets, to Mailpit. Open Mailpit from the dashboard to read them.
 
