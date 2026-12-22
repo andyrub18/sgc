@@ -2,7 +2,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Sgc.IntegrationTests.Persistence;
 using Sgc.Modules.Identity.Contracts;
 using Sgc.Modules.Identity.Contracts.Queries;
-using Sgc.Modules.Identity.Domain;
 using Sgc.Modules.Identity.Infrastructure;
 using Sgc.Shared.Kernel;
 
@@ -30,7 +29,7 @@ public sealed class IdentityQueriesTests(RolesDatabase roles) : IClassFixture<Ro
             acme = acmeHost.TenantId; // the Host adds the tenant
         }
 
-        var user = User.SignInFirstTime("https://keycloak.test/realms/sgc", "marie", email: null, "Marie-Ange Pierre-Louis", _at);
+        var user = SignedInUsers.Create("https://keycloak.test/realms/sgc", "marie", email: null, "Marie-Ange Pierre-Louis", _at);
         await demo.TrackAsync(async () =>
         {
             await using var scope = demo.CreateScope(demo.TenantId);
@@ -54,8 +53,8 @@ public sealed class IdentityQueriesTests(RolesDatabase roles) : IClassFixture<Ro
             acme = acmeHost.TenantId;
         }
 
-        var marie = User.SignInFirstTime("https://keycloak.test/realms/sgc", "marie", email: null, "Marie-Ange Pierre-Louis", _at);
-        var jean = User.SignInFirstTime("https://keycloak.test/realms/sgc", "jean", email: null, "Jean Pierre", _at);
+        var marie = SignedInUsers.Create("https://keycloak.test/realms/sgc", "marie", email: null, "Marie-Ange Pierre-Louis", _at);
+        var jean = SignedInUsers.Create("https://keycloak.test/realms/sgc", "jean", email: null, "Jean Pierre", _at);
         await demo.TrackAsync(async () =>
         {
             await using var scope = demo.CreateScope(demo.TenantId);
@@ -78,9 +77,9 @@ public sealed class IdentityQueriesTests(RolesDatabase roles) : IClassFixture<Ro
     {
         await using var demo = await ApiHost.StartAsync(roles);
         await using var acme = await ApiHost.StartAsync(roles, new ApiHostOptions { Database = demo.Database, TenantSlug = "acme" });
-        var marie = User.SignInFirstTime("https://keycloak.test/realms/sgc", "marie", email: null, "Marie-Ange Pierre-Louis", _at);
-        var jean = User.SignInFirstTime("https://keycloak.test/realms/sgc", "jean", email: null, "Jean Pierre", _at);
-        var rose = User.SignInFirstTime("https://keycloak.test/realms/sgc", "rose", email: null, "Rose Michel", _at);
+        var marie = SignedInUsers.Create("https://keycloak.test/realms/sgc", "marie", email: null, "Marie-Ange Pierre-Louis", _at);
+        var jean = SignedInUsers.Create("https://keycloak.test/realms/sgc", "jean", email: null, "Jean Pierre", _at);
+        var rose = SignedInUsers.Create("https://keycloak.test/realms/sgc", "rose", email: null, "Rose Michel", _at);
         await demo.TrackAsync(async () =>
         {
             await using var scope = demo.CreateScope(demo.TenantId);
@@ -113,15 +112,15 @@ public sealed class IdentityQueriesTests(RolesDatabase roles) : IClassFixture<Ro
     {
         await using var demo = await ApiHost.StartAsync(roles);
         await using var acme = await ApiHost.StartAsync(roles, new ApiHostOptions { Database = demo.Database, TenantSlug = "acme" });
-        var marie = User.SignInFirstTime("https://keycloak.test/realms/sgc", "marie", "Marie.Joseph@Demo.test", "Marie Joseph", _at);
-        var jean = User.SignInFirstTime("https://keycloak.test/realms/sgc", "jean", "jean.pierre@demo.test", "Jean Pierre", _at);
+        var marie = SignedInUsers.Create("https://keycloak.test/realms/sgc", "marie", "Marie.Joseph@Demo.test", "Marie Joseph", _at);
+        var jean = SignedInUsers.Create("https://keycloak.test/realms/sgc", "jean", "jean.pierre@demo.test", "Jean Pierre", _at);
 
         // Jean's old address, which he changed at the identity provider without signing in since, and which Rose has now.
-        var jeanBefore = User.SignInFirstTime("https://keycloak.test/realms/sgc", "jean-old", "rose.michel@demo.test", "Jean Pierre", _at);
-        var rose = User.SignInFirstTime("https://keycloak.test/realms/sgc", "rose", "rose.michel@demo.test", "Rose Michel", _at);
-        var noAddress = User.SignInFirstTime("https://keycloak.test/realms/sgc", "nobody", email: null, "Sans Adresse", _at);
-        var elise = User.SignInFirstTime("https://keycloak.test/realms/sgc", "elise", "Élise.Dorval@Demo.test", "Élise Dorval", _at);
-        var elsewhere = User.SignInFirstTime("https://keycloak.test/realms/sgc", "paul", "paul.denis@demo.test", "Paul Denis", _at);
+        var jeanBefore = SignedInUsers.Create("https://keycloak.test/realms/sgc", "jean-old", "rose.michel@demo.test", "Jean Pierre", _at);
+        var rose = SignedInUsers.Create("https://keycloak.test/realms/sgc", "rose", "rose.michel@demo.test", "Rose Michel", _at);
+        var noAddress = SignedInUsers.Create("https://keycloak.test/realms/sgc", "nobody", email: null, "Sans Adresse", _at);
+        var elise = SignedInUsers.Create("https://keycloak.test/realms/sgc", "elise", "Élise.Dorval@Demo.test", "Élise Dorval", _at);
+        var elsewhere = SignedInUsers.Create("https://keycloak.test/realms/sgc", "paul", "paul.denis@demo.test", "Paul Denis", _at);
         await demo.TrackAsync(async () =>
         {
             await using var scope = demo.CreateScope(demo.TenantId);

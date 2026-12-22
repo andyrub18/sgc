@@ -14,7 +14,8 @@ internal sealed class IdentityProviderOptions
     /// <summary>
     /// The issuer that the provider's tokens name (<c>iss</c>), which keys each user with their subject: <see cref="Authority"/> without a final slash,
     /// as Keycloak writes it. Keycloak names the realm by the URL the Host reaches it on, which is that setting. If its hostname setting ever makes
-    /// the tokens' <c>iss</c> differ, key users on that issuer instead, or their first sign-in won't find them.
+    /// the tokens' <c>iss</c> differ, key users on that issuer instead, or their first sign-in won't find them: sign-in refuses them as not invited,
+    /// and logs an error naming both issuers (Phase 1 task D4).
     /// </summary>
     public string? Issuer => Authority?.TrimEnd('/');
 

@@ -11,7 +11,7 @@ import { localizeHref } from "#/paraglide/runtime";
 type LandingSearch = {
 	/** The page an anonymous visitor asked for (`_main`'s guard), where signing in comes back to. */
 	redirect?: string;
-	/** Why the backend refused a sign-in, as an error code (D3): `identity.user.deactivated`. */
+	/** Why the backend refused a sign-in, as an error code: `identity.user.not_invited` (D4) or `identity.user.deactivated`. */
 	error?: string;
 };
 

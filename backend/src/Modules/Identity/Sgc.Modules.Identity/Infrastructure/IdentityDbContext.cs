@@ -18,7 +18,7 @@ internal sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> opti
     /// </summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
-    /// <summary>The users of the current tenant (D3), created at their first sign-in.</summary>
+    /// <summary>The users of the current tenant: invited (Phase 1 task D3), or seeded in Development (D1). A sign-in never creates one (D4).</summary>
     public DbSet<User> Users => Set<User>();
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)

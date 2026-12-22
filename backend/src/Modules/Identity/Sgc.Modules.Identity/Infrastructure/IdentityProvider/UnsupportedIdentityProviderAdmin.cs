@@ -35,6 +35,6 @@ internal sealed partial class UnsupportedIdentityProviderAdmin : IIdentityProvid
     [LoggerMessage(
         Level = LogLevel.Error,
         Message = "{Operation} needs the Admin API of a Keycloak realm, and IdentityProvider:Authority isn't a realm's URL, ending in /realms/ and its name: "
-            + "users sign in, but inviting, deactivating and reactivating them fail (ADR-0027)")]
+            + "users sign in, but inviting, deactivating and reactivating them fail, and a refused sign-in leaves the provider's session (ADR-0027)")]
     private static partial void LogUnsupported(ILogger logger, string operation);
 }

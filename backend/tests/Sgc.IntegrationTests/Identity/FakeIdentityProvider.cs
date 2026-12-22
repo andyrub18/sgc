@@ -28,6 +28,12 @@ internal sealed class FakeIdentityProvider : IIdentityProviderAdmin
     /// <summary>The error of the next calls of <see cref="SendSetUpEmailAsync"/>, or <see langword="null"/> for them to succeed.</summary>
     public Func<string, Error?> SendError { get; set; } = _ => null;
 
+    /// <summary>Each subject whose sessions <see cref="EndSessionsAsync"/> was asked to end, in order, failed calls included.</summary>
+    public ConcurrentQueue<string> EndSessionsCalls { get; } = [];
+
+    /// <summary>The error of the next calls of <see cref="EndSessionsAsync"/>, or <see langword="null"/> for them to succeed.</summary>
+    public Func<string, Error?> EndSessionsError { get; set; } = _ => null;
+
     /// <summary>Adds an account with <paramref name="email"/>, as an invitation that failed halfway leaves one, and returns its subject.</summary>
     public string AddAccount(string email) => Account(email).Subject;
 
@@ -81,7 +87,11 @@ internal sealed class FakeIdentityProvider : IIdentityProviderAdmin
 
     public Task<Result> SetEnabledAsync(string subject, bool enabled, CancellationToken ct) => throw new NotSupportedException("Not until D5.");
 
-    public Task<Result> EndSessionsAsync(string subject, CancellationToken ct) => throw new NotSupportedException("Not until D5.");
+    public Task<Result> EndSessionsAsync(string subject, CancellationToken ct)
+    {
+        EndSessionsCalls.Enqueue(subject);
+        return Task.FromResult(EndSessionsError(subject) is { } error ? Result.Failure(error) : Result.Success());
+    }
 
     // The account with this address, which the call creates if there's none.
     private ProviderUser Account(string email)

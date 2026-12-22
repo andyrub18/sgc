@@ -51,6 +51,9 @@ internal sealed record BffHostOptions
     /// Whether handlers record the events that reach them (<see cref="BffHost.Events"/>), beside the audit module's handler, which always runs (F2b).
     /// </summary>
     public bool RecordEvents { get; init; }
+
+    /// <summary>Records the Host's logs, for a test that checks what's logged. By default the Host logs nothing.</summary>
+    public LogRecorder? Logs { get; init; }
 }
 
 /// <summary>
@@ -130,6 +133,11 @@ internal sealed class BffHost : IAsyncDisposable
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Development });
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Logging.ClearProviders();
+        if (options.Logs is { } logs)
+        {
+            builder.Logging.AddProvider(logs);
+        }
+
         builder.Configuration.AddConfiguration(Settings(database.App, options.TenantSlug, authority, keycloak));
         builder.Host.UseDefaultServiceProvider(serviceProvider => (serviceProvider.ValidateScopes, serviceProvider.ValidateOnBuild) = (true, true));
         builder.Services
@@ -179,6 +187,14 @@ internal sealed class BffHost : IAsyncDisposable
 
     /// <summary>A session cookie's value for <paramref name="ticket"/>, encrypted as the Host encrypts its own.</summary>
     public string ProtectSessionTicket(AuthenticationTicket ticket) => CookieOptions().TicketDataFormat.Protect(ticket);
+
+    /// <summary>A scope of the Host's services in its tenant, as a request or a message of that tenant has.</summary>
+    public AsyncServiceScope CreateScope()
+    {
+        var scope = _app.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantContext>().Set(TenantId);
+        return scope;
+    }
 
     /// <summary>The users of the Host's tenant, read as a request of that tenant reads them.</summary>
     public async Task<List<User>> UsersAsync()

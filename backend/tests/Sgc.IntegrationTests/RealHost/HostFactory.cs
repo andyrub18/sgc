@@ -10,7 +10,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Sgc.IntegrationTests.Persistence;
+using Sgc.Modules.Identity.Domain;
 using Sgc.Modules.Identity.Features.SignIn;
+using Sgc.Modules.Identity.Infrastructure;
 using Sgc.Modules.Identity.Infrastructure.Authentication;
 using Sgc.Shared.Infrastructure.Persistence;
 using Sgc.Shared.Infrastructure.Tenancy;
@@ -173,17 +175,26 @@ internal sealed class HostFactory : WebApplicationFactory<Program>
         Services.GetRequiredService<IHost>().TrackActivity(TimeSpan.FromSeconds(30)).ExecuteAndWaitAsync(_ => action());
 
     /// <summary>
-    /// A user's first sign-in in the demo tenant, through the Identity module's sign-in (D3), as the OpenID Connect callback runs it
-    /// once the identity provider has vouched for the user. The audit log records it too.
+    /// A user of the demo tenant, active as a development account is (D1), and their first sign-in through the Identity module's sign-in,
+    /// as the OpenID Connect callback runs it once the identity provider has vouched for the user: a sign-in never creates a user (Phase 1 task D4).
+    /// The audit log records the sign-in.
     /// </summary>
     public async Task<UserId> SignInFirstTimeAsync(string name)
     {
+        const string issuer = "https://keycloak.test/realms/sgc"; // IdentityProvider:Authority's, below
+        var subject = Guid.NewGuid().ToString();
+        await using (var scope = CreateScope(DemoTenantId))
+        {
+            var identity = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            identity.Users.Add(User.CreateActive(issuer, subject, email: null, name: null));
+            await identity.SaveChangesAsync(Ct);
+        }
+
         UserId? userId = null;
         await TrackAsync(async () =>
         {
             await using var scope = CreateScope(DemoTenantId);
-            var signedIn = await scope.ServiceProvider.GetRequiredService<SignInUser>()
-                .HandleAsync("https://keycloak.test/realms/sgc", Guid.NewGuid().ToString(), email: null, name, Ct);
+            var signedIn = await scope.ServiceProvider.GetRequiredService<SignInUser>().HandleAsync(issuer, subject, email: null, name, Ct);
             userId = signedIn.Value.UserId;
         });
         return userId!.Value;

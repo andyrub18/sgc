@@ -9,25 +9,31 @@ internal static class KeycloakSignIn
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    /// <summary>Signs <paramref name="username"/> in from <c>GET /bff/login</c>, and checks that the browser got the session cookie.</summary>
-    public static async Task SignInAsync(TestBrowser browser, string username)
+    /// <summary>
+    /// Signs <paramref name="username"/> in from <c>GET /bff/login</c>, with their development password unless <paramref name="password"/> is given,
+    /// and checks that the browser got the session cookie.
+    /// </summary>
+    public static async Task SignInAsync(TestBrowser browser, string username, string? password = null)
     {
         ArgumentNullException.ThrowIfNull(browser);
         using var login = await browser.GetAsync("/bff/login?returnUrl=/dashboard", Ct);
-        using var signedIn = await CompleteSignInAsync(browser, login.Headers.Location!, username);
+        using var signedIn = await CompleteSignInAsync(browser, login.Headers.Location!, username, password);
         Assert.Equal(HttpStatusCode.Redirect, signedIn.StatusCode);
         Assert.Equal("/dashboard", signedIn.Headers.Location!.OriginalString);
         Assert.NotNull(browser.Cookie("__Host-sgc"));
     }
 
-    /// <summary>Keycloak's sign-in form, then the page that posts the code back to <c>/signin-oidc</c> on the public origin: the Host's answer.</summary>
-    public static async Task<HttpResponseMessage> CompleteSignInAsync(TestBrowser browser, Uri authorize, string username)
+    /// <summary>
+    /// Keycloak's sign-in form, with the development password unless <paramref name="password"/> is given, then the page that posts the code back
+    /// to <c>/signin-oidc</c> on the public origin: the Host's answer.
+    /// </summary>
+    public static async Task<HttpResponseMessage> CompleteSignInAsync(TestBrowser browser, Uri authorize, string username, string? password = null)
     {
         ArgumentNullException.ThrowIfNull(browser);
         using var page = await FollowWithinKeycloakAsync(browser, authorize);
         var (signInAction, _) = await TestBrowser.ReadFormAsync(page, Ct);
         using var formPost = await browser.PostFormAsync(
-            signInAction, [KeyValuePair.Create("username", username), KeyValuePair.Create("password", DevRealmTests.Password(username))], Ct);
+            signInAction, [KeyValuePair.Create("username", username), KeyValuePair.Create("password", password ?? DevRealmTests.Password(username))], Ct);
 
         var (callback, fields) = await TestBrowser.ReadFormAsync(formPost, Ct);
         Assert.Equal("http://localhost:3000/signin-oidc", callback.AbsoluteUri);

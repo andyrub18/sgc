@@ -44,6 +44,7 @@
   "err_tenancy_branding_concurrent_change": "Quelqu'un d'autre a modifié l'image de marque pendant l'enregistrement. Rien n'a été enregistré : les valeurs actuelles ont été rechargées.",
   "err_tenancy_branding_accent_color_low_contrast": "Cette couleur ne contraste pas assez avec le texte. Choisissez une couleur plus foncée ou plus claire.",
   "err_identity_user_deactivated": "Votre compte est désactivé dans cette organisation. Contactez votre administrateur.",
+  "err_identity_user_not_invited": "Ce compte n'est pas invité dans cette organisation. Connectez-vous avec le compte qui a reçu l'invitation, ou demandez une invitation à votre administrateur.",
   "err_identity_user_not_found": "Votre compte n'existe pas dans cette organisation.",
   "err_identity_preferences_locale_not_supported": "Cette langue n'est pas disponible.",
   "err_identity_preferences_theme_not_supported": "Ce thème n'est pas disponible.",

@@ -4,7 +4,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Sgc.IntegrationTests.Persistence;
 using Sgc.Modules.Access.Infrastructure;
-using Sgc.Modules.Identity.Domain;
 using Sgc.Modules.Identity.Infrastructure;
 using Sgc.Shared.Infrastructure.Persistence;
 using Sgc.Shared.Kernel;
@@ -218,7 +217,7 @@ public sealed class DevelopmentTenantSeedingTests(RolesDatabase roles) : IClassF
                 return;
             }
 
-            db.Users.Add(User.SignInFirstTime("https://keycloak.test/realms/sgc", Subject, "seeded@demo.test", "Seeded User", clock.GetUtcNow()));
+            db.Users.Add(SignedInUsers.Create("https://keycloak.test/realms/sgc", Subject, "seeded@demo.test", "Seeded User", clock.GetUtcNow()));
             await db.SaveChangesAsync(ct);
         }
     }

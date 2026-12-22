@@ -3,12 +3,13 @@ using Sgc.Shared.Kernel;
 
 namespace Sgc.Modules.Identity.Infrastructure;
 
-/// <summary>The reads and the lock that an invitation's rules need (Phase 1 task D3).</summary>
+/// <summary>The reads and the lock that the users' writes need: an invitation's rules (Phase 1 task D3), and a change of status (D4, D5).</summary>
 internal static class UserWrites
 {
     /// <summary>
-    /// Serializes the writes that decide whether an address is free in the tenant, until the transaction ends: two invitations of one address
-    /// sent at the same moment save one user. Take it, then read, decide and save.
+    /// Serializes the writes that decide whether an address is free in the tenant, or a user's status, until the transaction ends:
+    /// two invitations of one address sent at the same moment save one user, and an invited user's first sign-in (D4) and their deactivation (D5)
+    /// never undo each other. Take it, then read, decide and save.
     /// </summary>
     /// <remarks>
     /// No unique index on the address backs the rule (owner's decision, 2026-12-19): sign-in copies the address the identity provider sends,

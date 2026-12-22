@@ -10,8 +10,8 @@ namespace Sgc.Modules.Identity.Contracts.Events;
 /// <param name="UserId">The user who signed in.</param>
 /// <param name="OccurredAt">When the sign-in completed.</param>
 /// <param name="FirstSignIn">
-/// Whether it was the user's first sign-in in the tenant, whether it created their account in SGC or found it, created before
-/// (a development account, Phase 1 task D1).
+/// Whether it was the user's first sign-in in the tenant: an invited user's, which made them active (Phase 1 task D4), or a development
+/// account's, created before it (D1). Until D4, a first sign-in could also create the user.
 /// </param>
 public sealed record UserSignedIn(UserId UserId, DateTimeOffset OccurredAt, bool FirstSignIn) : IAuditFact
 {

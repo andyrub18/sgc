@@ -7,9 +7,17 @@ internal static class IdentityErrors
 {
     /// <summary>
     /// The user is deactivated in this tenant, so sign-in is refused. Keycloak signed them in, so the browser lands on <c>/?error=identity.user.deactivated</c>
-    /// instead of an error page.
+    /// instead of an error page. Sign-in ends their sessions at the provider (Phase 1 task D4).
     /// </summary>
     public static readonly Error UserDeactivated = Error.Forbidden("identity.user.deactivated", "The user is deactivated in this organization.");
+
+    /// <summary>
+    /// The identity provider signed in an account that isn't a user of this tenant: nobody invited it (Phase 1 task D4, ADR-0027).
+    /// As for <see cref="UserDeactivated"/>, the browser lands on <c>/?error=identity.user.not_invited</c>, and sign-in ends the account's sessions
+    /// at the provider, so that the person can sign in with another account.
+    /// </summary>
+    public static readonly Error UserNotInvited =
+        Error.Forbidden("identity.user.not_invited", "The account isn't a user of this organization: an administrator must invite it.");
 
     /// <summary>The session's user has no record in the request's tenant: another tenant's session, or a user removed since sign-in.</summary>
     public static readonly Error UserNotFound = Error.NotFound("identity.user.not_found", "The signed-in user doesn't exist in this organization.");

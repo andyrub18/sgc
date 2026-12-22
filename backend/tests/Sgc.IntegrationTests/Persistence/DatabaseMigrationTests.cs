@@ -7,7 +7,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Sgc.Modules.Identity;
-using Sgc.Modules.Identity.Domain;
 using Sgc.Modules.Identity.Infrastructure;
 using Sgc.Shared.Infrastructure.Messaging;
 using Sgc.Shared.Infrastructure.Persistence;
@@ -315,7 +314,7 @@ internal sealed class TenantlessUserSeeder(IdentityDbContext identity) : IDevelo
 {
     public async Task SeedAsync(CancellationToken ct)
     {
-        identity.Users.Add(User.SignInFirstTime(
+        identity.Users.Add(SignedInUsers.Create(
             "https://keycloak.test/realms/sgc", "tenantless", email: null, name: null, new DateTimeOffset(2026, 12, 12, 9, 0, 0, TimeSpan.Zero)));
         await identity.SaveChangesAsync(ct);
     }

@@ -44,6 +44,7 @@
   "err_tenancy_branding_concurrent_change": "Yon lòt moun chanje imaj mak la pandan anrejistreman an. Anyen pa t anrejistre : valè aktyèl yo rechaje.",
   "err_tenancy_branding_accent_color_low_contrast": "Koulè sa a pa gen ase kontras ak tèks la. Chwazi yon koulè ki pi fonse oswa ki pi klè.",
   "err_identity_user_deactivated": "Kont ou dezaktive nan òganizasyon sa a. Kontakte administratè ou.",
+  "err_identity_user_not_invited": "Kont sa a pa envite nan òganizasyon sa a. Konekte ak kont ki te resevwa envitasyon an, oswa mande administratè ou yon envitasyon.",
   "err_identity_user_not_found": "Kont ou pa egziste nan òganizasyon sa a.",
   "err_identity_preferences_locale_not_supported": "Lang sa a pa disponib.",
   "err_identity_preferences_theme_not_supported": "Tèm sa a pa disponib.",

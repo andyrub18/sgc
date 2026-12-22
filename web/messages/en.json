@@ -44,6 +44,7 @@
   "err_tenancy_branding_concurrent_change": "Someone else changed the branding while it was being saved. Nothing was saved: the current values have been reloaded.",
   "err_tenancy_branding_accent_color_low_contrast": "This color doesn't contrast enough with text. Choose a darker or a lighter color.",
   "err_identity_user_deactivated": "Your account is deactivated in this organization. Contact your administrator.",
+  "err_identity_user_not_invited": "This account isn't invited to this organization. Sign in with the account your invitation was sent to, or ask your administrator for an invitation.",
   "err_identity_user_not_found": "Your account doesn't exist in this organization.",
   "err_identity_preferences_locale_not_supported": "This language isn't available.",
   "err_identity_preferences_theme_not_supported": "This theme isn't available.",

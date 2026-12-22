@@ -35,8 +35,9 @@ internal sealed partial class SignInEvents(IOptions<BffOptions> options, SignInU
     /// The provider signed the user in. In order:
     /// <list type="number">
     ///   <item>removes any <c>sgc:*</c> claim the provider sent (ADR-0005);</item>
-    ///   <item>signs the user in to the request's tenant, creating them at their first sign-in (D3). A deactivated user lands on
-    ///   <c>/?error=identity.user.deactivated</c>, without a session;</item>
+    ///   <item>signs the user in to the request's tenant, which finds them and never creates one (Phase 1 task D4). An account the tenant doesn't have
+    ///   lands on <c>/?error=identity.user.not_invited</c>, and a deactivated user on <c>/?error=identity.user.deactivated</c>, without a session:
+    ///   <c>SignInUser</c> has ended their sessions at the provider, so that another account can sign in;</item>
     ///   <item>adds <c>sgc:user_id</c> and <c>sgc:tenant_id</c> to the session;</item>
     ///   <item>keeps the ID token, and no other token, in the session cookie (ADR-0021), so that sign-out can send it as <c>id_token_hint</c>
     ///   and the provider ends its session without asking. The access token and the refresh token are never stored (ADR-0006).</item>
@@ -59,7 +60,7 @@ internal sealed partial class SignInEvents(IOptions<BffOptions> options, SignInU
             token.Issuer, token.Subject, context.Principal.FindFirstValue("email"), context.Principal.FindFirstValue("name"), context.HttpContext.RequestAborted);
         if (signedIn.IsFailure)
         {
-            // SignInUser has logged it, with the user's id.
+            // SignInUser has logged it, with the user's id or the account's subject, and ended the account's sessions at the provider.
             context.Response.Redirect($"/?error={Uri.EscapeDataString(signedIn.Error.Code)}");
             context.HandleResponse();
             return;
