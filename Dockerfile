@@ -13,7 +13,7 @@ COPY web/package.json web/package-lock.json ./
 # No install scripts: no package the build uses has one (fsevents, macOS only, isn't installed here).
 RUN --mount=type=cache,id=sgc-npm,target=/root/.npm npm ci --ignore-scripts --no-audit --no-fund
 COPY web/ ./
-# dist/.vite/manifest.json is only for `npm run size` (G2): not served.
+# dist/.vite is only for `npm run size` (G2): not served.
 RUN npm run build && rm -rf dist/.vite
 
 # --- The backend --------------------------------------------------------------------------------------------------------------------------

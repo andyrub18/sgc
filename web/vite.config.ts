@@ -6,6 +6,7 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import viteReact, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { configDefaults } from "vitest/config";
+import { messageReport } from "./scripts/message-report.mjs";
 
 // In development the SPA and the API share one origin, http://localhost:3000, as in production, where the Host serves the SPA (I6).
 // Vite forwards the Host's paths to it: the session cookie stays first-party, and Keycloak's redirect URIs point at port 3000.
@@ -27,6 +28,19 @@ const config = defineConfig({
 	build: {
 		// dist/.vite/manifest.json maps each route to its chunks: scripts/check-size.mjs reads it.
 		manifest: true,
+		rolldownOptions: {
+			treeshake: {
+				// Every module that shows a message imports it through paraglide/messages.js, which exports them all. Unless Rolldown knows
+				// that these generated modules only define functions, it keeps the whole list with the first module that asks for one:
+				// each page's messages would then load with the landing page.
+				moduleSideEffects: [
+					{
+						test: /[\\/]src[\\/]paraglide[\\/]messages/,
+						sideEffects: false,
+					},
+				],
+			},
+		},
 	},
 	plugins: [
 		// Before the React plugin. Each route's component becomes its own chunk, loaded when the route is visited. Its loader too
@@ -43,6 +57,7 @@ const config = defineConfig({
 				],
 			},
 		}),
+		messageReport(),
 		viteReact(),
 		babel({ presets: [reactCompilerPreset()] }),
 		tailwindcss(),

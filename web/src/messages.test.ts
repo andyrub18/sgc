@@ -75,6 +75,120 @@ describe("the message files", () => {
 	});
 });
 
+const parse = (file: string, source: string) =>
+	ts.createSourceFile(
+		file,
+		source,
+		ts.ScriptTarget.Latest,
+		true,
+		file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+	);
+
+const lineOf = (tree: ts.SourceFile, node: ts.Node) =>
+	tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1;
+
+/**
+ * The uses of the messages other than `m.<key>`. The build puts a message in the files that name it. Where the key isn't written,
+ * as in `m[key]` or with `m` passed on, it can't tell which message is meant: every message loads, with the landing page too.
+ */
+function unnamedMessages(file: string, source: string): string[] {
+	const tree = parse(file, source);
+	const found: string[] = [];
+	const report = (node: ts.Node) =>
+		found.push(`${file}:${lineOf(tree, node)}: ${node.getText(tree)}`);
+	let imported = false;
+
+	const isMessagesPath = (node: ts.Node | undefined) =>
+		node !== undefined &&
+		ts.isStringLiteralLike(node) &&
+		/(^|\/)paraglide\/messages(\/|\.js$|$)/.test(node.text);
+
+	const visit = (node: ts.Node) => {
+		if (ts.isImportDeclaration(node)) {
+			if (!isMessagesPath(node.moduleSpecifier)) return;
+			// One way to import them, so that the checks of this file see every use.
+			if (node.getText(tree) === 'import { m } from "#/paraglide/messages";') {
+				imported = true;
+			} else {
+				report(node);
+			}
+			return;
+		}
+		if (
+			(ts.isExportDeclaration(node) && isMessagesPath(node.moduleSpecifier)) ||
+			(ts.isCallExpression(node) &&
+				node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+				isMessagesPath(node.arguments[0]))
+		) {
+			report(node);
+			return;
+		}
+		if (imported && ts.isIdentifier(node) && node.text === "m") {
+			const { parent } = node;
+			const namesKey =
+				ts.isPropertyAccessExpression(parent) && parent.expression === node;
+			// `x.m` and `{ m: 1 }` name a property, not the messages.
+			const isPropertyName =
+				(ts.isPropertyAccessExpression(parent) ||
+					ts.isPropertyAssignment(parent)) &&
+				parent.name === node;
+			if (!namesKey && !isPropertyName) report(parent);
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(tree);
+	return found;
+}
+
+describe("the messages in code", () => {
+	it("are named where they're used, as m.<key>", () => {
+		const unnamed = sources.flatMap(({ file, source }) =>
+			unnamedMessages(file, source),
+		);
+		expect(unnamed).toEqual([]);
+	});
+
+	const withImport = (code: string) =>
+		`import { m } from "#/paraglide/messages";\n${code}`;
+
+	it.each([
+		["a key that isn't written", withImport("const x = m[key]();")],
+		["a key written as text", withImport('const x = m["c_save"]();')],
+		["m given to a function", withImport("show(m);")],
+		["m under another name", withImport("const all = m;")],
+		["a message taken out of m", withImport("const { c_save } = m;")],
+		["m in an object", withImport("const x = { m };")],
+		[
+			"another name in the import",
+			'import { m as t } from "#/paraglide/messages";',
+		],
+		[
+			"a message imported by name",
+			'import { c_save } from "#/paraglide/messages";',
+		],
+		["the whole module", 'import * as m from "#/paraglide/messages";'],
+		["another path", 'import { m } from "../paraglide/messages.js";'],
+		[
+			"a message's own module",
+			'import { c_save } from "#/paraglide/messages/c_save";',
+		],
+		["a lazy import", 'const x = import("#/paraglide/messages");'],
+		["messages passed on", 'export { m } from "#/paraglide/messages";'],
+	])("would find %s", (_, code) => {
+		expect(unnamedMessages("example.ts", code)).toHaveLength(1);
+	});
+
+	it.each([
+		["a message shown", withImport("const x = m.c_save();")],
+		["a message kept for later", withImport("const x = { a: m.c_save };")],
+		["a property named m", withImport("const x = { m: size.m };")],
+		["another m, without the messages", "const x = list.map((m) => m[0]);"],
+		["the runtime", 'import { getLocale } from "#/paraglide/runtime";'],
+	])("lets %s through", (_, code) => {
+		expect(unnamedMessages("example.ts", code)).toEqual([]);
+	});
+});
+
 // The attributes that a user sees, or that a screen reader reads.
 const textAttributes = new Set([
 	"aria-label",
@@ -95,17 +209,10 @@ const hasLetters = (text: string) => /\p{L}/u.test(text);
 
 /** The user-facing text written in a component instead of coming from a message. */
 function hardcodedText(file: string, source: string): string[] {
-	const tree = ts.createSourceFile(
-		file,
-		source,
-		ts.ScriptTarget.Latest,
-		true,
-		file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-	);
+	const tree = parse(file, source);
 	const found: string[] = [];
 	const report = (node: ts.Node, text: string) => {
-		const { line } = tree.getLineAndCharacterOfPosition(node.getStart());
-		found.push(`${file}:${line + 1}: ${JSON.stringify(text)}`);
+		found.push(`${file}:${lineOf(tree, node)}: ${JSON.stringify(text)}`);
 	};
 	const isText = (node: ts.Node | undefined): node is ts.StringLiteralLike =>
 		node !== undefined &&

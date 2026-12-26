@@ -1,10 +1,10 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { CheckCircle, MapPin, Shield } from "lucide-react";
 import { signInUrl } from "#/api/client";
-import { messageForCode } from "#/api/error-messages";
 import { LanguageSwitcher } from "#/components/language-switcher";
 import { ModeToggle } from "#/components/mode-toggle";
 import { currentUserQuery } from "#/features/session/queries";
+import { signInErrorMessage } from "#/features/session/sign-in-errors";
 import { m } from "#/paraglide/messages";
 import { localizeHref } from "#/paraglide/runtime";
 
@@ -96,7 +96,7 @@ function Landing() {
 							role="alert"
 							className="mb-4 rounded-lg border border-border bg-red-light px-3 py-2.5 text-sm text-red-text"
 						>
-							{messageForCode(error)}
+							{signInErrorMessage(error)}
 						</p>
 					)}
 

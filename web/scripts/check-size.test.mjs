@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { measure, pageFiles } from "./check-size.mjs";
+import fr from "../messages/fr.json";
+import {
+	foreignMessages,
+	landingMessages,
+	measure,
+	pageFiles,
+} from "./check-size.mjs";
 
 // Shaped like Vite's manifest: the landing route imports a shared chunk that the entry imports too,
 // and the dashboard's layout imports the entry back.
@@ -112,5 +118,39 @@ describe("measure", () => {
 	it("accepts a page exactly at its limit", () => {
 		const [js] = measure(manifest, pages, sizeOf, { js: 145, css: 10 });
 		expect(js.over).toBe(false);
+	});
+});
+
+describe("foreignMessages", () => {
+	const messages = {
+		"assets/index.js": ["notFound_title"],
+		"assets/landing.js": ["login_title", "err_unknown"],
+		"assets/errors.js": ["err_access_role_not_found", "audit_caption"],
+	};
+
+	it("accepts a page that loads only its own messages", () => {
+		const files = ["assets/index.js", "assets/landing.js", "assets/vendor.js"];
+		expect(foreignMessages(messages, files, landingMessages)).toEqual([]);
+	});
+
+	it("lists the messages of other pages, wherever the page's files hold them", () => {
+		const files = ["assets/index.js", "assets/landing.js", "assets/errors.js"];
+		expect(foreignMessages(messages, files, landingMessages)).toEqual([
+			"audit_caption",
+			"err_access_role_not_found",
+		]);
+	});
+
+	it("fails when it finds no message, so a report that stopped working can't pass", () => {
+		expect(() =>
+			foreignMessages({}, ["assets/index.js"], landingMessages),
+		).toThrow("no message at all");
+	});
+
+	it("allows no start of a key that no message has", () => {
+		const unused = landingMessages.filter(
+			(start) => !Object.keys(fr).some((key) => key.startsWith(start)),
+		);
+		expect(unused).toEqual([]);
 	});
 });
