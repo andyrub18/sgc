@@ -17,9 +17,8 @@ public sealed class DevRealmImportTests(KeycloakFixture keycloak)
         var inFile = DevRealmTests.Accounts()
             .ToDictionary(user => user.GetProperty("username").GetString()!, user => user.GetProperty("id").GetString()!);
 
-        var inKeycloak = await keycloak.UserIdsByUsernameAsync(Ct);
+        var inKeycloak = await keycloak.UserIdsByUsernameAsync(inFile.Keys, Ct);
 
-        // The file's users only: tests that share this Keycloak may add users of their own to the realm.
         Assert.All(inFile, user => Assert.Equal(user.Value, inKeycloak.GetValueOrDefault(user.Key)));
     }
 }

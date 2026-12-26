@@ -179,7 +179,7 @@ These hold for every task, and a task only lists what it adds:
 - **API client.** A task that changes an endpoint commits the API document and `web/src/api/schema.d.ts`.
 - **Realm.** A task that changes `deploy/keycloak/sgc-dev-realm.json` updates `deploy/keycloak/README.md` and `DevRealmTests` with it.
 
-Order of work: A, then B1 to B6, D1, C, D2 to D6, then B7, B8 and D7, then D8 and D9. E1 and E2 can start at once, and each page follows its endpoints. F2 comes last.
+Order of work: A, B, D1, C, D2 to D7, then D9 and D8 (D9 first: owner's decision, 2026-12-26). E1 and E2 can start at once, and each page follows its endpoints. F2 comes last.
 Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
 
 ### A. Groundwork
@@ -679,12 +679,30 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   assignments keep their own endpoints (B5, C4). The lookup's 20 users may not be all: E4's picker says to type more.
   Measured with 10,000 users in one tenant, on a developer's machine: a page or a lookup answers in 50 to 70 ms, of which about 40 are any request's own,
   and a 10-word search in 150 ms.*
-- [ ] **D7 Invite the people of a file.** `POST /api/v1/users/invitations/import` takes the `people` file of B8 and `dryRun`, with `identity.users.manage`.
+- [x] **D7 Invite the people of a file.** `POST /api/v1/users/invitations/import` takes the `people` file of B8 and `dryRun`, with `identity.users.manage`.
   It reads `email`, `first_name`, `last_name` and `language`, and ignores the other columns.
   - A dry run reports the people to invite, those who are users already, and the errors by line. A commit invites each new person as D3 does.
   - Importing the file sends the invitations at once (§1).
   - **Done when:** a commit sent again after a failure skips the people already invited, and nobody gets a second email.
   - **Tests:** the standard four; a bad address and a language the tenant doesn't enable are reported with their line; the retry above.
+
+  *Done: decisions of the project owner (2026-12-26):
+  - **A commit invites at most 100 people,** in the file's order, each saved on their own, and says how many are left. The wizard sends the file again
+    while people are left and the last commit invited someone. One long request could outlast a proxy's timeout, and the count shows the progress.
+    A commit also stops inviting after 30 seconds, for a slow Keycloak.
+  - **When Keycloak is unavailable, the commit stops there,** with `identity.provider.unavailable` and no line. When Keycloak refuses one person,
+    their line gets the error and the others are invited: those refused don't count among the 100.
+  - **A person on several lines gets one invitation,** from their first line. A later line gives the same names and language, to the letter,
+    or leaves them empty: anything else is `identity.invitation.conflicting_line`.
+  - **SGC refuses the addresses Keycloak refuses,** in `EmailAddress.IsValid`, so by hand (D3), in the org chart's import (B8) and here:
+    an accent or one of `"(),:;<>[\]` before the `@`, a misplaced dot, a `_` or a letter past U+017F in the domain, more than 255 characters.
+    `IdentityProviderAdminTests` compares the two, character by character.
+
+  The report is `toInvite`, `alreadyUsers`, `invited` and `errors` (`line`, `column`, `code`); a dry run is the default. A file with an error invites nobody.
+  A line whose address a user has already, whatever their status, is skipped, and its names and language aren't read. Each invitation is audited as by hand:
+  the import has no fact of its own, and the org chart's records the file's hash. `CsvUpload` (Shared.Infrastructure) holds what both uploads share.
+  Measured through Keycloak, on a developer's machine, in a tenant of 10,000 users: 500 people take 20 seconds, in five commits of 4 seconds,
+  and their dry run 0.1. An index on the addresses saved less than a tenth, so there's none.*
 - [ ] **D8 The invitation's text, in three languages.** The dev realm gets `localizationTexts` in `fr`, `ht` and `en`: the subject, the text and HTML bodies,
   the labels of the two actions, and for `ht` the units of the link's lifetime ("7 jou"), which ADR-0027 left untested. `supportedLocales` gains `ht`. No theme file.
   - **Done when:** an invitee whose language is `ht` gets the email in Haitian Creole, lifetime included. The pull request lists the Creole under "Creole review needed".
@@ -725,7 +743,9 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
 - [ ] **E7 The import wizard.** Three steps: the files, with a template to download for each; the dry run's report, with counts by file and a table of errors
   (file, line, column, message); the result.
   - With a people file, it asks Identity's dry run too (D7), and says how many invitations will go out before the confirmation.
-    On confirmation it invites first, then commits the org chart (B8).
+    On confirmation it invites first, then commits the org chart (B8). A commit invites at most 100 people: the wizard sends the file again
+    while `toInvite` and `invited` aren't 0, and shows the progress. An answer that never came (a proxy's timeout) is a commit to send again too.
+    Both dry runs check the addresses: the wizard shows such an error once.
   - **Done when:** each import error code has a message in fr, ht and en, and steps 2, 3 and 8 of the exit demo work by hand.
 - [ ] **E8 Users.** The list (status, search). The invite dialog, with an optional position: it then starts the assignment, and says so if that second step fails.
   A user's page: status, positions, role assignments, send the invitation again, deactivate and reactivate.
@@ -780,7 +800,7 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
 | `access.roles.manage` and `access.assignments.manage` amount to Tenant Admin | Both are Tenant reach and in no template but Tenant Admin. The role editor's description says so (E9) |
 | After C7 and D4 nobody can sign in on a development machine | The seeders create the users and the administrator's assignment (D1, C7). A test signs in on an empty database. The README says how to reset the volumes |
 | A Keycloak upgrade changes the Admin API again, as 26.8 did with the audience check | Contract tests against the pinned image (D2). The version changes only in a pull request that runs them |
-| Inviting several hundred people is slow or stops halfway: one Keycloak call each | The dry run comes first, and a commit can be sent again (D7). Measure with 500 people before the pilot |
+| Inviting several hundred people is slow or stops halfway: one Keycloak call each | The dry run comes first, and a commit can be sent again (D7). 500 people take 20 seconds on a developer's machine: measure on the pilot's Keycloak |
 | A large import raises thousands of audit facts at once | 5,000 rows per file at most (B7). Measure the audit log catching up; if it lags, an ADR decides on a batched fact |
 | A CSV saved by Excel in French: semicolons, Windows-1252 | The reader finds the separator. A file that isn't UTF-8 is refused with the fix in the message. Templates to download (B7, E7) |
 | The dashboard's JavaScript is at 126 KB of 150 KB | E1 first. New pages load on demand, each under the budget (E3) |
@@ -850,10 +870,6 @@ Items discovered during Phase 1 that belong to later phases.
   date, and the rules of what a line ends (found with B8).
 - **E7: B4's `primary_exists` message on an import line.** The message offers to replace the primary, which a form can and a file line can't.
   The wizard words it for a line, or the import gets a code of its own (found with B8).
-- **D7: the addresses Keycloak accepts.** `EmailAddress.IsValid` (B8) accepts characters such as `<`, `(` or `"` in a local part, which
-  Keycloak may refuse when it creates the invited user. An invitation (D3) meets it already: such an address gets 409 `identity.provider.refused`.
-  Check Keycloak's rules with D7, so that an address the import accepts is one an invitation accepts too, and narrow `IsValid` if they differ
-  (found with B8).
 - **Decide: the image's ICU.** The `-chiseled-extra` image (B8) adds about 57 MB, mostly ICU, which .NET doesn't load while globalization stays
   invariant; the time zones' data is about 4 MB. If its size matters before a feature formats for a language, copy only `/usr/share/zoneinfo`
   from the build stage into the plain chiseled image, and keep the startup check (found with B8).
@@ -880,12 +896,14 @@ Items discovered during Phase 1 that belong to later phases.
 - **Decide: an account that stays disabled after a reactivation.** When Keycloak refuses to enable it, or stays unreachable past Wolverine's retries,
   the message goes to the dead letters and the administrator sees nothing: the user is active in SGC and can't sign in, until someone deactivates
   and reactivates them again. D9 shows the same failure for the invitations' emails; this one could follow, or the operators get an alert (found with D5).
+- **Decide: an administrator deactivated while they invite.** The invitations (D3) and the import (D7) check the administrator's rights when the request
+  starts, not again under the users lock as D5's changes of status do: an import under way goes on, for 30 seconds at most (found with D7).
+- **Before the pilot: the pace of the customer's mail server.** An import raises one email per person, sent as fast as Keycloak answers. A mail server
+  that takes only so many a minute refuses the rest: each is tried again for about 6 minutes (the outbox's five retries), then goes to the dead letters.
+  D9 shows whom it concerns. If the pilot's server has such a limit, the handler slows down, or its retries last longer (found with D7).
 - **Phase 5's deployment guides: the search text in a proxy's logs.** `GET /users?search=` and `GET /users/lookup?q=` carry a part of a person's name
   or address in the URL, as every `GET` search does. SGC logs no query string and its traces redact them, but a customer's reverse proxy may log whole URLs:
   the guides say how to leave the query strings out (found with D6).
-- **D7: an index on the users' addresses.** The address check reads `lower(email COLLATE "C")`, which no index serves, so it reads the tenant's users,
-  and an import checks it about twice per person. Measure it with D7's 500 people. If it lags, a non-unique expression index on
-  `(tenant_id, lower(email COLLATE "C"))` serves it without going against D3's decision of no unique index (found with D3).
 - **Decide with the first deployment on another OpenID Connect provider: the admin client's secret.** Signing in works with any provider (ADR-0006),
   and the admin port then fails every call with an error in the log (D2). But ADR-0027 checks `IdentityProvider:Admin:ClientSecret` at startup,
   so such a deployment must set a secret that serves nothing. The ADR or the adapter for that provider decides whether the check depends on the provider

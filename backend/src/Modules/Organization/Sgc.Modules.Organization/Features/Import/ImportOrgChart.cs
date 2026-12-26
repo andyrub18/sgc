@@ -41,29 +41,17 @@ namespace Sgc.Modules.Organization.Features.Import;
 /// </remarks>
 internal static class ImportOrgChart
 {
-    /// <summary>A file's most bytes (the Phase 1 spec's 2 MB).</summary>
-    public const int MaxFileLength = 2 * 1024 * 1024;
-
     /// <summary>A request's most bytes: the three files at their largest, and the form's other parts.</summary>
     public const int MaxRequestLength = 7 * 1024 * 1024;
-
-    /// <summary>A file's most rows, its header line aside.</summary>
-    public const int MaxRows = 5_000;
 
     public static RouteGroupBuilder MapImportOrgChart(this RouteGroupBuilder organization)
     {
         organization.MapPost("/import", HandleAsync)
             .RequirePermission(OrganizationPermissions.Import)
             .WithName("ImportOrgChart")
-            // The API group's X-CSRF filter is the CSRF defense of every endpoint in it (ADR-0006); a form needs no antiforgery token on top.
-            .DisableAntiforgery()
-            // The server refuses a longer request (413), so every section of the form stays in memory: nothing is ever buffered to disk,
-            // and the image's file system is read-only. A section over the form's limit would get a bare 400, so the validator checks each file.
-            .WithMetadata(new RequestSizeLimitAttribute(MaxRequestLength))
-            .WithFormOptions(multipartBodyLengthLimit: MaxRequestLength, memoryBufferThreshold: MaxRequestLength)
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status413PayloadTooLarge);
+            .TakesFiles(MaxRequestLength);
 
         return organization;
     }
@@ -158,13 +146,9 @@ internal static class ImportOrgChart
 
     private static async Task<ReadFile> ReadAsync(IFormFile form, ImportFile file, IReadOnlyList<string> columns, CancellationToken ct)
     {
-        // The validator keeps a file under MaxFileLength, so it fits an array.
-        using var buffer = new MemoryStream((int)form.Length);
-        await form.CopyToAsync(buffer, ct);
-        var content = buffer.GetBuffer().AsSpan(0, (int)buffer.Length);
-
+        var content = await CsvUpload.ReadAsync(form, ct);
         var sha256 = Convert.ToHexStringLower(SHA256.HashData(content));
-        var read = CsvReader.Read(content, columns.ToArray(), MaxRows);
+        var read = CsvReader.Read(content, columns.ToArray(), CsvUpload.MaxRows);
         return new ReadFile(sha256, read.Rows, [.. read.Errors.Select(error => new ImportError(file, error.Line, error.Column, error.Code))]);
     }
 
@@ -216,12 +200,12 @@ internal sealed class ImportOrgChartRequestValidator : IRequestValidator<ImportO
             errors.Add(nameof(request.People), OrganizationErrors.ImportFileRequired);
         }
 
-        if (request.Units is { Length: > ImportOrgChart.MaxFileLength })
+        if (request.Units is { Length: > CsvUpload.MaxFileLength })
         {
             errors.Add(nameof(request.Units), OrganizationErrors.ImportFileTooLarge);
         }
 
-        if (request.Positions is { Length: > ImportOrgChart.MaxFileLength })
+        if (request.Positions is { Length: > CsvUpload.MaxFileLength })
         {
             errors.Add(nameof(request.Positions), OrganizationErrors.ImportFileTooLarge);
         }
@@ -231,7 +215,7 @@ internal sealed class ImportOrgChartRequestValidator : IRequestValidator<ImportO
             return;
         }
 
-        if (request.People.Length > ImportOrgChart.MaxFileLength)
+        if (request.People.Length > CsvUpload.MaxFileLength)
         {
             errors.Add(nameof(request.People), OrganizationErrors.ImportFileTooLarge);
         }

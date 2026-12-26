@@ -11,7 +11,10 @@ public sealed class EmailAddressTests
     [InlineData("j+rh@banque.ht")]
     [InlineData("a@b.c")]
     [InlineData("o'neil@mail.example.org")]
-    [InlineData("rosé@exemple.fr")]
+    [InlineData("a!#$%&'*+-/=?^_`{|}~b@demo.test")]
+    [InlineData("rose@société-œuvres.example")]
+    [InlineData("rose@xn--socit-esab.example")]
+    [InlineData("rose@a--b.example")]
     public void IsValid_ForTheShapeOfAnAddress(string address)
     {
         Assert.True(EmailAddress.IsValid(address));
@@ -34,7 +37,21 @@ public sealed class EmailAddressTests
     [InlineData("Marie Joseph <marie@demo.test>")]
     [InlineData("marie@demo.test\n")]
     [InlineData("marie\u0000@demo.test")]
-    public void IsInvalid_OtherwiseOrWithASpaceOrAControlCharacter(string? address)
+    [InlineData(".marie@demo.test")]
+    [InlineData("marie.@demo.test")]
+    [InlineData("marie..joseph@demo.test")]
+    [InlineData("marie(rh)@demo.test")]
+    [InlineData("marie,joseph@demo.test")]
+    [InlineData("marie;joseph@demo.test")]
+    [InlineData("\"marie\"@demo.test")]
+    [InlineData("rosé@demo.test")]
+    [InlineData("marie@-demo.test")]
+    [InlineData("marie@demo-.test")]
+    [InlineData("marie@de_mo.test")]
+    [InlineData("marie@de!mo.test")]
+    [InlineData("marie@İdemo.test")]
+    [InlineData("marie@пример.test")]
+    public void IsInvalid_Otherwise_AsKeycloakRefusesIt(string? address)
     {
         Assert.False(EmailAddress.IsValid(address));
     }
@@ -64,14 +81,17 @@ public sealed class EmailAddressTests
     }
 
     [Fact]
-    public void IsInvalid_OverTheLimitsOfSmtp()
+    public void IsInvalid_OverTheLimits_OfTheLocalPart_TheDomainsLabels_AndTheWhole()
     {
         var local = new string('a', 64);
-        var domain = string.Join('.', Enumerable.Repeat(new string('b', 63), 4)); // 255 characters
+        var label = new string('b', 63);
+        var longest = $"{local}@{label}.{label}.{new string('c', 62)}"; // 255 characters
 
-        Assert.True(EmailAddress.IsValid($"{local}@{domain}"));
-        Assert.Equal(EmailAddress.MaxLength, $"{local}@{domain}".Length);
+        Assert.Equal(EmailAddress.MaxLength, longest.Length);
+        Assert.True(EmailAddress.IsValid(longest));
+        Assert.False(EmailAddress.IsValid($"{longest}c"));
         Assert.False(EmailAddress.IsValid($"a{local}@demo.test"));
-        Assert.False(EmailAddress.IsValid($"{local}@b{domain}"));
+        Assert.True(EmailAddress.IsValid($"marie@{label}.test"));
+        Assert.False(EmailAddress.IsValid($"marie@b{label}.test"));
     }
 }

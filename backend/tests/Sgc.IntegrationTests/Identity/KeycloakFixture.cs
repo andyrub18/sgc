@@ -111,12 +111,25 @@ public sealed class KeycloakFixture : IAsyncLifetime
         }
     }
 
-    /// <summary>The realm's users as Keycloak stores them, read through its Admin API: each one's id and username.</summary>
-    public async Task<IReadOnlyDictionary<string, string>> UserIdsByUsernameAsync(CancellationToken ct)
+    /// <summary>
+    /// The ids Keycloak gave the users with these usernames, read through its Admin API; one it doesn't have is left out.
+    /// It asks for each by name: a list of the realm's users comes in pages, and the tests that share this Keycloak add hundreds.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, string>> UserIdsByUsernameAsync(IEnumerable<string> usernames, CancellationToken ct)
     {
         using var admin = await AdminClientAsync(ct);
-        var users = await admin.GetFromJsonAsync<JsonElement>("/admin/realms/sgc-dev/users?briefRepresentation=true&max=100", ct);
-        return users.EnumerateArray().ToDictionary(user => user.GetProperty("username").GetString()!, user => user.GetProperty("id").GetString()!);
+        var ids = new Dictionary<string, string>();
+        foreach (var username in usernames)
+        {
+            var found = await admin.GetFromJsonAsync<JsonElement>(
+                $"/admin/realms/sgc-dev/users?briefRepresentation=true&exact=true&username={Uri.EscapeDataString(username)}", ct);
+            foreach (var user in found.EnumerateArray())
+            {
+                ids.Add(user.GetProperty("username").GetString()!, user.GetProperty("id").GetString()!);
+            }
+        }
+
+        return ids;
     }
 
     public async ValueTask InitializeAsync()

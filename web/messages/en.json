@@ -59,6 +59,8 @@
   "err_identity_user_not_deactivated": "This user isn't deactivated.",
   "err_identity_invitation_language_not_enabled": "This organization doesn't offer this language.",
   "err_identity_invitation_language_not_supported": "This language isn't available.",
+  "err_identity_invitation_file_too_large": "The file is over 2 MB. Split it into several files.",
+  "err_identity_invitation_conflicting_line": "An earlier line gives another value for this person. Enter the same one, or leave the cell empty.",
   "err_identity_invitation_not_pending": "This invitation can't be sent again: the user has already signed in, or is deactivated.",
   "err_audit_entries_unreadable": "An audit log entry can't be read: it was changed outside the application. Verify the chain.",
   "err_organization_unit_not_found": "This unit doesn't exist or no longer exists.",

@@ -91,6 +91,15 @@ internal static class IdentityErrors
     /// <summary>An invitation's language other than <c>fr</c>, <c>ht</c> or <c>en</c>.</summary>
     public const string InvitationLanguageNotSupported = "identity.invitation.language_not_supported";
 
+    /// <summary>The people file to invite from is over 2 MiB (Phase 1 task D7). A whole request over 3 MiB gets 413 from the server instead.</summary>
+    public const string InvitationFileTooLarge = "identity.invitation.file_too_large";
+
+    /// <summary>
+    /// A line of the people file gives another name or language than the person's first line (Phase 1 task D7). A person has a line per position,
+    /// and one invitation: the later line gives the same value, or leaves the cell empty (owner's decision, 2026-12-26).
+    /// </summary>
+    public const string InvitationConflictingLine = "identity.invitation.conflicting_line";
+
     /// <summary>A locale other than <c>fr</c>, <c>ht</c> or <c>en</c>.</summary>
     public const string LocaleNotSupported = "identity.preferences.locale_not_supported";
 

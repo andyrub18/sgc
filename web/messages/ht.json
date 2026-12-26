@@ -59,6 +59,8 @@
   "err_identity_user_not_deactivated": "Itilizatè sa a pa dezaktive.",
   "err_identity_invitation_language_not_enabled": "Òganizasyon sa a pa ofri lang sa a.",
   "err_identity_invitation_language_not_supported": "Lang sa a pa disponib.",
+  "err_identity_invitation_file_too_large": "Fichye a depase 2 Mo. Separe l nan plizyè fichye.",
+  "err_identity_invitation_conflicting_line": "Yon liy anvan bay yon lòt valè pou moun sa a. Mete menm valè a, oswa kite kaz la vid.",
   "err_identity_invitation_not_pending": "Ou pa ka voye envitasyon sa a ankò: itilizatè a gentan konekte, oswa li dezaktive.",
   "err_audit_entries_unreadable": "Gen yon antre nan jounal odit la ki pa ka li : yo chanje l andeyò aplikasyon an. Verifye chèn nan.",
   "err_organization_unit_not_found": "Inite sa a pa egziste oswa li pa egziste ankò.",

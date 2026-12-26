@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Sgc.IntegrationTests.Persistence;
+using static Sgc.IntegrationTests.Identity.InvitationImportTests;
 using static Sgc.IntegrationTests.Identity.KeycloakSignIn;
 using static Sgc.IntegrationTests.Organization.AssignmentsTests;
 using static Sgc.IntegrationTests.Organization.ImportTests;
@@ -55,12 +56,12 @@ public sealed class DemoFilesTests(RolesDatabase roles) : IClassFixture<RolesDat
             AssertCounts("""{"people":{"created":6,"unchanged":0,"toInvite":6}}""", await ReadJsonAsync(dryRun));
         }
 
-        // The wizard invites them first (D7), so each is a user when the file is committed. A second commit changes nothing.
-        foreach (var person in people.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(line => line.Split(',')))
-        {
-            await UserAsync(host, $"{person[1]} {person[2]}", email: person[0]);
-        }
+        // The wizard asks Identity's dry run too (D7), which counts the same 6 people, then invites them before it commits the file.
+        AssertJson("""{"toInvite":6,"alreadyUsers":0,"invited":0,"errors":[]}""", await ImportAsync(host, people, dryRun: true));
+        AssertJson("""{"toInvite":0,"alreadyUsers":0,"invited":6,"errors":[]}""", await ImportAsync(host, people, dryRun: false));
+        Assert.Equal(6, host.IdentityProvider.SendCalls.Count);
 
+        // Each is a user by now. A second commit changes nothing.
         using (var commit = await host.SendAsync(HttpMethod.Post, Import, TestUser.Admin(), PeopleForm(people, dryRun: false)))
         {
             var report = await ReadJsonAsync(commit);
