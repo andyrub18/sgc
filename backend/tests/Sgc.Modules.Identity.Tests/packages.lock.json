@@ -802,6 +802,7 @@
           "Microsoft.AspNetCore.DataProtection.EntityFrameworkCore": "[10.0.16, )",
           "Sgc.Modules.Access.Contracts": "[1.0.0, )",
           "Sgc.Modules.Identity.Contracts": "[1.0.0, )",
+          "Sgc.Modules.Organization.Contracts": "[1.0.0, )",
           "Sgc.Modules.Tenancy.Contracts": "[1.0.0, )",
           "Sgc.Shared.Infrastructure": "[1.0.0, )",
           "Sgc.Shared.Kernel": "[1.0.0, )"

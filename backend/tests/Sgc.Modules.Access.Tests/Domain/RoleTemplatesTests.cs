@@ -22,11 +22,11 @@ public sealed class RoleTemplatesTests
     [Fact]
     public void InPhase1_OnlyAuditorHoldsPermissions()
     {
-        // Spec §1: the other four get theirs with Phase 2's documents. identity.users.read comes with D6, which registers it.
+        // Spec §1: the other four get theirs with Phase 2's documents.
         Assert.Equal(
             [
                 ("quality_manager", ""), ("author", ""), ("approver", ""), ("reader", ""),
-                ("auditor", "audit.read audit.verify access.roles.read"),
+                ("auditor", "audit.read audit.verify access.roles.read identity.users.read"),
             ],
             _default.Copies.Select(template => (template.Key, string.Join(' ', template.Permissions))));
         Assert.Empty(_default.TenantAdmin.Permissions);

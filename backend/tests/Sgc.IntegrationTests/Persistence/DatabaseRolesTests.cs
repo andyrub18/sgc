@@ -78,6 +78,27 @@ public sealed class DatabaseRolesTests(RolesDatabase database) : IClassFixture<R
                 Ct));
     }
 
+    /// <summary>
+    /// A search runs <c>unaccent</c> on a pattern that <see cref="LikePattern"/> already escaped (Phase 1 task D6). A new Postgres version may turn
+    /// more characters into a wildcard: this reads them all, so that <see cref="LikePattern"/> learns the new ones.
+    /// </summary>
+    [Fact]
+    public async Task EveryCharacterThatUnaccentTurnsIntoAWildcard_IsEscapedByLikePattern()
+    {
+        var characters = await PostgresFixture.QueryAsync(
+            database.App,
+            """
+            SELECT chr(code), unaccent(chr(code)) FROM generate_series(1, 65535) AS code
+            WHERE code NOT BETWEEN 55296 AND 57343 AND unaccent(chr(code)) ~ '[%_\\]' ORDER BY code
+            """,
+            reader => (Typed: reader.GetString(0), Unaccented: reader.GetString(1)),
+            Ct);
+
+        // The full-width percent sign is one, so the query finds what it looks for.
+        Assert.Contains(("\uFF05", "%"), characters);
+        Assert.All(characters, character => Assert.Equal(LikePattern.Contains(character.Unaccented), LikePattern.Contains(character.Typed)));
+    }
+
     [Fact]
     public async Task ATestDatabase_HasTheExtensionsOfTheRealOne()
     {

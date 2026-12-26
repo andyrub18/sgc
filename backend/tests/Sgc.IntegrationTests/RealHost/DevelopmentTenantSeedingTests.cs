@@ -85,7 +85,7 @@ public sealed class DevelopmentTenantSeedingTests(RolesDatabase roles) : IClassF
             Ct);
         Assert.Equal(
             [
-                ("approver", "Approbateur", ""), ("auditor", "Auditeur", "access.roles.read audit.read audit.verify"), ("author", "Auteur", ""),
+                ("approver", "Approbateur", ""), ("auditor", "Auditeur", "access.roles.read audit.read audit.verify identity.users.read"), ("author", "Auteur", ""),
                 ("quality_manager", "Responsable qualité", ""), ("reader", "Lecteur", ""), ("tenant_admin", "Administrateur", ""),
             ],
             seeded.Select(role => (role.Item1, role.Item2, role.Item3)));

@@ -16,6 +16,9 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         // ADR-0006: a user is found by the provider's (issuer, subject), once per tenant. The same person signing in to two tenants is two users.
         builder.HasIndex(user => new { user.TenantId, user.Issuer, user.Subject }).IsUnique();
 
+        // The users list (Phase 1 task D6) reads a tenant's users by name, then id, a page at a time: the index gives them in that order.
+        builder.HasIndex(user => new { user.TenantId, user.DisplayName, user.Id });
+
         builder.Property(user => user.Issuer).HasMaxLength(User.IssuerMaxLength);
         builder.Property(user => user.Subject).HasMaxLength(User.SubjectMaxLength);
         builder.Property(user => user.Email).HasMaxLength(User.EmailMaxLength);

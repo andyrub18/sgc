@@ -217,7 +217,8 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
   - Read a file once into memory, and never save it to disk.
 - Lists: the contract F4 set (`GET /api/v1/audit/entries`, `ListAuditEntries`), for every list endpoint.
   The exceptions answer `{ items }` without paging: a set read whole to be drawn whole, the org chart's units (`GET /units`, B5),
-  and a set fixed in code, the permission catalog (`GET /access/permissions`, C1).
+  a set fixed in code, the permission catalog (`GET /access/permissions`, C1), and a picker's lookup, which gives at most 20 rows, the best first:
+  whoever doesn't find theirs types more (`GET /users/lookup`, D6).
   - Keyset paging, never `OFFSET`. The request takes `pageSize` (1–100, with a default per list: 50 for the audit log) and an opaque `cursor`.
     The answer is `{ items, nextCursor }`, with `nextCursor` null on the last page. No total count: counting a large set costs as much as reading it,
     so the SPA keeps the cursors it visited to go back.
@@ -226,6 +227,9 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
     A key of several columns, such as a name and an id, goes through `PageCursor` (Shared.Infrastructure, `Http`), base64url text,
     and the query compares the row with `EF.Functions.GreaterThan(ValueTuple.Create(…), ValueTuple.Create(…))` (`ListPositions`, `ListRoles`).
   - Sort by an allow-listed column, with a unique key last (the id, or `seq`), so that no two rows tie across pages.
+  - Search text with `ILike(Unaccent(column), Unaccent(pattern), LikePattern.Escape)`, the pattern from `LikePattern` (Shared.Infrastructure, `Persistence`),
+    which escapes what the user typed: never build one by hand. On people, each word typed must match the name or the address, in any order (`UserSearch`, D6).
+    Cap the length, and the words when each adds a condition, and refuse control characters: Postgres can't take a NUL.
   - Filters are query parameters, checked by the request's validator: "any of" as a repeated parameter (`action=a&action=b`) with a cap;
     instants as ISO 8601 with an offset (a date alone or a time without an offset is a 400), a range as `from` included and `to` excluded.
     Postgres keeps microseconds and Npgsql cuts finer ticks, so round a bound up to the microsecond, as `ListAuditEntries` does.
@@ -321,7 +325,7 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
   - Tests share one Keycloak: a test that deactivates a user there invites one of its own, never a development account (`DeactivationFlowTests`).
 - Sign-in is tested against a real Keycloak with the development realm (`KeycloakFixture`). Other integration tests replace it with a test authentication handler (ADR-0006):
   `ApiHost` (Sgc.IntegrationTests) copies the Host's middleware order with the Tenancy, Organization, Access and Audit modules, Access's resolver,
-  and Identity's users (`AddIdentityUsers`: the invitations, deactivation and `IIdentityQueries`). It doesn't add `AddIdentityModule`, which would add its own authentication.
+  and Identity's users (`AddIdentityUsers`: the invitations, deactivation, the list and the lookup, and `IIdentityQueries`). It doesn't add `AddIdentityModule`, which would add its own authentication.
   Its identity provider's admin port is in memory (`host.IdentityProvider`, a `FakeIdentityProvider` that records its calls and fails the ones a test asks it to),
   with `ApiHost.Issuer` as the issuer.
   - It signs requests in as `TestUser.Admin()`, who holds Tenant Admin at Tenant scope through a role assignment, so every permission,
@@ -632,6 +636,7 @@ the backend, the web app, `deploy/`, `global.json`, `.editorconfig`, `LICENSE`, 
 - `ApiHost.SendAsync` writes a body with `JsonSerializerOptions.Web`, which doesn't know the strongly-typed ids: send an id as its `Guid` (`parentId = unit.Value`).
   A body that is already `HttpContent`, such as a `MultipartFormDataContent`, goes as it is. To read the 413 of a request over the server's limit,
   send it with `Expect: 100-continue` (`headers: headers => headers.ExpectContinue = true`): without it, the client meets the closed connection.
+- What a list reads once per page is tested by counting statements: `SqlStatements` (Sgc.IntegrationTests) counts those a Host sends.
 - Each audit fact is its own message, so facts saved a few milliseconds apart may be appended in either order: sort entries by `OccurredAt` to check a sequence.
 - Name tests by behavior: `Submit_WhenVersionIsNotDraft_ReturnsNotEditable`.
 
