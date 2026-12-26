@@ -11,11 +11,16 @@ namespace Sgc.Modules.Identity.Features.Users;
 /// Only users whose name or address holds each word of this text, in any order, whatever the case and the accents: 1 to 100 characters on one line,
 /// trimmed, and at most 10 words.
 /// </param>
+/// <param name="InvitationSent">
+/// Only the invited users whose invitation's email has left, with <c>true</c>, or hasn't as far as SGC knows, with <c>false</c> (Phase 1 task D9).
+/// Every user without it.
+/// </param>
 internal sealed record ListUsersRequest(
     [FromQuery(Name = "pageSize")] int? PageSize,
     [FromQuery(Name = "cursor")] string? Cursor,
     [FromQuery(Name = "status")] string[]? Status,
-    [FromQuery(Name = "search")] string? Search);
+    [FromQuery(Name = "search")] string? Search,
+    [FromQuery(Name = "invitationSent")] bool? InvitationSent);
 
 internal sealed class ListUsersRequestValidator : IRequestValidator<ListUsersRequest>
 {

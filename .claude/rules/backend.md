@@ -310,7 +310,12 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
   - `InvitationEmailHandler` (`UserInvited`, `UserInvitationResent`) asks the provider for the set-up email, for a user who is still `Invited`, valid for
     `Identity:InvitationLifetime` (7 days by default, checked at startup). Unavailable throws, for Wolverine's retries, and so does a refusal: the provider
     refuses a disabled account, which a reactivated user has until D5's handler enables it. A missing account, or a user the tenant
-    doesn't have, is unprocessable. Run twice, it sends twice: each email has its own link, which breaks nothing.
+    doesn't have, is unprocessable.
+  - The user keeps when the invitation was last asked for and when its email left (D9, `InvitationRequestedAt`, `InvitationEmailSentAt`): the handler
+    records the second once the provider has taken the email (`RecordInvitationEmailAsync`), and sending the invitation again clears it. The handler skips a user who has it,
+    so a message handled twice sends one email (owner's decision, 2026-12-26). `GET /users` and `GET /users/{id}` give both as `invitation`, for an `Invited` user only
+    (`PendingInvitation.Of`), and `GET /users?invitationSent=false` finds the ones whose email hasn't left. "Left" isn't "arrived": never say so on screen.
+    The date is recorded only for the invitation the handler read, so one sent again during the provider's call still sends its own email.
   - `UserInvited`'s data is the language and whether the account existed, never the address (owner's decision, 2026-12-19).
   - Invited users' issuer is `IdentityProvider:Authority` without a final slash (`IdentityProviderOptions.Issuer`), as their sign-in's.
   - `UserStatus` (Identity.Contracts, stored by name) is `Invited`, `Active` or `Deactivated`, and `UserSummary` carries it: only an `Active` user's

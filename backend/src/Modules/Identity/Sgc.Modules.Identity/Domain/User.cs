@@ -74,6 +74,19 @@ internal sealed class User : AggregateRoot, ITenantOwned
     public DateTimeOffset? LastSignedInAt { get; private set; }
 
     /// <summary>
+    /// When an administrator last asked for the user's invitation (Phase 1 task D9): when they invited them, or sent the invitation again.
+    /// <see langword="null"/> for a user nobody invited, such as a development account, or invited before SGC kept the date.
+    /// </summary>
+    public DateTimeOffset? InvitationRequestedAt { get; private set; }
+
+    /// <summary>
+    /// When the identity provider took the email of the invitation last asked for (Phase 1 task D9): the provider's mail server accepted it,
+    /// which doesn't say that it arrived. <see langword="null"/> while that email hasn't left, whatever the reason; and, without
+    /// <see cref="InvitationRequestedAt"/>, when SGC didn't keep the date yet. The email's handler writes it (<c>UserWrites.RecordInvitationEmailAsync</c>).
+    /// </summary>
+    public DateTimeOffset? InvitationEmailSentAt { get; private set; }
+
+    /// <summary>
     /// A user who may sign in without an invitation, before they ever have: active, with the provider's email and name as they are known.
     /// Nobody acts, so nothing is raised: the user's first sign-in raises <see cref="UserSignedIn"/> as a first sign-in.
     /// The development accounts are created this way (Phase 1 task D1, ADR-0027).
@@ -157,6 +170,7 @@ internal sealed class User : AggregateRoot, ITenantOwned
             Subject = Required(subject, SubjectMaxLength, nameof(subject)),
             Status = UserStatus.Invited,
             Locale = languagePicked ? language : null,
+            InvitationRequestedAt = now,
         };
 
         user.CopyProfile(Required(email.Trim(), EmailMaxLength, nameof(email)), $"{firstName.Trim()} {lastName.Trim()}");
@@ -166,6 +180,7 @@ internal sealed class User : AggregateRoot, ITenantOwned
 
     /// <summary>
     /// An administrator sends the invitation again: raises <see cref="UserInvitationResent"/>, whose handler asks the provider for a new link.
+    /// The date the last email left is cleared, until the new one leaves (Phase 1 task D9).
     /// Refused for a user who isn't invited any more: they signed in, or they're deactivated, which withdraws the invitation (ADR-0027).
     /// </summary>
     public Result ResendInvitation(UserId resentBy, DateTimeOffset now)
@@ -175,6 +190,8 @@ internal sealed class User : AggregateRoot, ITenantOwned
             return IdentityErrors.InvitationNotPending;
         }
 
+        InvitationRequestedAt = now;
+        InvitationEmailSentAt = null;
         Raise(new UserInvitationResent(Id, DisplayName, resentBy, now));
         return Result.Success();
     }

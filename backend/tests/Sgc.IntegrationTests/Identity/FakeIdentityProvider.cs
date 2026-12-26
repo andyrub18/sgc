@@ -28,6 +28,9 @@ internal sealed class FakeIdentityProvider : IIdentityProviderAdmin
     /// <summary>The error of the next calls of <see cref="SendSetUpEmailAsync"/>, or <see langword="null"/> for them to succeed.</summary>
     public Func<string, Error?> SendError { get; set; } = _ => null;
 
+    /// <summary>What happens elsewhere during a call of <see cref="SendSetUpEmailAsync"/>, before it answers.</summary>
+    public Func<Task> WhenSending { get; set; } = () => Task.CompletedTask;
+
     /// <summary>Each account that <see cref="SetEnabledAsync"/> was asked to enable or disable, in order, failed calls included.</summary>
     public ConcurrentQueue<(string Subject, bool Enabled)> SetEnabledCalls { get; } = [];
 
@@ -88,10 +91,11 @@ internal sealed class FakeIdentityProvider : IIdentityProviderAdmin
         return Account(user.Email);
     }
 
-    public Task<Result> SendSetUpEmailAsync(string subject, TimeSpan lifespan, CancellationToken ct)
+    public async Task<Result> SendSetUpEmailAsync(string subject, TimeSpan lifespan, CancellationToken ct)
     {
         SendCalls.Enqueue((subject, lifespan));
-        return Task.FromResult(SendError(subject) is { } error ? Result.Failure(error) : Result.Success());
+        await WhenSending();
+        return SendError(subject) is { } error ? Result.Failure(error) : Result.Success();
     }
 
     public async Task<Result> SetEnabledAsync(string subject, bool enabled, CancellationToken ct)

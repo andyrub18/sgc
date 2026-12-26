@@ -46,6 +46,7 @@ public sealed partial class InvitationFlowTests(RolesDatabase roles, KeycloakFix
         var subject = account.GetProperty("id").GetString();
         var user = Assert.Single(await host.UsersAsync(), candidate => candidate.Subject == subject);
         Assert.Equal((keycloak.Authority, UserStatus.Invited, "Marie-Ange O'Neil", "en"), (user.Issuer, user.Status, user.DisplayName, user.Locale));
+        Assert.True(user.InvitationEmailSentAt >= user.InvitationRequestedAt); // Keycloak took the email (task D9)
         Assert.Equal(("Marie-Ange", "O'Neil", false), (account.GetProperty("firstName").GetString(), account.GetProperty("lastName").GetString(), account.GetProperty("emailVerified").GetBoolean()));
         Assert.Contains(await host.AuditEntriesAsync(), entry => entry.Action == "identity.user.invited" && entry.SubjectId == user.Id.ToString());
 
@@ -102,6 +103,8 @@ public sealed partial class InvitationFlowTests(RolesDatabase roles, KeycloakFix
         }
 
         Assert.Equal(2, (await keycloak.EmailsToAsync(email, 2, Ct)).Count);
+        var user = Assert.Single(await host.UsersAsync(), candidate => candidate.Id.Value == id);
+        Assert.True(user.InvitationEmailSentAt >= user.InvitationRequestedAt);
     }
 
     /// <summary>The link of an invitation's email.</summary>

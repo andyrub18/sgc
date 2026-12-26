@@ -15,7 +15,8 @@ namespace Sgc.Modules.Identity.Features.Users;
 
 /// <summary>
 /// <c>GET /api/v1/users</c>: the request's tenant's users, by name, a page at a time, each with their status and the positions they hold now
-/// (Phase 1 task D6). Without a status filter it lists them all, deactivated ones too (owner's decision, 2026-12-26).
+/// (Phase 1 task D6), and an invited one with their invitation (D9). Without a status filter it lists them all, deactivated ones too
+/// (owner's decision, 2026-12-26).
 /// </summary>
 /// <remarks>
 /// Keyset paging, as every list of SGC (<c>.claude/rules/backend.md</c>, Lists): sorted by name, then id, and the cursor is the last user's.
@@ -91,6 +92,12 @@ internal static class ListUsers
             users = users.Where(user => statuses.Contains(user.Status));
         }
 
+        if (request.InvitationSent is { } sent)
+        {
+            // Of the invited users only: the date of a user who signed in, or who is deactivated, says nothing any more.
+            users = users.Where(user => user.Status == UserStatus.Invited && (user.InvitationEmailSentAt != null) == sent);
+        }
+
         if (request.Search is { } search)
         {
             users = users.Matching(UserSearch.Words(search));
@@ -107,7 +114,7 @@ internal static class ListUsers
         var rows = await users
             .OrderBy(user => user.DisplayName)
             .ThenBy(user => user.Id)
-            .Select(user => new { user.Id, user.DisplayName, user.Email, user.Status })
+            .Select(user => new { user.Id, user.DisplayName, user.Email, user.Status, user.InvitationRequestedAt, user.InvitationEmailSentAt })
             .Take(pageSize + 1)
             .ToListAsync(ct);
 
@@ -115,7 +122,13 @@ internal static class ListUsers
         var positions = await organization.FindCurrentPositionsAsync([.. page.Select(user => user.Id)], ct);
         var nextCursor = rows.Count > pageSize ? Cursor(page[^1].Id, page[^1].DisplayName) : null;
         return TypedResults.Ok(new UserPage(
-            [.. page.Select(user => new UserListItem(user.Id, user.DisplayName, user.Email, user.Status, positions.GetValueOrDefault(user.Id, [])))],
+            [.. page.Select(user => new UserListItem(
+                user.Id,
+                user.DisplayName,
+                user.Email,
+                user.Status,
+                PendingInvitation.Of(user.Status, user.InvitationRequestedAt, user.InvitationEmailSentAt),
+                positions.GetValueOrDefault(user.Id, [])))],
             nextCursor));
     }
 }
@@ -125,10 +138,12 @@ internal static class ListUsers
 /// <param name="NextCursor">The cursor of the next page, or <see langword="null"/> on the last one.</param>
 internal sealed record UserPage(IReadOnlyList<UserListItem> Items, string? NextCursor);
 
-/// <summary>A user, with the positions they hold now.</summary>
+/// <summary>A user, with their pending invitation and the positions they hold now.</summary>
 /// <param name="Id">The user.</param>
 /// <param name="DisplayName">Their name, as the UI shows it.</param>
 /// <param name="Email">Their address, or <see langword="null"/> when the identity provider sent none.</param>
 /// <param name="Status">Whether they're invited, active or deactivated.</param>
+/// <param name="Invitation">Their invitation, or <see langword="null"/> when they aren't invited: active or deactivated.</param>
 /// <param name="Positions">Their current positions, the primary one first: none when they hold none. A deactivated user keeps theirs.</param>
-internal sealed record UserListItem(UserId Id, string DisplayName, string? Email, UserStatus Status, IReadOnlyList<CurrentPosition> Positions);
+internal sealed record UserListItem(
+    UserId Id, string DisplayName, string? Email, UserStatus Status, PendingInvitation? Invitation, IReadOnlyList<CurrentPosition> Positions);

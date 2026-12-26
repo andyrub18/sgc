@@ -112,6 +112,8 @@ internal sealed partial class UserInvitations(
             return resent;
         }
 
+        // Cleared even when it was read as null: the last email may leave between the read and the save, and its date would stop the new one (D9).
+        db.Entry(user).Property(candidate => candidate.InvitationEmailSentAt).IsModified = true;
         await db.SaveChangesAsync(ct);
         return Result.Success();
     }

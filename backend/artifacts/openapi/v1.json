@@ -314,6 +314,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "invitationSent",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -4748,6 +4755,29 @@
           }
         }
       },
+      "PendingInvitation": {
+        "required": [
+          "requestedAt",
+          "emailSentAt"
+        ],
+        "type": "object",
+        "properties": {
+          "requestedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "emailSentAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "PermissionCatalogResponse": {
         "required": [
           "items"
@@ -5530,6 +5560,7 @@
           "displayName",
           "email",
           "status",
+          "invitation",
           "positions"
         ],
         "type": "object",
@@ -5548,6 +5579,16 @@
           },
           "status": {
             "$ref": "#/components/schemas/UserStatus"
+          },
+          "invitation": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PendingInvitation"
+              }
+            ]
           },
           "positions": {
             "type": "array",
@@ -5621,6 +5662,7 @@
           "email",
           "status",
           "lastSignedInAt",
+          "invitation",
           "positions"
         ],
         "type": "object",
@@ -5646,6 +5688,16 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "invitation": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PendingInvitation"
+              }
+            ]
           },
           "positions": {
             "type": "array",
