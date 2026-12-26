@@ -42,3 +42,4 @@ ADR that supersedes the old one, and set the old one's status to `Superseded by 
 | [0027](0027-keycloak-sends-the-invitation.md) | Keycloak sends the invitation, as its account set-up email | Accepted |
 | [0028](0028-permission-reach-and-built-in-tenant-admin.md) | Each permission declares its reach, and Tenant Admin is built in | Accepted |
 | [0029](0029-solution-file-at-the-repository-root.md) | The solution file at the repository root | Accepted |
+| [0030](0030-published-tenant-locks.md) | A module may take another module's tenant lock, by its published name | Proposed |
