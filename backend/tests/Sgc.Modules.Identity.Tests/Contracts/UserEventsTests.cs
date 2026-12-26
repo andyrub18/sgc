@@ -1,5 +1,7 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Sgc.Modules.Audit.Contracts;
+using Sgc.Modules.Identity.Contracts;
 using Sgc.Modules.Identity.Contracts.Events;
 using Sgc.Shared.Kernel;
 
@@ -12,6 +14,10 @@ namespace Sgc.Modules.Identity.Tests.Contracts;
 public sealed class UserEventsTests
 {
     private static readonly DateTimeOffset _now = new(2026, 12, 9, 9, 30, 0, TimeSpan.Zero);
+
+    // The log writes an enum as its camelCase name (backend.md, Audit facts), which JSON's web defaults don't.
+    private static readonly JsonSerializerOptions _logOptions =
+        new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) } };
 
     private readonly UserId _user = UserId.New();
 
@@ -80,6 +86,39 @@ public sealed class UserEventsTests
         Assert.Null(fact.ConcernedTenant);
     }
 
+    [Theory]
+    [InlineData(UserStatus.Active, "active")]
+    [InlineData(UserStatus.Invited, "invited")]
+    public void UserDeactivated_IsTheAdministratorDeactivatingTheUser_WithTheStatusTheyHad(UserStatus previous, string written)
+    {
+        // An invited user's withdraws the invitation (ADR-0027), which the status shows.
+        IAuditFact fact = new UserDeactivated(_user, "Ada Lovelace", previous, _admin, _now);
+
+        Assert.Equal("identity.user.deactivated", fact.Action);
+        Assert.Equal(new AuditSubject("user", _user.Value.ToString("D"), "Ada Lovelace"), fact.Subject);
+        Assert.Equal($$"""{"previousStatus":"{{written}}"}""", JsonSerializer.Serialize(fact.Data, _logOptions));
+        Assert.Equal(_admin, fact.Actor);
+        Assert.Null(fact.OnBehalfOf);
+        Assert.Equal(_now, fact.OccurredAt);
+        Assert.Null(fact.ConcernedTenant);
+    }
+
+    [Theory]
+    [InlineData(UserStatus.Active, "active")]
+    [InlineData(UserStatus.Invited, "invited")]
+    public void UserReactivated_IsTheAdministratorReactivatingTheUser_WithTheStatusTheyGotBack(UserStatus status, string written)
+    {
+        IAuditFact fact = new UserReactivated(_user, "Ada Lovelace", status, _admin, _now);
+
+        Assert.Equal("identity.user.reactivated", fact.Action);
+        Assert.Equal(new AuditSubject("user", _user.Value.ToString("D"), "Ada Lovelace"), fact.Subject);
+        Assert.Equal($$"""{"status":"{{written}}"}""", JsonSerializer.Serialize(fact.Data, _logOptions));
+        Assert.Equal(_admin, fact.Actor);
+        Assert.Null(fact.OnBehalfOf);
+        Assert.Equal(_now, fact.OccurredAt);
+        Assert.Null(fact.ConcernedTenant);
+    }
+
     [Fact]
     public void EachEvent_HasItsOwnFactId_AUuidVersion7()
     {
@@ -87,6 +126,7 @@ public sealed class UserEventsTests
         [
             new UserSignedIn(_user, _now, FirstSignIn: false), new UserSignedIn(_user, _now, FirstSignIn: false), new UserSignedOut(_user, _now),
             new UserInvited(_user, "Ada Lovelace", _admin, "fr", ExistingAccount: false, _now), new UserInvitationResent(_user, "Ada Lovelace", _admin, _now),
+            new UserDeactivated(_user, "Ada Lovelace", UserStatus.Active, _admin, _now), new UserReactivated(_user, "Ada Lovelace", UserStatus.Active, _admin, _now),
         ];
 
         Assert.All(facts, fact => Assert.Equal(7, fact.FactId.Version));

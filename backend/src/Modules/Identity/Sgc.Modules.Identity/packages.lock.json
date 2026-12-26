@@ -444,6 +444,14 @@
           "WolverineFx": "6.67.1"
         }
       },
+      "sgc.modules.access.contracts": {
+        "type": "Project",
+        "dependencies": {
+          "Sgc.Modules.Audit.Contracts": "[1.0.0, )",
+          "Sgc.Modules.Organization.Contracts": "[1.0.0, )",
+          "Sgc.Shared.Kernel": "[1.0.0, )"
+        }
+      },
       "sgc.modules.audit.contracts": {
         "type": "Project",
         "dependencies": {
@@ -451,6 +459,13 @@
         }
       },
       "sgc.modules.identity.contracts": {
+        "type": "Project",
+        "dependencies": {
+          "Sgc.Modules.Audit.Contracts": "[1.0.0, )",
+          "Sgc.Shared.Kernel": "[1.0.0, )"
+        }
+      },
+      "sgc.modules.organization.contracts": {
         "type": "Project",
         "dependencies": {
           "Sgc.Modules.Audit.Contracts": "[1.0.0, )",

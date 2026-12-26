@@ -42,11 +42,32 @@ public sealed class InvitationEmailTests(RolesDatabase roles) : IClassFixture<Ro
     }
 
     [Fact]
-    public async Task WhenTheProviderRefuses_TheMessageGoesToTheDeadLetters_WithoutRetries()
+    public async Task WhenTheProviderRefusesAnAccountItHasntEnabledYet_TheHandlerIsRetried_UntilTheEmailGoesOut()
     {
-        // The provider disabled the account: every attempt would be refused the same way.
+        // Phase 1 task D5: the invitation is sent again just after a reactivation, before the handler that enables the account got through.
         await using var host = await ApiHost.StartAsync(roles);
-        host.IdentityProvider.SendError = _ => IdentityErrors.IdentityProviderRefused;
+        var ada = await InviteAsync(host, "ada@example.test");
+        var attempts = 0;
+        host.IdentityProvider.SendError = _ => Interlocked.Increment(ref attempts) == 1 ? IdentityErrors.IdentityProviderRefused : null;
+
+        await host.TrackAsync(
+            async () =>
+            {
+                using var response = await host.SendAsync(HttpMethod.Post, ResendPath(ada), TestUser.Admin());
+                Assert.Equal(System.Net.HttpStatusCode.Accepted, response.StatusCode);
+            },
+            expectFailures: true);
+
+        Assert.Equal(3, host.IdentityProvider.SendCalls.Count); // the invitation's, then the refused one and its retry
+        Assert.Empty(await DeadLettersAsync(host));
+    }
+
+    [Fact]
+    public async Task WhenTheProviderHasNoSuchAccount_TheMessageGoesToTheDeadLetters_WithoutRetries()
+    {
+        // An operator removed the account: every attempt would fail the same way.
+        await using var host = await ApiHost.StartAsync(roles);
+        host.IdentityProvider.SendError = _ => IdentityErrors.IdentityProviderUserNotFound;
 
         var session = await host.TrackAsync(
             async () =>
@@ -95,7 +116,7 @@ public sealed class InvitationEmailTests(RolesDatabase roles) : IClassFixture<Ro
     }
 
     [Fact]
-    public async Task TheHandler_ThrowsForRetries_WhenTheProviderCantBeReached_AndSendsToTheDeadLetters_WhenItRefuses_OrTheUserIsMissing()
+    public async Task TheHandler_ThrowsForRetries_WhenTheProviderCantBeReached_OrRefuses_AndSendsToTheDeadLetters_WhenTheAccountOrTheUserIsMissing()
     {
         await using var host = await ApiHost.StartAsync(roles);
         var ada = await InviteAsync(host, "ada@example.test");
@@ -104,6 +125,8 @@ public sealed class InvitationEmailTests(RolesDatabase roles) : IClassFixture<Ro
         host.IdentityProvider.SendError = _ => IdentityErrors.IdentityProviderUnavailable;
         await Assert.ThrowsAsync<InvalidOperationException>(() => HandleAsync(host, resent));
         host.IdentityProvider.SendError = _ => IdentityErrors.IdentityProviderRefused;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => HandleAsync(host, resent));
+        host.IdentityProvider.SendError = _ => IdentityErrors.IdentityProviderUserNotFound;
         await Assert.ThrowsAsync<UnprocessableMessageException>(() => HandleAsync(host, resent));
         host.IdentityProvider.SendError = _ => null;
         await Assert.ThrowsAsync<UnprocessableMessageException>(() => HandleAsync(host, new UserInvitationResent(UserId.New(), "Personne", host.AdminId, _at)));

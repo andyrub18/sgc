@@ -10,7 +10,7 @@ public static class IdentityPermissions
     public const string ManageOwnAccount = "identity.me.manage";
 
     /// <summary>
-    /// Invite users, and send an invitation again (Phase 1 task D3); later, deactivate and reactivate them (D5). Users belong to no org unit,
+    /// Invite users, send an invitation again (Phase 1 task D3), and deactivate and reactivate them (D5). Users belong to no org unit,
     /// so only a role assignment at Tenant scope gives it (ADR-0028).
     /// </summary>
     public const string ManageUsers = "identity.users.manage";

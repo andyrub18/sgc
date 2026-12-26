@@ -42,7 +42,7 @@ public sealed class AccessQueriesTests(RolesDatabase roles) : IClassFixture<Role
         await GrantAsync(host, tenantAdmin, "user", rose.Value, validFrom: Past);
         Assert.False(await HoldsLastAsync(host, marie));
 
-        // Rose deactivated (D5 will refuse it while she holds the last one): she no longer counts, and Marie holds the last one again.
+        // Rose deactivated: she no longer counts, and Marie holds the last one again.
         await PostgresFixture.ExecuteAsync(host.Database.Superuser, $"UPDATE identity.users SET status = 'Deactivated' WHERE id = '{rose}'", Ct);
         Assert.True(await HoldsLastAsync(host, marie));
     }

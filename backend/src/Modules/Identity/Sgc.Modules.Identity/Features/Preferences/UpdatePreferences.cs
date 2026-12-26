@@ -35,7 +35,7 @@ internal static class UpdatePreferences
     private static async Task<Results<NoContent, ProblemHttpResult>> HandleAsync(
         UpdatePreferencesRequest request, ClaimsPrincipal principal, IdentityDbContext db, CancellationToken ct)
     {
-        // The query filter keeps the user to the request's tenant: another tenant's session finds no one.
+        // The query filter keeps the user to the request's tenant. The session's validation already ended another tenant's session (Phase 1 task D5).
         var user = principal.FindUserId() is { } userId ? await db.Users.SingleOrDefaultAsync(candidate => candidate.Id == userId, ct) : null;
         if (user is null)
         {

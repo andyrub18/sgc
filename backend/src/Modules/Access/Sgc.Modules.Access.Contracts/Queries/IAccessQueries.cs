@@ -15,8 +15,8 @@ public interface IAccessQueries
     /// <see langword="true"/> when the user holds one, and no other user does.
     /// </summary>
     /// <remarks>
-    /// It reads what has committed. The Access module decides its own refusals under the tenant's roles lock; a deactivation that runs at the same
-    /// moment as a revoke must be serialized with it, which task D5 settles.
+    /// It reads what has committed. The Access module decides its own refusals under the tenant's roles lock, so a caller that refuses something on
+    /// this answer first takes that lock in its own transaction (<see cref="AccessLocks.Roles"/>): a revoke sent at the same moment then waits.
     /// </remarks>
     /// <param name="userId">The user. A user the tenant doesn't have holds nothing.</param>
     /// <param name="ct">Cancels the queries.</param>

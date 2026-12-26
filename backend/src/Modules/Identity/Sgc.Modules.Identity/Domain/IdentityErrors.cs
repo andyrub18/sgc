@@ -7,7 +7,8 @@ internal static class IdentityErrors
 {
     /// <summary>
     /// The user is deactivated in this tenant, so sign-in is refused. Keycloak signed them in, so the browser lands on <c>/?error=identity.user.deactivated</c>
-    /// instead of an error page. Sign-in ends their sessions at the provider (Phase 1 task D4).
+    /// instead of an error page. Sign-in ends their sessions at the provider (Phase 1 task D4). It also refuses the change of status that an administrator
+    /// sent just before their own deactivation (D5).
     /// </summary>
     public static readonly Error UserDeactivated = Error.Forbidden("identity.user.deactivated", "The user is deactivated in this organization.");
 
@@ -19,7 +20,10 @@ internal static class IdentityErrors
     public static readonly Error UserNotInvited =
         Error.Forbidden("identity.user.not_invited", "The account isn't a user of this organization: an administrator must invite it.");
 
-    /// <summary>The session's user has no record in the request's tenant: another tenant's session, or a user removed since sign-in.</summary>
+    /// <summary>
+    /// The session's user has no record in the request's tenant. The session's validation already ends such a session with a 401 (Phase 1 task D5),
+    /// another tenant's included: this is left for a user removed between that check and the read.
+    /// </summary>
     public static readonly Error UserNotFound = Error.NotFound("identity.user.not_found", "The signed-in user doesn't exist in this organization.");
 
     /// <summary>
@@ -52,6 +56,26 @@ internal static class IdentityErrors
     /// for it is a user of the tenant already (Phase 1 task D3).
     /// </summary>
     public static readonly Error UserEmailTaken = Error.Conflict("identity.user.email_taken", "A user of this organization has this email address already.");
+
+    /// <summary>
+    /// Administrators can't deactivate themselves (Phase 1 task D5): another administrator does it, so that nobody locks themselves out by mistake.
+    /// </summary>
+    public static readonly Error UserSelfDeactivation =
+        Error.Conflict("identity.user.self_deactivation", "You can't deactivate yourself: another administrator can.");
+
+    /// <summary>
+    /// The user holds the tenant's last Tenant Admin assignment that counts (Phase 1 task D5, ADR-0028): made directly to an active user, with no end.
+    /// The successor is assigned first, then the leaver can be deactivated.
+    /// </summary>
+    public static readonly Error UserLastTenantAdmin = Error.Conflict(
+        "identity.user.last_tenant_admin",
+        "The user is the last active user who holds Tenant Admin directly, with no end date. Give it to another active user first.");
+
+    /// <summary>The user is deactivated already (Phase 1 task D5).</summary>
+    public static readonly Error UserAlreadyDeactivated = Error.Conflict("identity.user.already_deactivated", "The user is already deactivated.");
+
+    /// <summary>Only a deactivated user can be reactivated (Phase 1 task D5).</summary>
+    public static readonly Error UserNotDeactivated = Error.Conflict("identity.user.not_deactivated", "The user isn't deactivated.");
 
     /// <summary>An invitation in a language the tenant doesn't enable (Phase 1 task D3): the tenant's settings list the languages its users may have.</summary>
     public static readonly Error InvitationLanguageNotEnabled =

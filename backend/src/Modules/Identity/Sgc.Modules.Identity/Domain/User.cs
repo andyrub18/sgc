@@ -198,6 +198,59 @@ internal sealed class User : AggregateRoot, ITenantOwned
         return Result.Success();
     }
 
+    /// <summary>
+    /// An administrator deactivates the user (Phase 1 task D5): they can't sign in, and an invitation is withdrawn (ADR-0027).
+    /// Raises <see cref="UserDeactivated"/>, whose handler disables their account at the identity provider.
+    /// </summary>
+    /// <param name="isLastTenantAdmin">
+    /// Whether the user holds the tenant's last Tenant Admin assignment that counts (ADR-0028). The caller asks the Access module under
+    /// its roles lock, which serializes this with a revoke.
+    /// </param>
+    /// <param name="deactivatedBy">The administrator.</param>
+    /// <param name="now">The time of the deactivation.</param>
+    /// <returns>
+    /// Success; or <c>identity.user.self_deactivation</c>, <c>identity.user.already_deactivated</c> or <c>identity.user.last_tenant_admin</c>.
+    /// </returns>
+    public Result Deactivate(bool isLastTenantAdmin, UserId deactivatedBy, DateTimeOffset now)
+    {
+        if (deactivatedBy == Id)
+        {
+            return IdentityErrors.UserSelfDeactivation;
+        }
+
+        if (Status == UserStatus.Deactivated)
+        {
+            return IdentityErrors.UserAlreadyDeactivated;
+        }
+
+        if (isLastTenantAdmin)
+        {
+            return IdentityErrors.UserLastTenantAdmin;
+        }
+
+        var previous = Status;
+        Status = UserStatus.Deactivated;
+        Raise(new UserDeactivated(Id, DisplayName, previous, deactivatedBy, now));
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// An administrator reactivates the user (Phase 1 task D5): active, or invited if they never signed in, so that their first sign-in
+    /// activates them. Raises <see cref="UserReactivated"/>, whose handler enables their account at the identity provider.
+    /// </summary>
+    /// <returns>Success; or <c>identity.user.not_deactivated</c>.</returns>
+    public Result Reactivate(UserId reactivatedBy, DateTimeOffset now)
+    {
+        if (Status != UserStatus.Deactivated)
+        {
+            return IdentityErrors.UserNotDeactivated;
+        }
+
+        Status = LastSignedInAt is null ? UserStatus.Invited : UserStatus.Active;
+        Raise(new UserReactivated(Id, DisplayName, Status, reactivatedBy, now));
+        return Result.Success();
+    }
+
     /// <summary>The user signed out: raises <see cref="UserSignedOut"/>. The user's data doesn't change.</summary>
     public void SignOut(DateTimeOffset now) => Raise(new UserSignedOut(Id, now));
 

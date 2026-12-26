@@ -19,9 +19,9 @@ export const sessionKeys = {
 };
 
 /**
- * The signed-in user (`GET /bff/user`), or `null` when nobody is: no session (401), or a session whose user no longer exists
- * in this tenant (404 `identity.user.not_found`). The shell's guard reads it (G4). Since Phase 1's C7, the API refuses such a session
- * with 403 before it can answer 404, until D5 ends it with a 401.
+ * The signed-in user (`GET /bff/user`), or `null` when nobody is: no session, or one the API just ended because its user is deactivated
+ * or isn't one of this tenant (401, Phase 1's D5), or a user removed at that very moment (404 `identity.user.not_found`).
+ * The shell's guard reads it (G4).
  */
 export const currentUserQuery = queryOptions({
 	queryKey: sessionKeys.user(),

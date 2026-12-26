@@ -409,7 +409,7 @@ public sealed class AssignmentsTests(RolesDatabase roles) : IClassFixture<RolesD
 
     /// <summary>
     /// A user of the host's tenant who signed in once (<see cref="SignedInUsers"/>), with the address given if any, and deactivated in the database
-    /// if asked: nothing deactivates one yet (D5).
+    /// if asked, without the events and rules of D5's endpoint.
     /// </summary>
     internal static async Task<UserId> UserAsync(ApiHost host, string name, bool deactivated = false, string? email = null)
     {

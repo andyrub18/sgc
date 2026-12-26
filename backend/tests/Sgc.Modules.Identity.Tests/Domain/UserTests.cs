@@ -329,6 +329,65 @@ public sealed class UserTests
         Assert.Empty(Events(user));
     }
 
+    // Phase 1 task D5: an administrator deactivates and reactivates a user.
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Deactivate_ThenReactivate_GivesBackActive_OrInvitedToAUserWhoNeverSignedIn(bool signedIn)
+    {
+        var user = signedIn ? SignedIn() : Invited();
+        var before = user.Status;
+        var admin = UserId.New();
+        var raised = Events(user).Count;
+
+        Assert.True(user.Deactivate(isLastTenantAdmin: false, admin, _now.AddDays(1)).IsSuccess);
+
+        Assert.Equal(UserStatus.Deactivated, user.Status);
+        Assert.Equal(IdentityErrors.UserDeactivated, user.SignIn("ada@example.test", "Ada Lovelace", _now.AddDays(1)).Error);
+        Assert.Equal(IdentityErrors.InvitationNotPending, user.ResendInvitation(admin, _now.AddDays(1)).Error);
+
+        Assert.True(user.Reactivate(admin, _now.AddDays(2)).IsSuccess);
+
+        Assert.Equal(signedIn ? UserStatus.Active : UserStatus.Invited, user.Status);
+        var deactivated = Assert.IsType<UserDeactivated>(Events(user)[raised]);
+        var reactivated = Assert.IsType<UserReactivated>(Events(user)[raised + 1]);
+        Assert.Equal(new UserDeactivated(user.Id, "Ada Lovelace", before, admin, _now.AddDays(1)) { FactId = deactivated.FactId }, deactivated);
+        Assert.Equal(new UserReactivated(user.Id, "Ada Lovelace", before, admin, _now.AddDays(2)) { FactId = reactivated.FactId }, reactivated);
+    }
+
+    [Fact]
+    public void Deactivate_IsRefused_ForOneself_TheLastTenantAdmin_AndADeactivatedUser_AndRaisesNothing()
+    {
+        var user = SignedIn();
+        var raised = Events(user).Count;
+
+        Assert.Equal(IdentityErrors.UserSelfDeactivation, user.Deactivate(isLastTenantAdmin: true, user.Id, _now).Error);
+        Assert.Equal(IdentityErrors.UserLastTenantAdmin, user.Deactivate(isLastTenantAdmin: true, UserId.New(), _now).Error);
+        Assert.Equal((UserStatus.Active, raised), (user.Status, Events(user).Count));
+
+        Assert.True(user.Deactivate(isLastTenantAdmin: false, UserId.New(), _now).IsSuccess);
+        Assert.Equal(IdentityErrors.UserAlreadyDeactivated, user.Deactivate(isLastTenantAdmin: false, UserId.New(), _now).Error);
+        Assert.Equal(raised + 1, Events(user).Count);
+    }
+
+    [Fact]
+    public void Reactivate_OfAUserWhoIsntDeactivated_IsRefused_AndRaisesNothing()
+    {
+        var active = SignedIn();
+        var invited = Invited();
+        var raised = (Events(active).Count, Events(invited).Count);
+
+        Assert.Equal(IdentityErrors.UserNotDeactivated, active.Reactivate(UserId.New(), _now).Error);
+        Assert.Equal(IdentityErrors.UserNotDeactivated, invited.Reactivate(UserId.New(), _now).Error);
+        Assert.Equal((UserStatus.Active, UserStatus.Invited), (active.Status, invited.Status));
+        Assert.Equal(raised, (Events(active).Count, Events(invited).Count));
+    }
+
+    private static User Invited() =>
+        User.Invite(
+            Issuer, Subject, "ada@example.test", "Ada", "Lovelace", "fr", languagePicked: false, existingAccount: false, emailTaken: false, UserId.New(), _now).Value;
+
     // A user the provider signed in once, at _now: created active, as the development accounts are (D1), since a sign-in never creates one (D4).
     private static User SignedIn(string? email = "ada@example.test", string? name = "Ada Lovelace")
     {

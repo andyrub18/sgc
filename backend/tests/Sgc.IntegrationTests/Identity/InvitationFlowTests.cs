@@ -50,10 +50,10 @@ public sealed partial class InvitationFlowTests(RolesDatabase roles, KeycloakFix
         Assert.Contains(await host.AuditEntriesAsync(), entry => entry.Action == "identity.user.invited" && entry.SubjectId == user.Id.ToString());
 
         // The invited user's own browser, with no Keycloak session.
-        var received = Assert.Single(await keycloak.EmailsToAsync(email, 1, Ct));
+        var link = LinkOf(Assert.Single(await keycloak.EmailsToAsync(email, 1, Ct)));
         using var invited = host.Browser();
         const string password = "Un-mot-de-passe-solide-2026";
-        var lastPage = await SetUpAsync(invited, new Uri(ActionLink().Match(received.Text).Value), password);
+        var lastPage = await SetUpAsync(invited, link, password);
 
         Assert.Contains($"href=\"{BffHost.PublicOrigin}\"", lastPage, StringComparison.Ordinal); // http://localhost:3000/
         var updated = await AdminGetAsync($"{Realm}/users/{subject}");
@@ -104,9 +104,14 @@ public sealed partial class InvitationFlowTests(RolesDatabase roles, KeycloakFix
         Assert.Equal(2, (await keycloak.EmailsToAsync(email, 2, Ct)).Count);
     }
 
-    // Follows the email's link as a browser would: Keycloak's pages that ask to go on, then the password, which it chooses, until the last page.
-    // Returns that page's HTML.
-    private static async Task<string> SetUpAsync(TestBrowser browser, Uri link, string password)
+    /// <summary>The link of an invitation's email.</summary>
+    internal static Uri LinkOf(ReceivedEmail email) => new(ActionLink().Match(email.Text).Value);
+
+    /// <summary>
+    /// Follows the email's link as a browser would: Keycloak's pages that ask to go on, then the password, which it chooses, until the last page,
+    /// whose HTML it returns.
+    /// </summary>
+    internal static async Task<string> SetUpAsync(TestBrowser browser, Uri link, string password)
     {
         var page = await FollowWithinKeycloakAsync(browser, link);
         try

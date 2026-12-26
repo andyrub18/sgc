@@ -28,6 +28,15 @@ internal sealed class FakeIdentityProvider : IIdentityProviderAdmin
     /// <summary>The error of the next calls of <see cref="SendSetUpEmailAsync"/>, or <see langword="null"/> for them to succeed.</summary>
     public Func<string, Error?> SendError { get; set; } = _ => null;
 
+    /// <summary>Each account that <see cref="SetEnabledAsync"/> was asked to enable or disable, in order, failed calls included.</summary>
+    public ConcurrentQueue<(string Subject, bool Enabled)> SetEnabledCalls { get; } = [];
+
+    /// <summary>The error of the next calls of <see cref="SetEnabledAsync"/>, or <see langword="null"/> for them to succeed.</summary>
+    public Func<string, Error?> SetEnabledError { get; set; } = _ => null;
+
+    /// <summary>What happens elsewhere during a call of <see cref="SetEnabledAsync"/>, before it answers.</summary>
+    public Func<bool, Task> WhenSettingEnabled { get; set; } = _ => Task.CompletedTask;
+
     /// <summary>Each subject whose sessions <see cref="EndSessionsAsync"/> was asked to end, in order, failed calls included.</summary>
     public ConcurrentQueue<string> EndSessionsCalls { get; } = [];
 
@@ -85,7 +94,12 @@ internal sealed class FakeIdentityProvider : IIdentityProviderAdmin
         return Task.FromResult(SendError(subject) is { } error ? Result.Failure(error) : Result.Success());
     }
 
-    public Task<Result> SetEnabledAsync(string subject, bool enabled, CancellationToken ct) => throw new NotSupportedException("Not until D5.");
+    public async Task<Result> SetEnabledAsync(string subject, bool enabled, CancellationToken ct)
+    {
+        SetEnabledCalls.Enqueue((subject, enabled));
+        await WhenSettingEnabled(enabled);
+        return SetEnabledError(subject) is { } error ? Result.Failure(error) : Result.Success();
+    }
 
     public Task<Result> EndSessionsAsync(string subject, CancellationToken ct)
     {
