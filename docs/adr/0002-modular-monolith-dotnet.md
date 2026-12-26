@@ -1,6 +1,7 @@
 # ADR-0002: Modular monolith on .NET 10
 
 - **Status:** Accepted, amended by [ADR-0019](0019-message-handlers-public-adapters-runtime-codegen.md) (message handlers are public static adapters, an exception to rule 4)
+  and [ADR-0030](0030-published-tenant-locks.md) (a module may take another module's tenant lock, by its published name, an addition to rule 2)
 - **Date:** 2026-12-06
 - **Related:** [ADR-0003](0003-monorepo-and-rewrite-strategy.md), [ADR-0010](0010-domain-events-outbox-wolverine.md), [prototype architecture](../archive/prototype/architecture.md)
 
