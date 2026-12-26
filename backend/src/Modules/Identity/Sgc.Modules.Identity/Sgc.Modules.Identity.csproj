@@ -19,5 +19,7 @@
     <ProjectReference Include="..\Sgc.Modules.Identity.Contracts\Sgc.Modules.Identity.Contracts.csproj" />
     <!-- GET /bff/user: the tenant's branding (ITenancyQueries, D5). -->
     <ProjectReference Include="..\..\Tenancy\Sgc.Modules.Tenancy.Contracts\Sgc.Modules.Tenancy.Contracts.csproj" />
+    <!-- Whether a user holds the tenant's last Tenant Admin assignment that counts, and the roles lock, to deactivate them (Phase 1, D5; ADR-0028). -->
+    <ProjectReference Include="..\..\Access\Sgc.Modules.Access.Contracts\Sgc.Modules.Access.Contracts.csproj" />
   </ItemGroup>
 </Project>

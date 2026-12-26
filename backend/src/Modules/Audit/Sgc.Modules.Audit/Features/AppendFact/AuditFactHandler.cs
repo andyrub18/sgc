@@ -29,6 +29,14 @@ public static class AuditFactHandler
     public static Task HandleAsync(UserInvitationResent message, IServiceProvider services, CancellationToken ct) =>
         services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
 
+    /// <summary>Appends <c>identity.user.deactivated</c>.</summary>
+    public static Task HandleAsync(UserDeactivated message, IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
+
+    /// <summary>Appends <c>identity.user.reactivated</c>.</summary>
+    public static Task HandleAsync(UserReactivated message, IServiceProvider services, CancellationToken ct) =>
+        services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);
+
     /// <summary>Appends <c>tenancy.branding.changed</c>.</summary>
     public static Task HandleAsync(TenantBrandingChanged message, IServiceProvider services, CancellationToken ct) =>
         services.GetRequiredService<AppendAuditFact>().HandleAsync(message, ct);

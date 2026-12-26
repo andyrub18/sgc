@@ -44,6 +44,13 @@ const messages = new Map<string, () => string>([
 	["identity.provider.refused", m.err_identity_provider_refused],
 	["identity.user.unknown", m.err_identity_user_unknown],
 	["identity.user.email_taken", m.err_identity_user_email_taken],
+	["identity.user.self_deactivation", m.err_identity_user_self_deactivation],
+	["identity.user.last_tenant_admin", m.err_identity_user_last_tenant_admin],
+	[
+		"identity.user.already_deactivated",
+		m.err_identity_user_already_deactivated,
+	],
+	["identity.user.not_deactivated", m.err_identity_user_not_deactivated],
 	[
 		"identity.invitation.language_not_enabled",
 		m.err_identity_invitation_language_not_enabled,

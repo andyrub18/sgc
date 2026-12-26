@@ -14,8 +14,8 @@ public enum UserStatus
     Active,
 
     /// <summary>
-    /// Kept, with their history, but refused at sign-in (ADR-0006). Nothing deactivates a user yet: the transition comes with the use case
-    /// that needs it (Phase 1 task D5), audited as a security action (ADR-0014).
+    /// Kept, with their history, their assignments and their role assignments, but refused at sign-in (ADR-0006), and their sessions end at their next
+    /// request. An administrator deactivates and reactivates a user (Phase 1 task D5), which the audit log records as security actions (ADR-0014).
     /// </summary>
     Deactivated,
 }

@@ -3,8 +3,8 @@ using Sgc.Shared.Kernel;
 namespace Sgc.Modules.Identity.Infrastructure.IdentityProvider;
 
 /// <summary>
-/// The identity provider's admin API, as the invitations and a refused sign-in need it (ADR-0027, ADR-0013, Phase 1 tasks D2 and D4). Keycloak's adapter is
-/// <see cref="KeycloakIdentityProviderAdmin"/>. A user is named by their subject: the provider's id for them, the <c>sub</c> of their tokens,
+/// The identity provider's admin API, as the invitations, a refused sign-in and a deactivation need it (ADR-0027, ADR-0013, Phase 1 tasks D2, D4 and D5).
+/// Keycloak's adapter is <see cref="KeycloakIdentityProviderAdmin"/>. A user is named by their subject: the provider's id for them, the <c>sub</c> of their tokens,
 /// which SGC keeps as <c>User.Subject</c>.
 /// </summary>
 /// <remarks>

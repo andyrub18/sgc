@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Sgc.Modules.Identity.Contracts;
+using Sgc.Shared.Infrastructure.Persistence;
 using Sgc.Shared.Kernel;
 
 namespace Sgc.Modules.Identity.Infrastructure;
@@ -16,16 +18,15 @@ internal static class UserWrites
     /// and an address changed there could match a pending invitee's. The unique (issuer, subject) index backs the race anyway, since two invitations
     /// of one address get the same account at the provider. It needs a transaction (<c>Database.BeginTransactionAsync</c>).
     /// </remarks>
-    public static async Task LockUsersAsync(this IdentityDbContext db, TenantId tenant, CancellationToken ct)
-    {
-        if (db.Database.CurrentTransaction is null)
-        {
-            throw new InvalidOperationException("The users lock lasts for a transaction: begin one first.");
-        }
+    public static Task LockUsersAsync(this IdentityDbContext db, TenantId tenant, CancellationToken ct) =>
+        db.LockTenantAsync("identity.users", tenant, ct);
 
-        // As Organization's structure lock: one key per tenant, hashed to the 64 bits an advisory lock takes.
-        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"identity.users:" + tenant}, 0))", ct);
-    }
+    /// <summary>
+    /// Whether <paramref name="userId"/> is an active user of the tenant: what a session needs at each request, and what whoever changes another user's
+    /// status needs again once the users lock is held. Their request may have waited for the deactivation that ended their own rights (Phase 1 task D5).
+    /// </summary>
+    public static Task<bool> IsActiveUserAsync(this IdentityDbContext db, UserId userId, CancellationToken ct) =>
+        db.Users.AnyAsync(user => user.Id == userId && user.Status == UserStatus.Active, ct);
 
     /// <summary>Whether a user of the tenant has <paramref name="email"/>, whatever the case of its ASCII letters (<see cref="EmailAddress.Fold"/>).</summary>
     public static Task<bool> IsEmailTakenAsync(this IdentityDbContext db, string email, CancellationToken ct)

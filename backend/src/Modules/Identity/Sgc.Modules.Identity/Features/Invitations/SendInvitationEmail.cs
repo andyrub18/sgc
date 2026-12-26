@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Sgc.Modules.Identity.Contracts;
 using Sgc.Modules.Identity.Contracts.Events;
+using Sgc.Modules.Identity.Domain;
 using Sgc.Modules.Identity.Infrastructure;
 using Sgc.Modules.Identity.Infrastructure.IdentityProvider;
 using Sgc.Shared.Infrastructure.Messaging;
@@ -36,7 +37,9 @@ public static class InvitationEmailHandler
 /// <item>Run twice, it sends twice: a second email with its own link, which breaks nothing. Each link works until it expires.</item>
 /// <item>A provider that fails or can't be reached delays the email: the handler throws, and Wolverine tries again (100 ms, 1 s, then 10 s,
 /// 1 min and 5 min), then moves the message to the dead letters. Sending the invitation again is then the administrator's remedy.</item>
-/// <item>A refusal (the provider disabled the account) or a missing account would fail every attempt the same way: the message goes to the dead letters at once.</item>
+/// <item>A refusal is tried again too: the provider refuses a disabled account, which an invited user has between their reactivation and the call that
+/// enables it (<c>SyncProviderAccount</c>, D5). A refusal that lasts ends in the dead letters after the last attempt.</item>
+/// <item>A missing account would fail every attempt the same way: the message goes to the dead letters at once.</item>
 /// </list>
 /// </remarks>
 internal sealed partial class SendInvitationEmail(
@@ -80,12 +83,9 @@ internal sealed partial class SendInvitationEmail(
             return;
         }
 
-        if (sent.Error!.Kind == ErrorKind.Unavailable)
-        {
-            throw new InvalidOperationException($"The identity provider didn't send the invitation of the user {userId}: it failed or couldn't be reached.");
-        }
-
-        throw new UnprocessableMessageException($"The identity provider refused to send the invitation of the user {userId} ({sent.Error.Code}).");
+        throw sent.Error == IdentityErrors.IdentityProviderUserNotFound
+            ? new UnprocessableMessageException($"The identity provider has no account for the invited user {userId} ({sent.Error.Code}).")
+            : new InvalidOperationException($"The identity provider didn't send the invitation of the user {userId} ({sent.Error!.Code}).");
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "The identity provider sends the invitation of the user {UserId}")]

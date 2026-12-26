@@ -4,6 +4,7 @@ using Sgc.Modules.Access.Domain;
 using Sgc.Modules.Identity.Contracts;
 using Sgc.Modules.Identity.Contracts.Queries;
 using Sgc.Modules.Organization.Contracts;
+using Sgc.Shared.Infrastructure.Persistence;
 using Sgc.Shared.Kernel;
 
 namespace Sgc.Modules.Access.Infrastructure;
@@ -18,18 +19,10 @@ internal static class RoleWrites
     /// Takes the tenant's roles lock until the transaction ends. Every write to roles and role assignments takes it first, before it reads anything,
     /// so that two roles never get the same name at once, a role is never deleted while it's being assigned, two grants never overlap, and two
     /// administrators who revoke each other at the same moment leave one of the two (C4). Unique indexes and a foreign key back the rules anyway.
+    /// Identity's deactivation takes it too (D5, <see cref="AccessLocks.Roles"/>), so a revoke sees the users' status as that left it.
     /// </summary>
     /// <remarks>It needs a transaction (<c>Database.BeginTransactionAsync</c>): Postgres releases the lock when the transaction ends.</remarks>
-    public static async Task LockRolesAsync(this AccessDbContext db, TenantId tenant, CancellationToken ct)
-    {
-        if (db.Database.CurrentTransaction is null)
-        {
-            throw new InvalidOperationException("The roles lock lasts for a transaction: begin one first.");
-        }
-
-        // As Organization's structure lock: one key per tenant, hashed to the 64 bits an advisory lock takes.
-        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"access.roles:" + tenant}, 0))", ct);
-    }
+    public static Task LockRolesAsync(this AccessDbContext db, TenantId tenant, CancellationToken ct) => db.LockTenantAsync(AccessLocks.Roles, tenant, ct);
 
     /// <summary>Whether another role of the tenant has <paramref name="name"/>, whatever the case of its ASCII letters (<see cref="Role.NameKey"/>).</summary>
     /// <param name="db">The module's context.</param>

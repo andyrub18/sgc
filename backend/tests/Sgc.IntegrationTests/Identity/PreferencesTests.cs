@@ -6,7 +6,7 @@ namespace Sgc.IntegrationTests.Identity;
 
 /// <summary>
 /// <c>PATCH /api/v1/me/preferences</c> (task D3): the signed-in user changes their own language, theme and product tour state.
-/// Another tenant's session is in <see cref="UserSignInTests.ASessionOfAnotherTenant_FindsNoUserThere"/>.
+/// Another tenant's session is in <see cref="UserSignInTests.ASessionOfAnotherTenant_EndsThere"/>.
 /// </summary>
 [Collection(WithKeycloak.Name)]
 public sealed class PreferencesTests(RolesDatabase roles, KeycloakFixture keycloak)

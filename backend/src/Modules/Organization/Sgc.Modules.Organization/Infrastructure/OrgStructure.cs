@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Sgc.Modules.Organization.Contracts;
 using Sgc.Modules.Organization.Domain;
+using Sgc.Shared.Infrastructure.Persistence;
 using Sgc.Shared.Kernel;
 
 namespace Sgc.Modules.Organization.Infrastructure;
@@ -20,16 +21,8 @@ internal static class OrgStructure
     /// two primary assignments of one user could overlap, and a position could be archived while a user is given it.
     /// </summary>
     /// <remarks>It needs a transaction (<c>Database.BeginTransactionAsync</c>): Postgres releases the lock when the transaction ends.</remarks>
-    public static async Task LockAsync(this OrganizationDbContext db, TenantId tenant, CancellationToken ct)
-    {
-        if (db.Database.CurrentTransaction is null)
-        {
-            throw new InvalidOperationException("The structure lock lasts for a transaction: begin one first.");
-        }
-
-        // As the audit chain's lock (AppendAuditFact): one key per tenant, hashed to the 64 bits an advisory lock takes.
-        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"organization.structure:" + tenant}, 0))", ct);
-    }
+    public static Task LockAsync(this OrganizationDbContext db, TenantId tenant, CancellationToken ct) =>
+        db.LockTenantAsync("organization.structure", tenant, ct);
 
     /// <summary>Whether another active unit of the tenant has <paramref name="code"/>, whatever the case.</summary>
     /// <param name="db">The module's context.</param>

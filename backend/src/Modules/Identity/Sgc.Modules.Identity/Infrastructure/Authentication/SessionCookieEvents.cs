@@ -8,9 +8,10 @@ namespace Sgc.Modules.Identity.Infrastructure.Authentication;
 
 /// <summary>
 /// The session cookie's events (ADR-0006): no request is ever redirected to sign in, a session ends at the latest
-/// <see cref="BffOptions.SessionAbsoluteTimeout"/> after sign-in, however active it is, and a session without SGC's claims ends at once.
+/// <see cref="BffOptions.SessionAbsoluteTimeout"/> after sign-in, however active it is, and a session without SGC's claims, or whose user
+/// isn't an active user of the request's tenant, ends at once.
 /// </summary>
-internal sealed class SessionCookieEvents(IOptions<BffOptions> options, TimeProvider clock) : CookieAuthenticationEvents
+internal sealed class SessionCookieEvents(IOptions<BffOptions> options, TimeProvider clock, IdentityDbContext db) : CookieAuthenticationEvents
 {
     // The instant the session ends, kept in the ticket. The cookie handler resets IssuedUtc each time it renews the cookie, so it can't tell.
     internal const string SessionEndsItem = "sgc:session_ends";
@@ -49,7 +50,13 @@ internal sealed class SessionCookieEvents(IOptions<BffOptions> options, TimeProv
     /// <summary>
     /// Before the handler renews its cookie, ends a session past its absolute end or without one, and a session without <c>sgc:user_id</c>
     /// and <c>sgc:tenant_id</c>, such as one started before task D3: the code behind every endpoint can count on both.
+    /// It also ends the session of a user who isn't active, such as a deactivated one, and of a user the request's tenant doesn't have (Phase 1 task D5):
+    /// the request then gets 401, which the SPA reads as signed out.
     /// </summary>
+    /// <remarks>
+    /// The status is read on each request, by primary key and without a cache, so a deactivation ends the user's sessions at their next request
+    /// on every instance of the Host. The tenant is resolved before authentication, so the query filter and row-level security apply (ADR-0005).
+    /// </remarks>
     public override async Task ValidatePrincipal(CookieValidatePrincipalContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -58,7 +65,9 @@ internal sealed class SessionCookieEvents(IOptions<BffOptions> options, TimeProv
             && DateTimeOffset.TryParseExact(value, "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out var ends)
             && clock.GetUtcNow() < ends
             && context.Principal is { } principal
-            && SessionClaims.HasSgcClaims(principal))
+            && SessionClaims.HasSgcClaims(principal)
+            && principal.FindUserId() is { } userId
+            && await db.IsActiveUserAsync(userId, context.HttpContext.RequestAborted))
         {
             return;
         }

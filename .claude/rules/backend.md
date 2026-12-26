@@ -25,6 +25,7 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
   Events/            integration events: public sealed records, past tense (VersionBecameEffective)
   Queries/           in-process query interfaces for other modules (I<Name>Queries). A query on a global table takes the tenant
                      from ITenantContext, never as an argument (ITenancyQueries)
+  <Name>Locks.cs     the names of the module's tenant locks that another module's transaction takes too, only when one does (AccessLocks; see Persistence)
   <Name>Permissions.cs  permission constants ("<module>.<resource>.<action>"), such as IdentityPermissions. Add<Name>Module
                      registers every one in the permission catalog with AddPermissions
 ```
@@ -255,7 +256,9 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
     The browser then goes straight to `/?error=<code>`, where the landing page shows its message. It never goes through the end-session endpoint:
     the ID token would reach the browser, which ADR-0021 allows at sign-out only. If the port fails, the refusal stands and a warning says
     the provider's sessions remain. The call ends every session of the account at the provider, not only this browser's.
-  The cookie ends a session without both claims. The user comes from the session, never from a request.
+  The cookie ends a session without both claims, and, at each request, the session of a user who isn't `Active` or whom the request's tenant
+  doesn't have (Phase 1 task D5): `SessionCookieEvents` reads the status by primary key, without a cache, so a deactivation reaches every instance
+  of the Host at the user's next request, which gets 401. The user comes from the session, never from a request.
   Identity reads it with `ClaimsPrincipal.FindUserId()` (`SessionClaims`, internal). Other modules ask `IIdentityQueries.FindUserId(principal)`
   (`Identity.Contracts/Queries`, E3), such as for an event's actor; they never parse `sgc:user_id` themselves.
 - The session keeps the ID token, for sign-out, and no other token (ADR-0021). Never turn `SaveTokens` on.
@@ -294,7 +297,8 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
     An account the provider has already, from an invitation that failed halfway or another tenant of the realm, is taken unchanged.
   - The provider's failure saves nothing. A save that fails after the provider created the account leaves it there, and the next attempt finds it.
   - `InvitationEmailHandler` (`UserInvited`, `UserInvitationResent`) asks the provider for the set-up email, for a user who is still `Invited`, valid for
-    `Identity:InvitationLifetime` (7 days by default, checked at startup). Unavailable throws, for Wolverine's retries; another refusal, or a user the tenant
+    `Identity:InvitationLifetime` (7 days by default, checked at startup). Unavailable throws, for Wolverine's retries, and so does a refusal: the provider
+    refuses a disabled account, which a reactivated user has until D5's handler enables it. A missing account, or a user the tenant
     doesn't have, is unprocessable. Run twice, it sends twice: each email has its own link, which breaks nothing.
   - `UserInvited`'s data is the language and whether the account existed, never the address (owner's decision, 2026-12-19).
   - Invited users' issuer is `IdentityProvider:Authority` without a final slash (`IdentityProviderOptions.Issuer`), as their sign-in's.
@@ -305,9 +309,19 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
     `identity.provider.refused`. `IdentityProviderAdminTests` checks that both refuse the same: run it when Keycloak's version changes.
   - The email names `sgc-web` without a redirect URI, so Keycloak's last page links to that client's home URL, which must be SGC's public origin
     (`deploy/keycloak/README.md`). `InvitationFlowTests` follows the link through Keycloak's pages.
+- **Deactivation** (Phase 1, D5; ADR-0027, ADR-0028): `POST /api/v1/users/{id}/deactivate` and `/reactivate`, with `identity.users.manage`,
+  in `Features/Deactivation`. A user's assignments and role assignments stay.
+  - `User.Deactivate` refuses oneself, a deactivated user, and the holder of the last Tenant Admin assignment that counts, which the handler asks
+    `IAccessQueries` under the users lock then Access's roles lock (see Persistence). `User.Reactivate` gives back `Active`, or `Invited` to a user
+    who never signed in, under the users lock alone. Both read the administrator's own status again once the lock is held
+    (`identity.user.deactivated`, 403): one deactivated while their request waited must not undo it, or deactivate someone else.
+  - `ProviderAccountHandler` (`UserDeactivated`, `UserReactivated`) makes the provider's account follow: disabled with its sessions ended, or enabled.
+    It reads the status rather than trusting the event, since the two events' messages may be handled in either order, and reads it again after its calls.
+    A new handler that copies SGC's state to an outside system does the same.
+  - Tests share one Keycloak: a test that deactivates a user there invites one of its own, never a development account (`DeactivationFlowTests`).
 - Sign-in is tested against a real Keycloak with the development realm (`KeycloakFixture`). Other integration tests replace it with a test authentication handler (ADR-0006):
   `ApiHost` (Sgc.IntegrationTests) copies the Host's middleware order with the Tenancy, Organization, Access and Audit modules, Access's resolver,
-  and Identity's users (`AddIdentityUsers`: the invitations and `IIdentityQueries`). It doesn't add `AddIdentityModule`, which would add its own authentication.
+  and Identity's users (`AddIdentityUsers`: the invitations, deactivation and `IIdentityQueries`). It doesn't add `AddIdentityModule`, which would add its own authentication.
   Its identity provider's admin port is in memory (`host.IdentityProvider`, a `FakeIdentityProvider` that records its calls and fails the ones a test asks it to),
   with `ApiHost.Issuer` as the issuer.
   - It signs requests in as `TestUser.Admin()`, who holds Tenant Admin at Tenant scope through a role assignment, so every permission,
@@ -373,10 +387,14 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
     The one exception is a write that holds the tenant's whole tree tracked, the import (B7): it creates units under units that move, in memory,
     so each descendant takes its path from its parent with `OrgUnit.FollowParent`, parents first, and the save writes them through the change tracker.
 - A rule that reads other rows of the tenant (a unique code, the shape of a tree) is decided under a lock that serializes the writes it concerns:
-  in a transaction, first take `pg_advisory_xact_lock(hashtextextended('<module>.<what>:' || tenant, 0))`, then read, decide and save
-  (Organization's `OrgStructure.LockAsync`, Access's `RoleWrites.LockRolesAsync` for roles and role assignments, last-admin protection included).
+  in a transaction, first take the tenant's lock with `db.LockTenantAsync("<module>.<what>", tenant, ct)` (Shared.Infrastructure, `Persistence`),
+  a `pg_advisory_xact_lock`, then read, decide and save (Organization's `OrgStructure.LockAsync`, Identity's `UserWrites.LockUsersAsync`,
+  Access's `RoleWrites.LockRolesAsync` for roles and role assignments, last-admin protection included).
   A unique index backs a uniqueness rule anyway, except the users' address, which the lock alone decides (Phase 1 task D3, see Invitations).
   Take "now" once the lock is held, so that a request that waited decides at the instant it decides.
+  - A rule that another module's writes can break too takes that module's lock in its own transaction, by the name its Contracts publish
+    (`AccessLocks.Roles`), then asks its queries. The only one is Identity's deactivation (Phase 1 task D5), which takes `identity.users`, then `access.roles`:
+    nothing takes them in the other order, or the two would deadlock.
 - Raw SQL only through the DbContext's `Database.SqlQuery`, `ExecuteSql` or `FromSql`, always parameterized, so the RLS connection interceptor applies.
   Never open `Database.GetDbConnection()` yourself, and no Dapper: a connection EF Core doesn't open never gets `app.tenant_id`.
   No `NpgsqlConnection`, `NpgsqlDataSource`, `IDbConnection` or command of a module's own either (`PersistenceTests`).

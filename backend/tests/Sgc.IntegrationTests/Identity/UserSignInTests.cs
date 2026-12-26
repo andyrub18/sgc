@@ -110,7 +110,7 @@ public sealed class UserSignInTests(RolesDatabase roles, KeycloakFixture keycloa
         await using var host = await StartHostAsync(new BffHostOptions { RecordEvents = true });
         var author = await UserAsync(host, "author@demo.test");
 
-        // Nothing makes a seeded user invited, or deactivates one before D5: the rows are changed directly, as the superuser.
+        // Nothing makes a seeded user invited, and the test holds the lock a deactivation takes: the rows are changed directly, as the superuser.
         await PostgresFixture.ExecuteAsync(host.Database.Superuser, $"UPDATE identity.users SET status = 'Invited' WHERE id = '{author.Id}'", Ct);
         await using var connection = new NpgsqlConnection(host.Database.Superuser);
         await connection.OpenAsync(Ct);
@@ -299,7 +299,7 @@ public sealed class UserSignInTests(RolesDatabase roles, KeycloakFixture keycloa
             await SignInAsync(first, "reader@demo.test");
         });
 
-        // Nothing deactivates a user before Phase 1, so the row is changed directly, as the superuser.
+        // Straight in the database, as the superuser: the endpoint would disable the account at Keycloak too (D5), which the other tests share.
         var user = await UserAsync(host, "reader@demo.test");
         await PostgresFixture.ExecuteAsync(host.Database.Superuser, $"UPDATE identity.users SET status = 'Deactivated' WHERE id = '{user.Id}'", Ct);
 
@@ -354,9 +354,10 @@ public sealed class UserSignInTests(RolesDatabase roles, KeycloakFixture keycloa
         Assert.Null(browser.Cookie("__Host-sgc"));
     }
 
-    // ADR-0005: a session cookie decrypts on any tenant's Host (ADR-0020), and the query filter and row-level security still show it no user there.
+    // ADR-0005: a session cookie decrypts on any tenant's Host (ADR-0020), and the query filter and row-level security still show it no user there,
+    // so the session's validation ends it (Phase 1 task D5): the SPA reads the 401 as signed out.
     [Fact]
-    public async Task ASessionOfAnotherTenant_FindsNoUserThere()
+    public async Task ASessionOfAnotherTenant_EndsThere()
     {
         await using var demo = await StartHostAsync();
         using var browser = demo.Browser();
@@ -369,16 +370,16 @@ public sealed class UserSignInTests(RolesDatabase roles, KeycloakFixture keycloa
         Assert.NotEqual(demo.TenantId, other.TenantId);
         browser.HostAddress = other.Address;
 
-        // Access's resolver gives a user the tenant doesn't have nothing, not even what every user holds (C7): the permission check refuses
-        // before the handler would find no user. Task D5's session validation will end such a session instead (401).
-        using (var user = await browser.SendAsync(SpaRequest(browser, HttpMethod.Get, "/bff/user", csrf: false), Ct))
+        var cookie = browser.Cookie("__Host-sgc")!;
+        foreach (var (method, path, body) in new (HttpMethod, string, object?)[]
+                 {
+                     (HttpMethod.Get, "/bff/user", null), (HttpMethod.Patch, "/api/v1/me/preferences", new { theme = "dark" }),
+                 })
         {
-            Assert.Equal("authorization.permission_missing", (await ReadProblemAsync(user, 403)).GetProperty("code").GetString());
-        }
-
-        using (var preferences = await browser.SendAsync(SpaRequest(browser, HttpMethod.Patch, "/api/v1/me/preferences", new { theme = "dark" }), Ct))
-        {
-            Assert.Equal("authorization.permission_missing", (await ReadProblemAsync(preferences, 403)).GetProperty("code").GetString());
+            browser.SetCookie("__Host-sgc", cookie);
+            using var response = await browser.SendAsync(SpaRequest(browser, method, path, body), Ct);
+            Assert.Equal("http.unauthorized", (await ReadProblemAsync(response, 401)).GetProperty("code").GetString());
+            Assert.Null(browser.Cookie("__Host-sgc"));
         }
 
         Assert.DoesNotContain(admin.Id, (await other.UsersAsync()).Select(user => user.Id));

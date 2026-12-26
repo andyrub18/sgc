@@ -621,7 +621,7 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   (`SignInRefusalTests` checks, with the port in memory, which refusals end sessions, and that a failure leaves the refusal as it is);
   `InvitationFlowTests` signs the invited user in with the password they chose, which activates them, and a resend is then 409
   `identity.invitation.not_pending`. A sign-in that waits for the users lock decides on the row as the lock leaves it.*
-- [ ] **D5 Deactivate and reactivate.** `POST /api/v1/users/{id}/deactivate` and `/reactivate`, with `identity.users.manage`.
+- [x] **D5 Deactivate and reactivate.** `POST /api/v1/users/{id}/deactivate` and `/reactivate`, with `identity.users.manage`.
   - Deactivating sets the status and raises `UserDeactivated`. Its handler disables the Keycloak user and ends their Keycloak sessions.
     It withdraws an invitation too: the link stops working (ADR-0027).
   - The session cookie's validation reads the user's status on each request, by primary key, and ends the session of a user who isn't `Active` (Phase 0 follow-up).
@@ -637,6 +637,28 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   - The user's assignments and role assignments stay (§1).
   - **Done when:** a deactivated user's next request gets 401, on any instance of the Host.
   - **Tests:** the standard four; the two refusals; the next request of an open session gets 401; reactivating a user who never signed in gives `Invited`.
+
+  *Done: decisions of the project owner (2026-12-25):
+  - **A deactivation takes Access's roles lock too,** after Identity's users lock and always in that order. Access.Contracts publishes the lock's name
+    (`AccessLocks.Roles`), and `LockTenantAsync` (Shared.Infrastructure) takes any tenant lock by its name. A revoke sent at the same moment waits,
+    then sees the users' status as the deactivation left it, so one of the two is refused.
+  - **The session's validation and the resolver each read the status,** by primary key. Sharing one read would need a copy per request, which a write
+    in the same request could make stale (Follow-ups).
+  - **The audit entries' data:** `identity.user.deactivated` records `previousStatus`, so `invited` shows a withdrawn invitation,
+    and `identity.user.reactivated` records `status`. The user and their name are the subject, the administrator the actor.
+  - **One Keycloak realm for several tenants** is a risk of the disabled account, left to the SaaS realm's ADR (Follow-ups).
+
+  Both endpoints answer 204. The refusals are `identity.user.self_deactivation`, `identity.user.last_tenant_admin` (its message says to give the role
+  to the successor first, as ADR-0028 asks), `identity.user.already_deactivated` and `identity.user.not_deactivated`, all 409.
+  `ProviderAccountHandler` takes both events and reads the status rather than trusting the event, since each has its own queue: it reads it again after
+  its calls and starts over if it changed, so the last call always leaves the account as the status says. Keycloak unavailable is retried
+  by Wolverine; a refusal or a missing account goes to the dead letters, and SGC refuses the user by itself all the same.
+  Once the lock is held, both endpoints read the administrator's own status again (403 `identity.user.deactivated`): an administrator deactivated while
+  their request waited could otherwise reactivate themselves. D3's email handler now retries a refusal too, since Keycloak refuses a reactivated
+  invitee's email until their account is enabled again.
+  `SessionCookieEvents` ends the session of a user who isn't `Active` or whom the tenant doesn't have. Tested against Keycloak 26.8.2
+  (`DeactivationFlowTests`): two Hosts on one database answer 401 at the next request, the account is disabled without a session and Keycloak's form refuses
+  the right password, an invitation's link stops working, and both work again after the reactivation.*
 - [ ] **D6 The users list, a user, and the lookup.**
   - `GET /api/v1/users`: keyset paging, a status filter and a search on name and email in SQL, with `identity.users.read`.
     Registering that permission, add it to Auditor's template (`RoleTemplates`, C3): the step's next run gives it to the tenants' Auditor copies.
@@ -758,6 +780,17 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
 
 Items discovered during Phase 1 that belong to later phases.
 
+- **The SaaS realm's ADR (before Phase 5): deactivation in a realm that several tenants share.** Deactivating a user disables their Keycloak account (D5),
+  and signing out or refusing them ends its sessions (D4). If one realm serves several tenants and a person is a user of two, one tenant's deactivation
+  locks them out of the other. A realm per tenant doesn't have the problem, and neither does an on-premise installation. With a shared realm,
+  the handler would disable an account only when no other tenant has an active or invited user on it (found with D5).
+- **Decide: a session that outlives a deactivation.** A session ends at the user's next request (D5). A browser that sends nothing between
+  the deactivation and the reactivation keeps its cookie, which works again until it expires (12 hours at most after its sign-in). To end every earlier
+  session for good, such as after a stolen computer, the user would keep the instant of their last deactivation, and the validation would refuse
+  a session that started before it (found with D5).
+- **Measure with Phase 1's load: the reads of the user's status.** Each request with a session reads it twice by primary key, for the session (D5)
+  and in Access's resolver (C5), and so does each of the SPA's files a signed-in browser asks for, once. If it shows, share one read per request
+  (found with D5).
 - **Before the pilot, refused sign-ins in the audit log?** A sign-in SGC refuses (`identity.user.not_invited`, `identity.user.deactivated`, D4) is logged,
   with the account's subject or the user's id, and not audited, as D3 did for deactivated users and §3 lists. ADR-0014 counts sign-in among the security
   events, and a regulated customer may expect failed attempts in the trail. An entry for an account the tenant doesn't have has no user to name,
@@ -826,7 +859,9 @@ Items discovered during Phase 1 that belong to later phases.
   would bound it (found with D3).
 - **Decide: an invitation whose email never left.** When Keycloak refuses the set-up email, or stays unreachable past Wolverine's retries, the message
   goes to the dead letters and the administrator sees nothing: the user stays invited, and sending the invitation again is the remedy only if someone
-  notices. D6's list could show such invitations, or the operators get an alert (found with D3).
+  notices. D6's list could show such invitations, or the operators get an alert (found with D3). D5 adds two cases: a user deactivated before their
+  first email went out, then reactivated, is invited without a link until someone sends the invitation again; and an account that stays disabled
+  after a reactivation keeps the user out, until someone deactivates and reactivates them again.
 - **D7: an index on the users' addresses.** The address check reads `lower(email COLLATE "C")`, which no index serves, so it reads the tenant's users,
   and an import checks it about twice per person. Measure it with D7's 500 people. If it lags, a non-unique expression index on
   `(tenant_id, lower(email COLLATE "C"))` serves it without going against D3's decision of no unique index (found with D3).

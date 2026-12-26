@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 using Sgc.Modules.Access.Contracts;
 using Sgc.Modules.Access.Contracts.Events;
 using Sgc.Modules.Audit.Contracts;
+using Sgc.Modules.Identity.Contracts;
 using Sgc.Modules.Identity.Contracts.Events;
 using Sgc.Modules.Organization.Contracts;
 using Sgc.Modules.Organization.Contracts.Events;
@@ -34,6 +35,8 @@ public sealed class IntegrationEventSerializationTests
         new UserSignedOut(UserId.New(), At),
         new UserInvited(UserId.New(), "Ada Lovelace", UserId.New(), "ht", ExistingAccount: true, At),
         new UserInvitationResent(UserId.New(), "Ada Lovelace", UserId.New(), At),
+        new UserDeactivated(UserId.New(), "Ada Lovelace", UserStatus.Active, UserId.New(), At),
+        new UserReactivated(UserId.New(), "Ada Lovelace", UserStatus.Active, UserId.New(), At),
         new TenantBrandingChanged(
             TenantId.New(), new TenantBranding("Organisation démo", "#1d4ed8"), new TenantBranding("Banque Acme", "#f59e0b"), UserId.New(), At),
         new OrgUnitCreated(OrgUnitId.New(), new OrgUnitReference(OrgUnitId.New(), "DG", "Direction générale"), "DRH", "Ressources humaines", "Direction", UserId.New(), At),

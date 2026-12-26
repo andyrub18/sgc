@@ -63,7 +63,7 @@ public sealed class IdentityQueriesTests(RolesDatabase roles) : IClassFixture<Ro
             await identity.SaveChangesAsync(Ct);
         });
 
-        // Nothing deactivates a user yet (task D5).
+        // Straight in the database: DeactivationTests goes through the endpoint.
         await PostgresFixture.ExecuteAsync(demo.Database.Superuser, $"UPDATE identity.users SET status = 'Deactivated' WHERE id = '{jean.Id}'", Ct);
 
         Assert.Equal(new UserSummary(marie.Id, "Marie-Ange Pierre-Louis", UserStatus.Active), await FindUserAsync(demo, demo.TenantId, marie.Id));
