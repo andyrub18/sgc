@@ -5,7 +5,7 @@ paths:
 
 # Backend conventions (.NET 10)
 
-Binding context: ADR-0002 (modules), 0004 (Postgres), 0005 (tenancy), 0007 (authz), 0010 (outbox), 0014 (audit), 0015 (licenses), 0019 (message handlers), 0022 (audit facts), 0023 (audit canonical form), 0024 (endpoints without a permission), 0025 (serving the SPA).
+Binding context: ADR-0002 (modules), 0004 (Postgres), 0005 (tenancy), 0007 (authz), 0010 (outbox), 0014 (audit), 0015 (licenses), 0019 (message handlers), 0022 (audit facts), 0023 (audit canonical form), 0024 (endpoints without a permission), 0025 (serving the SPA), 0030 (published tenant locks).
 
 ## Module layout
 
@@ -393,8 +393,8 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
   A unique index backs a uniqueness rule anyway, except the users' address, which the lock alone decides (Phase 1 task D3, see Invitations).
   Take "now" once the lock is held, so that a request that waited decides at the instant it decides.
   - A rule that another module's writes can break too takes that module's lock in its own transaction, by the name its Contracts publish
-    (`AccessLocks.Roles`), then asks its queries. The only one is Identity's deactivation (Phase 1 task D5), which takes `identity.users`, then `access.roles`:
-    nothing takes them in the other order, or the two would deadlock.
+    (`AccessLocks.Roles`), then asks its queries (ADR-0030, which says when). The only one is Identity's deactivation (Phase 1 task D5),
+    which takes `identity.users`, then `access.roles`: nothing takes them in the other order, or the two would deadlock.
 - Raw SQL only through the DbContext's `Database.SqlQuery`, `ExecuteSql` or `FromSql`, always parameterized, so the RLS connection interceptor applies.
   Never open `Database.GetDbConnection()` yourself, and no Dapper: a connection EF Core doesn't open never gets `app.tenant_id`.
   No `NpgsqlConnection`, `NpgsqlDataSource`, `IDbConnection` or command of a module's own either (`PersistenceTests`).
