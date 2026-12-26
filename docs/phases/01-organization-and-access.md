@@ -744,10 +744,16 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
 
 Every page works on a phone, in light and dark, and with the keyboard alone. Each task has component tests for what isn't trivial.
 
-- [ ] **E1 Messages by name, and the budget** (Phase 0 follow-up). Every module imports its messages by name and none reads the `m` namespace,
-  so a page loads only the messages it shows. Measure before and after.
-  - **Done when:** the landing page's JavaScript no longer grows with other pages' messages, a check refuses a new use of `m`,
+- [x] **E1 A page loads only its own messages, and the budget** (Phase 0 follow-up). Measure before and after.
+  - **Done when:** the landing page's JavaScript no longer grows with other pages' messages, a check refuses a use of `m` other than `m.<key>`,
     and the pull request gives the sizes before and after.
+
+  *Done: the modules keep `m` (project owner, 2026-12-26). This task first said to import every message by name; measured on the whole app,
+  that changed nothing. The cause was the bundler: it didn't know that Paraglide's modules have no side effects, so it kept them all in the first file.
+  `vite.config.ts` now says so (`moduleSideEffects`), and `m.<key>` or an import by name then give the same sizes.
+  The landing page also loaded the message of every error code to show two: it has its own table (`features/session/sign-in-errors.ts`).
+  JavaScript, gzip: landing 109.4 KB (was 123.7), dashboard 131.6 KB (was 134.8). `npm run size` fails when the landing page loads another page's message.
+  Two findings are in the Follow-ups: the settings page's size, and the shell's error messages.*
 - [ ] **E2 A title per page, and the tour's focus** (Phase 0 follow-ups). Each route sets its title from a message ("Organisation · SGC").
   The product tour is built on `Modal`: the focus moves into it and stays there, and Escape closes it.
   - **Done when:** a test checks each route's title, and the tour passes `Modal`'s keyboard tests.
@@ -832,7 +838,7 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
 | Inviting several hundred people is slow or stops halfway: one Keycloak call each | The dry run comes first, and a commit can be sent again (D7). 500 people take 20 seconds on a developer's machine: measure on the pilot's Keycloak |
 | A large import raises thousands of audit facts at once | 5,000 rows per file at most (B7). Measure the audit log catching up; if it lags, an ADR decides on a batched fact |
 | A CSV saved by Excel in French: semicolons, Windows-1252 | The reader finds the separator. A file that isn't UTF-8 is refused with the fix in the message. Templates to download (B7, E7) |
-| The dashboard's JavaScript is at 126 KB of 150 KB | E1 first. New pages load on demand, each under the budget (E3) |
+| The dashboard's JavaScript is at 132 KB of 150 KB, after E1 | New pages load on demand, each under the budget (E3) |
 | Unreviewed Haitian Creole, in the first email an invitee reads | Each pull request lists it. Open question 2 |
 | Scope creep into documents, groups and notifications | The Out list in §2. Ideas go to Follow-ups |
 
@@ -888,6 +894,13 @@ Items discovered during Phase 1 that belong to later phases.
   and stops once the page is full. The users list and the lookup search the same way (D6): with 10,000 users, reading them all takes Postgres about 15 ms.
   That's fine at the target size (ADR-0002). Past that, a trigram index (`pg_trgm`, already installed) on an
   immutable wrapper of `unaccent` would serve it, as a migration of its own (found with B5 and D6).
+- **E3: a page with a form is over the budget.** `npm run size` measures the landing page and the dashboard only. After E1, a first visit to the settings page
+  loads 165.6 KB of JavaScript, of which 33 KB are TanStack Form and zod, and one to the audit log 148.8 KB (TanStack Table). E3 holds each new page
+  to 150 KB, and most of them have forms. Load a form when its dialog opens, or raise the limit; and decide whether the two existing pages are measured too
+  (found with E1).
+- **Decide when the dashboard nears its budget: the shell's error messages.** `api/error-messages.ts` holds the message of every error code, about 10 KB
+  of the dashboard's 132, and grows with each phase. The landing page no longer loads it (E1). Each module's codes could load with the module's pages
+  (found with E1).
 - **E7: check the files' sizes before sending them.** The server refuses an import over 7 MiB from its `Content-Length`, before reading the body,
   and then closes the connection: a browser still sending the body may report a network error instead of the 413. The wizard checks 2 MiB a file
   and 7 MiB in all before it sends them, and sends `timeZone` (`Intl.DateTimeFormat().resolvedOptions().timeZone`) with the people file. The report lists every error of every row, without a cap: two 5,000-row files full of errors make

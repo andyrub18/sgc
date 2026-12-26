@@ -1,11 +1,13 @@
 // Checks what each page of the shell downloads on a first visit against the budget in docs/UI.md
-// (Performance budget). Run it after `npm run build`: it reads the build manifest (vite.config.ts sets
-// build.manifest) and gzips each file a page loads.
+// (Performance budget), and that the landing page loads no other page's messages. Run it after `npm run build`:
+// it reads the build manifest (vite.config.ts sets build.manifest) and the messages in each file
+// (scripts/message-report.mjs), and gzips each file a page loads.
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
+import { reportFile } from "./message-report.mjs";
 
 /** Gzip bytes per page. Change them together with docs/UI.md. */
 export const budget = { js: 150 * 1024, css: 20 * 1024 };
@@ -15,6 +17,20 @@ export const pages = {
 	landing: ["src/routes/index.tsx"],
 	dashboard: ["src/routes/_main.tsx", "src/routes/_main/dashboard.tsx"],
 };
+
+/**
+ * The messages the landing page shows, by the start of their keys: its own, those of its language and theme buttons, the page
+ * for an unknown address, and the refused sign-ins (features/session/sign-in-errors.ts). The first visit loads nothing else,
+ * so another page's messages, or a new error code's, never make it slower.
+ */
+export const landingMessages = [
+	"login_",
+	"theme_",
+	"notFound_",
+	"err_unknown",
+	"err_identity_user_not_invited",
+	"err_identity_user_deactivated",
+];
 
 /**
  * The files a page loads: the entry, all of its routes' chunks, and everything they import, each once.
@@ -80,6 +96,24 @@ export function measure(manifest, pagesToMeasure, sizeOf, limits) {
 	});
 }
 
+/**
+ * The messages that a page's files hold and that aren't its own.
+ * @param {Record<string, string[]>} messages the messages in each file (message-report.mjs)
+ * @param {string[]} files the page's JavaScript files
+ * @param {string[]} allowed the start of each key the page may load
+ */
+export function foreignMessages(messages, files, allowed) {
+	const loaded = files.flatMap((file) => messages[file] ?? []);
+	if (loaded.length === 0) {
+		throw new Error(
+			"The page loads no message at all: the build's message report no longer finds them (scripts/message-report.mjs).",
+		);
+	}
+	return loaded
+		.filter((key) => !allowed.some((start) => key.startsWith(start)))
+		.sort();
+}
+
 const kb = (bytes) => `${(bytes / 1024).toFixed(1)} KB`;
 
 function main() {
@@ -87,14 +121,16 @@ function main() {
 		path.dirname(fileURLToPath(import.meta.url)),
 		"../dist",
 	);
+	const readJson = (file) =>
+		JSON.parse(readFileSync(path.join(dist, file), "utf8"));
 	let manifest;
+	let messages;
 	try {
-		manifest = JSON.parse(
-			readFileSync(path.join(dist, ".vite/manifest.json"), "utf8"),
-		);
+		manifest = readJson(".vite/manifest.json");
+		messages = readJson(reportFile);
 	} catch {
 		console.error(
-			"No build manifest in dist/.vite: run `npm run build` first.",
+			"No build manifest or message report in dist/.vite: run `npm run build` first.",
 		);
 		process.exit(1);
 	}
@@ -115,12 +151,30 @@ function main() {
 		}
 	}
 
-	if (results.some((result) => result.over)) {
+	const foreign = foreignMessages(
+		messages,
+		pageFiles(manifest, pages.landing).js,
+		landingMessages,
+	);
+	console.log(
+		foreign.length === 0
+			? "✓ landing messages: only its own"
+			: `✗ landing messages: ${foreign.length} of other pages`,
+	);
+	for (const key of foreign) console.log(`    ${key}`);
+
+	const over = results.some((result) => result.over);
+	if (over) {
 		console.error(
 			"Over the budget. Load the heavy code on its own route, or raise the budget in docs/UI.md and here, with a reason in the PR.",
 		);
-		process.exit(1);
 	}
+	if (foreign.length > 0) {
+		console.error(
+			"The landing page loads messages it doesn't show. Find what it imports that shows them (such as api/error-messages.ts), or a use of `m` other than m.<key>. If it does show them, add them to landingMessages in scripts/check-size.mjs.",
+		);
+	}
+	if (over || foreign.length > 0) process.exit(1);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();
