@@ -10,7 +10,8 @@ Keycloak keeps its data in the `sgc-keycloak-data` volume, so a changed realm fi
 Phase 0 task D1 ([ADR-0006](../../docs/adr/0006-authentication-keycloak-oidc-bff.md)). For local development only.
 
 - **Sign-up is off.** Password reset is on: Keycloak sends the email to Mailpit (`mailpit:1025` on the Aspire network).
-- **Login pages** are in French by default, with English. Keycloak has no Haitian Creole translation.
+- **Languages:** French by default, Haitian Creole and English. Keycloak has no Haitian Creole translation: its pages and its "forgot password" email
+  are in French for a user whose language is Creole. The invitation's email is in the three languages (see below).
 - **Client `sgc-web`** is the Host's confidential client:
   - it uses the authorization code flow with PKCE (`S256`) and nothing else (no implicit flow, password grant or service account);
   - it redirects only to `/signin-oidc` and `/signout-callback-oidc` on the development origins:
@@ -46,3 +47,28 @@ Phase 0 task D1 ([ADR-0006](../../docs/adr/0006-authentication-keycloak-oidc-bff
   - `outsider@demo.test` is an account SGC never knows: from task D4, signing in with it is refused.
   - Changing an id means changing the seeder's list with it (`DevRealmTests` checks that they agree), and deleting both development volumes
     (README, "Generated secrets and data").
+
+### The invitation's email
+
+Keycloak sends the invitation (Phase 1 task D8, [ADR-0027](../../docs/adr/0027-keycloak-sends-the-invitation.md)), in the language of the user's `locale` attribute.
+Its text is in the realm file, under `localizationTexts`, with the same keys in `fr`, `ht` and `en`:
+
+| Key | What it is |
+| --- | --- |
+| `executeActionsSubject` | The subject. Keycloak gives it no value, so it can't name the organization |
+| `executeActionsBody` | The email as plain text |
+| `executeActionsBodyHtml` | The same text as HTML, which most mail programs show. Change both together |
+| `locale_ht` | Haitian Creole's name in the list of languages on Keycloak's pages, which would show `ht` |
+
+- **The values:** `{0}` is the link, `{1}` its lifetime in minutes, `{2}` the realm's display name (`displayName`), which an on-premise installation sets
+  to the organization's name, and `{4}` its lifetime in words. `{3}` lists what the user has to do, in Keycloak's words, and SGC's text leaves it out.
+- **An apostrophe is written twice** (`n''attendiez`): the texts are Java `MessageFormat` patterns, where a single one disappears and hides the values after it.
+- **The lifetime in Creole** is a list of days that reads the minutes: `{1,choice,0#mwens pase yon jou|1440#1 jou|…|44640#plis pase 30 jou}`.
+  Keycloak writes `{4}` with its own translations only, and ignores the realm's, so it would say "7 jours" in the Creole email.
+  The list rounds down to whole days, so it never promises more time than the link has. It goes up to 30 days: SGC's default is 7 (`Identity:InvitationLifetime`).
+- **A text replaces Keycloak's own everywhere:** any email of actions that an administrator sends from Keycloak's console has the invitation's words,
+  and a key that Keycloak's pages use changes the pages too.
+- **An installed realm keeps its texts:** Keycloak reads this file only to create the realm. In development, delete the volume (above).
+  Elsewhere, a realm administrator changes them, since SGC's service account can't (ADR-0027).
+- `DevRealmTests` checks the texts in the file, and `IdentityProviderAdminTests` the emails that Keycloak makes of them: run both after changing a text,
+  and when Keycloak's version changes.

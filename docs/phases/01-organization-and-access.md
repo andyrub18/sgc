@@ -703,10 +703,21 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   the import has no fact of its own, and the org chart's records the file's hash. `CsvUpload` (Shared.Infrastructure) holds what both uploads share.
   Measured through Keycloak, on a developer's machine, in a tenant of 10,000 users: 500 people take 20 seconds, in five commits of 4 seconds,
   and their dry run 0.1. An index on the addresses saved less than a tenth, so there's none.*
-- [ ] **D8 The invitation's text, in three languages.** The dev realm gets `localizationTexts` in `fr`, `ht` and `en`: the subject, the text and HTML bodies,
+- [x] **D8 The invitation's text, in three languages.** The dev realm gets `localizationTexts` in `fr`, `ht` and `en`: the subject, the text and HTML bodies,
   the labels of the two actions, and for `ht` the units of the link's lifetime ("7 jou"), which ADR-0027 left untested. `supportedLocales` gains `ht`. No theme file.
   - **Done when:** an invitee whose language is `ht` gets the email in Haitian Creole, lifetime included. The pull request lists the Creole under "Creole review needed".
   - **Tests:** the three languages have the same keys; the realm supports the three locales.
+
+  *Done: decisions of the project owner (2026-12-26):
+  - **The Creole text words the lifetime itself,** from its minutes: "7 jou", rounded down to whole days, "mwens pase yon jou" below one,
+    "plis pase 30 jou" above 30. Keycloak ignores a realm's text for the units, which ADR-0027 left untested: with them, the Creole email still said "7 jours".
+  - **The labels of the two actions are left out.** The email says "choose your password" and doesn't list Keycloak's actions, and Creole labels
+    would show in the middle of Keycloak's French pages.
+  - **Keycloak's pages and its "forgot password" email in Creole are a separate task** (Follow-ups).
+
+  The body names the organization by the realm's display name. The subject can't: Keycloak gives it no value. A fourth key, `locale_ht`, names Haitian Creole
+  in the list of languages on Keycloak's pages, which showed "ht". The tests read the email Keycloak sends in each language, whole,
+  and the Creole lifetime from 12 hours to 31 days. The email says that the link works once: `InvitationFlowTests` opens a used one again.*
 - [x] **D9 The invitations whose email never left.** When Keycloak refuses the set-up email, or stays unreachable past Wolverine's retries, the message goes
   to the dead letters and the administrator sees nothing: the user stays invited, and sending the invitation again is the remedy only if someone notices.
   A user deactivated before their first email went out, then reactivated, is invited without a link too (D5). (Owner's decision of 2026-12-26, with D6; before E8.)
@@ -908,6 +919,14 @@ Items discovered during Phase 1 that belong to later phases.
 - **Decide: required query parameters in the API document.** A list's or the explainer's query parameters bind as nullable, so that a missing one
   gets the validator's `validation.required` rather than a bare 400, and the document lists them all as optional: the generated client lets a caller
   leave out `GET /explain`'s `userId` and `permission`. A transformer could mark the ones a validator requires, or the client lives with it (found with C8).
+- **Decide before the pilot: Keycloak's pages and its "forgot password" email in Creole.** A user whose language is `ht` gets the invitation in Creole (D8),
+  then reads the pages it leads to, the sign-in page and the "forgot password" email in French. Keycloak has no Haitian Creole. Three ways to add it:
+  - texts in the realm file, as D8's: about 30, plus the error messages, and nothing to install. Keycloak would still write the lifetimes in French
+    outside a text that does as D8's;
+  - a theme with a file of messages per language, which each installation adds to its Keycloak. It fixes the lifetimes, and Phase 5's theme needs one anyway;
+  - giving the translation to Keycloak itself, which asks for two people to maintain a language. Every installation would then have it, after an upgrade.
+
+  ADR-0027 leaves these pages to the theme, and has Phase 4's spec decide whether the pilot needs it. Whoever reviews the Creole (§7) reviews these texts too (found with D8).
 - **Decide: a limit on sending an invitation again.** Nothing limits how often an administrator resends an invitation (D3), and each sends
   an email through the realm's SMTP server. A cooldown per user, or a rate limit (a 429, whose messages `ErrorMessagesTests` would then require),
   would bound it (found with D3).

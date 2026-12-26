@@ -160,6 +160,7 @@ public sealed class KeycloakFixture : IAsyncLifetime
                     emails.Add(new ReceivedEmail(
                         message.GetProperty("Subject").GetString()!,
                         message.GetProperty("Text").GetString()!,
+                        message.GetProperty("HTML").GetString()!,
                         DateTimeOffset.Parse(message.GetProperty("Date").GetString()!, System.Globalization.CultureInfo.InvariantCulture)));
                 }
 
@@ -219,5 +220,5 @@ public sealed class KeycloakFixture : IAsyncLifetime
     }
 }
 
-/// <summary>An email Mailpit received: its subject, its text body, and when it was sent.</summary>
-public sealed record ReceivedEmail(string Subject, string Text, DateTimeOffset Date);
+/// <summary>An email Mailpit received: its subject, its text and HTML bodies, and when it was sent.</summary>
+public sealed record ReceivedEmail(string Subject, string Text, string Html, DateTimeOffset Date);

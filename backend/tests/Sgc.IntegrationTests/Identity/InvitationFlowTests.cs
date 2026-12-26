@@ -62,6 +62,13 @@ public sealed partial class InvitationFlowTests(RolesDatabase roles, KeycloakFix
         Assert.Empty(updated.GetProperty("requiredActions").EnumerateArray());
         Assert.Contains((await AdminGetAsync($"{Realm}/users/{subject}/credentials")).EnumerateArray(), credential => credential.GetProperty("type").GetString() == "password");
 
+        // The email says that the link works once (task D8): opened again, it no longer leads to a password.
+        using (var again = host.Browser())
+        using (var usedLink = await FollowWithinKeycloakAsync(again, link))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, usedLink.StatusCode);
+        }
+
         // Phase 1 task D4: the invited user signs in to SGC with the password they chose (Keycloak's username is the address, in lowercase),
         // which makes them active. The audit log records a first sign-in, and nothing else.
         using var signedIn = host.Browser();
@@ -81,7 +88,7 @@ public sealed partial class InvitationFlowTests(RolesDatabase roles, KeycloakFix
     }
 
     [Fact]
-    public async Task AnInvitationAgain_SendsASecondEmail()
+    public async Task AnInvitationAgain_SendsASecondEmail_InTheInvitationsLanguage()
     {
         await using var host = await BffHost.StartAsync(roles, keycloak, new BffHostOptions());
         using var admin = host.Browser();
@@ -89,7 +96,7 @@ public sealed partial class InvitationFlowTests(RolesDatabase roles, KeycloakFix
         var email = $"Invited.{Guid.NewGuid():N}@Demo.Test";
         HttpResponseMessage invitation = null!;
         await host.TrackAsync(async () => invitation = await admin.SendAsync(
-            SpaRequest(admin, HttpMethod.Post, InvitationsTests.Invitations, new { email, firstName = "Jean", lastName = "Pierre" }), Ct));
+            SpaRequest(admin, HttpMethod.Post, InvitationsTests.Invitations, new { email, firstName = "Jean", lastName = "Pierre", language = "ht" }), Ct));
         var id = (await ReadJsonAsync(invitation)).GetProperty("id").GetGuid();
         invitation.Dispose();
         Assert.Single(await keycloak.EmailsToAsync(email, 1, Ct));
@@ -102,7 +109,7 @@ public sealed partial class InvitationFlowTests(RolesDatabase roles, KeycloakFix
             Assert.Equal(HttpStatusCode.Accepted, resent.StatusCode);
         }
 
-        Assert.Equal(2, (await keycloak.EmailsToAsync(email, 2, Ct)).Count);
+        Assert.Equal(["Envitasyon ou pou SGC", "Envitasyon ou pou SGC"], (await keycloak.EmailsToAsync(email, 2, Ct)).Select(received => received.Subject)); // D8
         var user = Assert.Single(await host.UsersAsync(), candidate => candidate.Id.Value == id);
         Assert.True(user.InvitationEmailSentAt >= user.InvitationRequestedAt);
     }

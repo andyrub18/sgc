@@ -1,6 +1,8 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Sgc.Modules.Access.Infrastructure;
 using Sgc.Modules.Identity.Infrastructure;
+using Sgc.Shared.Kernel;
 
 namespace Sgc.IntegrationTests.Identity;
 
@@ -171,6 +173,50 @@ public sealed class DevRealmTests
         Assert.Equal("1025", smtp.GetProperty("port").GetString());
     }
 
+    // The invitation's text (Phase 1 task D8, ADR-0027). IdentityProviderAdminTests reads the emails Keycloak makes of it.
+
+    [Fact]
+    public void TheRealm_SpeaksSgcsLanguages_FrenchByDefault_AndItsTextsHaveTheSameKeysInEach()
+    {
+        Assert.True(Root.GetProperty("internationalizationEnabled").GetBoolean());
+        Assert.Equal(Locales.Supported, Root.GetProperty("supportedLocales").EnumerateArray().Select(locale => locale.GetString()));
+        Assert.Equal(Locales.French, Root.GetProperty("defaultLocale").GetString());
+
+        var texts = Root.GetProperty("localizationTexts");
+        Assert.Equal(Locales.Supported, texts.EnumerateObject().Select(language => language.Name));
+
+        // The email, and the name of Haitian Creole in the list of languages on Keycloak's pages, which would show "ht": Keycloak has no text of its own for it.
+        // A text applies to Keycloak's pages as well as its emails, so any other key here changes the pages too.
+        Assert.All(
+            texts.EnumerateObject(),
+            language => Assert.Equal(["executeActionsBody", "executeActionsBodyHtml", "executeActionsSubject", "locale_ht"], language.Value.EnumerateObject().Select(text => text.Name).Order(StringComparer.Ordinal)));
+    }
+
+    [Fact]
+    public void EachText_IsWhatKeycloaksMessageFormatExpects()
+    {
+        foreach (var language in Locales.Supported)
+        {
+            // An apostrophe alone disappears, and hides the values that follow it: they are doubled.
+            Assert.All(["executeActionsSubject", "executeActionsBody", "executeActionsBodyHtml", "locale_ht"], key =>
+                Assert.DoesNotContain("'", Text(language, key).Replace("''", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal));
+
+            // Keycloak gives the subject no value.
+            Assert.DoesNotContain("{", Text(language, "executeActionsSubject"), StringComparison.Ordinal);
+
+            // The link, the organization ({2}, the realm's display name) and the lifetime: {4}, Keycloak's own words, or in Creole {1}, the minutes.
+            var lifetime = language == Locales.HaitianCreole ? CreoleLifetime : "{4}";
+            foreach (var key in new[] { "executeActionsBody", "executeActionsBodyHtml" })
+            {
+                var body = Text(language, key);
+                Assert.All(["{0}", "{2}", lifetime], value => Assert.Single(Regex.Matches(body, Regex.Escape(value))));
+                Assert.DoesNotContain("{", body.Replace("{0}", "", StringComparison.Ordinal).Replace("{2}", "", StringComparison.Ordinal).Replace(lifetime, "", StringComparison.Ordinal), StringComparison.Ordinal);
+            }
+
+            Assert.Contains("<a href=\"{0}\">", Text(language, "executeActionsBodyHtml"), StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void TheDevUsers_CanSignIn_WithTheRealmsDefaultRolesOnly()
     {
@@ -212,6 +258,16 @@ public sealed class DevRealmTests
         // Access's seeder gives Tenant Admin to one of them (C7).
         Assert.Contains(DevelopmentUsersSeeder.Accounts, account => account.Email == DevelopmentRolesSeeder.AdministratorEmail);
     }
+
+    /// <summary>One of the realm's texts, as the file has it: a pattern of Java's <c>MessageFormat</c>.</summary>
+    internal static string Text(string language, string key) => Root.GetProperty("localizationTexts").GetProperty(language).GetProperty(key).GetString()!;
+
+    /// <summary>
+    /// The link's lifetime in Creole, from its minutes ({1}): in whole days, rounded down, up to 30. Keycloak words {4} itself, "7 jours" in French since
+    /// it has no Creole, and ignores a realm's text for the unit (26.8.2: <c>LinkExpirationFormatterMethod</c> gets the theme's messages only).
+    /// </summary>
+    internal static string CreoleLifetime { get; } =
+        $"{{1,choice,0#mwens pase yon jou|{string.Join('|', Enumerable.Range(1, 30).Select(days => $"{days * 24 * 60}#{days} jou"))}|{31 * 24 * 60}#plis pase 30 jou}}";
 
     /// <summary>The realm file's accounts, which people sign in with: its users but the admin API client's service account.</summary>
     internal static IEnumerable<JsonElement> Accounts() => Root.GetProperty("users").EnumerateArray().Where(user => !IsServiceAccount(user));

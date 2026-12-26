@@ -316,6 +316,9 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
     so a message handled twice sends one email (owner's decision, 2026-12-26). `GET /users` and `GET /users/{id}` give both as `invitation`, for an `Invited` user only
     (`PendingInvitation.Of`), and `GET /users?invitationSent=false` finds the ones whose email hasn't left. "Left" isn't "arrived": never say so on screen.
     The date is recorded only for the invitation the handler read, so one sent again during the provider's call still sends its own email.
+  - The email's text (D8) is the realm's, in `fr`, `ht` and `en`: `localizationTexts` in `deploy/keycloak/sgc-dev-realm.json`, neither `web/messages` nor
+    a resource of the backend. `deploy/keycloak/README.md` says how it's written. `DevRealmTests` checks the texts, and `IdentityProviderAdminTests`
+    the emails Keycloak makes of them: run both when a text or Keycloak's version changes.
   - `UserInvited`'s data is the language and whether the account existed, never the address (owner's decision, 2026-12-19).
   - Invited users' issuer is `IdentityProvider:Authority` without a final slash (`IdentityProviderOptions.Issuer`), as their sign-in's.
   - `UserStatus` (Identity.Contracts, stored by name) is `Invited`, `Active` or `Deactivated`, and `UserSummary` carries it: only an `Active` user's

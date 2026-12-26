@@ -12,8 +12,28 @@
   "verifyEmail": false,
   "editUsernameAllowed": false,
   "internationalizationEnabled": true,
-  "supportedLocales": ["fr", "en"],
+  "supportedLocales": ["fr", "ht", "en"],
   "defaultLocale": "fr",
+  "localizationTexts": {
+    "fr": {
+      "executeActionsSubject": "Votre invitation à SGC",
+      "executeActionsBody": "Bonjour,\n\nVotre administrateur vous invite à rejoindre {2}.\n\nPour activer votre compte, ouvrez ce lien et choisissez votre mot de passe :\n\n{0}\n\nCe lien fonctionne une seule fois et expire dans {4}.\n\nSi vous n''attendiez pas cette invitation, ignorez ce message.",
+      "executeActionsBodyHtml": "<p>Bonjour,</p><p>Votre administrateur vous invite à rejoindre <strong>{2}</strong>.</p><p>Pour activer votre compte, ouvrez ce lien et choisissez votre mot de passe :</p><p><a href=\"{0}\">Activer mon compte</a></p><p>Ce lien fonctionne une seule fois et expire dans {4}.</p><p>Si vous n''attendiez pas cette invitation, ignorez ce message.</p>",
+      "locale_ht": "Créole haïtien (Kreyòl ayisyen)"
+    },
+    "ht": {
+      "executeActionsSubject": "Envitasyon ou pou SGC",
+      "executeActionsBody": "Bonjou,\n\nAdministratè ou a envite w antre nan {2}.\n\nPou aktive kont ou, louvri lyen sa a epi chwazi modpas ou:\n\n{0}\n\nLyen sa a mache yon sèl fwa, epi l ap ekspire nan {1,choice,0#mwens pase yon jou|1440#1 jou|2880#2 jou|4320#3 jou|5760#4 jou|7200#5 jou|8640#6 jou|10080#7 jou|11520#8 jou|12960#9 jou|14400#10 jou|15840#11 jou|17280#12 jou|18720#13 jou|20160#14 jou|21600#15 jou|23040#16 jou|24480#17 jou|25920#18 jou|27360#19 jou|28800#20 jou|30240#21 jou|31680#22 jou|33120#23 jou|34560#24 jou|36000#25 jou|37440#26 jou|38880#27 jou|40320#28 jou|41760#29 jou|43200#30 jou|44640#plis pase 30 jou}.\n\nSi ou pa t ap tann envitasyon sa a, inyore mesaj sa a.",
+      "executeActionsBodyHtml": "<p>Bonjou,</p><p>Administratè ou a envite w antre nan <strong>{2}</strong>.</p><p>Pou aktive kont ou, louvri lyen sa a epi chwazi modpas ou:</p><p><a href=\"{0}\">Aktive kont mwen</a></p><p>Lyen sa a mache yon sèl fwa, epi l ap ekspire nan {1,choice,0#mwens pase yon jou|1440#1 jou|2880#2 jou|4320#3 jou|5760#4 jou|7200#5 jou|8640#6 jou|10080#7 jou|11520#8 jou|12960#9 jou|14400#10 jou|15840#11 jou|17280#12 jou|18720#13 jou|20160#14 jou|21600#15 jou|23040#16 jou|24480#17 jou|25920#18 jou|27360#19 jou|28800#20 jou|30240#21 jou|31680#22 jou|33120#23 jou|34560#24 jou|36000#25 jou|37440#26 jou|38880#27 jou|40320#28 jou|41760#29 jou|43200#30 jou|44640#plis pase 30 jou}.</p><p>Si ou pa t ap tann envitasyon sa a, inyore mesaj sa a.</p>",
+      "locale_ht": "Kreyòl ayisyen"
+    },
+    "en": {
+      "executeActionsSubject": "Your SGC invitation",
+      "executeActionsBody": "Hello,\n\nYour administrator invites you to join {2}.\n\nTo activate your account, open this link and choose your password:\n\n{0}\n\nThis link works once and expires in {4}.\n\nIf you weren''t expecting this invitation, ignore this message.",
+      "executeActionsBodyHtml": "<p>Hello,</p><p>Your administrator invites you to join <strong>{2}</strong>.</p><p>To activate your account, open this link and choose your password:</p><p><a href=\"{0}\">Activate my account</a></p><p>This link works once and expires in {4}.</p><p>If you weren''t expecting this invitation, ignore this message.</p>",
+      "locale_ht": "Haitian Creole (Kreyòl ayisyen)"
+    }
+  },
   "smtpServer": {
     "host": "mailpit",
     "port": "1025",
