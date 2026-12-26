@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Sgc.IntegrationTests.Persistence;
 using Sgc.Modules.Identity.Contracts;
+using Sgc.Modules.Identity.Domain;
 using Sgc.Shared.Kernel;
 using static Sgc.IntegrationTests.Access.RoleAssignmentsTests;
 using static Sgc.IntegrationTests.Access.RolesTests;
@@ -82,6 +83,74 @@ public sealed class UsersTests(RolesDatabase roles) : IClassFixture<RolesDatabas
         Assert.Equal(["Ada Lovelace", "Rose Michel"], await NamesAsync(host, "status=deactivated&status=invited&status=invited"));
         Assert.Equal(["Rose Michel"], await NamesAsync(host, "status=deactivated&search=michel"));
         Assert.Empty(await NamesAsync(host, "status=active&search=michel"));
+    }
+
+    // The invitations whose email never left (task D9)
+
+    [Fact]
+    public async Task AnInvitedUser_HasTheirInvitation_WithTheEmailsDateOnceItLeft_AndNobodyElseHasOne()
+    {
+        await using var host = await ApiHost.StartAsync(roles);
+        var ada = await InviteAsync(host, "ada@example.test");
+        var rose = await InviteAsync(host, "rose@example.test", "Rose", "Michel");
+        await DeactivationTests.SendOkAsync(host, DeactivationTests.DeactivatePath(rose));
+        var jean = await InviteUnsentAsync(host, "jean@example.test", "Jean", "Pierre");
+
+        var users = Items(await GetOkAsAdminAsync(host, Users)).ToDictionary(user => user.GetProperty("id").GetGuid(), user => user.GetProperty("invitation"));
+
+        Assert.Equal([ada.Value, jean.Value], users.Where(user => user.Value.ValueKind != JsonValueKind.Null).Select(user => user.Key).Order());
+        Assert.InRange(users[ada.Value].GetProperty("emailSentAt").GetDateTimeOffset(), users[ada.Value].GetProperty("requestedAt").GetDateTimeOffset(), DateTimeOffset.UtcNow.AddMinutes(1));
+        Assert.Equal(JsonValueKind.Null, users[jean.Value].GetProperty("emailSentAt").ValueKind);
+        Assert.InRange(users[jean.Value].GetProperty("requestedAt").GetDateTimeOffset(), DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddMinutes(1));
+
+        // Rose's email left before she was deactivated: her invitation is withdrawn, so she isn't among those whose email left.
+        Assert.Equal(["Ada Lovelace"], await NamesAsync(host, "invitationSent=true"));
+
+        // Each one's own page says the same.
+        foreach (var (id, invitation) in users)
+        {
+            Assert.Equal(invitation.GetRawText(), (await GetOkAsAdminAsync(host, $"{Users}/{id}")).GetProperty("invitation").GetRawText());
+        }
+
+        // The administrator sends Jean's again, and the email leaves.
+        await DeactivationTests.SendOkAsync(host, ResendPath(jean));
+        Assert.Equal(JsonValueKind.String, (await GetOkAsAdminAsync(host, $"{Users}/{jean}")).GetProperty("invitation").GetProperty("emailSentAt").ValueKind);
+    }
+
+    [Fact]
+    public async Task AUserDeactivatedBeforeTheirEmailLeft_ThenReactivated_ShowsThatItNeverDid()
+    {
+        // D5: the handler skips a deactivated user, and a reactivation sends nothing by itself.
+        await using var host = await ApiHost.StartAsync(roles);
+        var jean = await InviteUnsentAsync(host, "jean@example.test", "Jean", "Pierre");
+        await DeactivationTests.SendOkAsync(host, DeactivationTests.DeactivatePath(jean));
+        Assert.Empty(await NamesAsync(host, "invitationSent=false"));
+
+        await DeactivationTests.SendOkAsync(host, DeactivationTests.ReactivatePath(jean));
+
+        Assert.Equal(["Jean Pierre"], await NamesAsync(host, "invitationSent=false"));
+    }
+
+    [Fact]
+    public async Task ListUsers_FiltersTheInvitedUsers_ByWhetherTheirEmailLeft()
+    {
+        await using var host = await ApiHost.StartAsync(roles);
+        await UserAsync(host, "Marie Joseph");
+        await UserAsync(host, "Paul Denis", deactivated: true);
+        await InviteAsync(host, "ada@example.test");
+        await InviteUnsentAsync(host, "jean@example.test", "Jean", "Pierre");
+        await InviteUnsentAsync(host, "rose@example.test", "Rose", "Michel");
+
+        Assert.Equal(["Jean Pierre", "Rose Michel"], await NamesAsync(host, "invitationSent=false"));
+        Assert.Equal(["Ada Lovelace"], await NamesAsync(host, "invitationSent=true"));
+        Assert.Equal(["Jean Pierre", "Rose Michel"], await NamesAsync(host, "invitationSent=false&status=invited"));
+        Assert.Empty(await NamesAsync(host, "invitationSent=false&status=active&status=deactivated"));
+        Assert.Equal(["Rose Michel"], await NamesAsync(host, "invitationSent=false&search=michel"));
+
+        var first = await GetOkAsAdminAsync(host, $"{Users}?invitationSent=false&pageSize=1");
+        var second = await GetOkAsAdminAsync(host, $"{Users}?invitationSent=false&pageSize=1&cursor={Uri.EscapeDataString(first.GetProperty("nextCursor").GetString()!)}");
+        Assert.Equal(["Jean Pierre", "Rose Michel"], Items(first).Concat(Items(second)).Select(user => user.GetProperty("displayName").GetString()));
+        Assert.Equal(JsonValueKind.Null, second.GetProperty("nextCursor").ValueKind);
     }
 
     [Fact]
@@ -215,7 +284,10 @@ public sealed class UsersTests(RolesDatabase roles) : IClassFixture<RolesDatabas
         await UserAsync(demo, "Marie Joseph");
         var acmes = await UserAsync(acme, "Marie Louis");
 
+        await InviteUnsentAsync(acme, "jean@example.test", "Jean", "Pierre");
+
         Assert.Equal(["Admin Test", "Lecteur Test", "Marie Joseph"], await NamesAsync(demo, string.Empty));
+        Assert.Empty(await NamesAsync(demo, "invitationSent=false"));
         Assert.Equal(["Marie Joseph"], await NamesAsync(demo, "search=marie"));
         foreach (var user in new[] { acmes, UserId.New() })
         {
@@ -261,8 +333,11 @@ public sealed class UsersTests(RolesDatabase roles) : IClassFixture<RolesDatabas
         Assert.Equal([("search", "validation.length")], await FieldCodesAsync(host, $"{Users}?search=%20%20"));
         Assert.Equal([("search", "validation.format")], await FieldCodesAsync(host, $"{Users}?search=a%00b"));
 
-        using var id = await host.SendAsync(HttpMethod.Get, $"{Users}/not-an-id", TestUser.Admin());
-        Assert.Equal("http.bad_request", (await ReadProblemAsync(id, 400)).GetProperty("code").GetString());
+        foreach (var path in new[] { $"{Users}/not-an-id", $"{Users}?invitationSent=never" })
+        {
+            using var unread = await host.SendAsync(HttpMethod.Get, path, TestUser.Admin());
+            Assert.Equal("http.bad_request", (await ReadProblemAsync(unread, 400)).GetProperty("code").GetString());
+        }
     }
 
     internal static async Task<JsonElement> GetOkAsAdminAsync(ApiHost host, string path)
@@ -278,6 +353,20 @@ public sealed class UsersTests(RolesDatabase roles) : IClassFixture<RolesDatabas
         var problem = await ReadProblemAsync(response, 400);
         Assert.Equal("validation.failed", problem.GetProperty("code").GetString());
         return [.. problem.GetProperty("errors").EnumerateObject().Select(field => (field.Name, Assert.Single(field.Value.EnumerateArray()).GetString()))];
+    }
+
+    // Invites a user whose email never leaves: the provider has lost the account by then, so the message goes to the dead letters at once.
+    private static async Task<UserId> InviteUnsentAsync(ApiHost host, string email, string firstName, string lastName)
+    {
+        host.IdentityProvider.SendError = _ => IdentityErrors.IdentityProviderUserNotFound;
+        try
+        {
+            return await InviteAsync(host, email, firstName, lastName, expectFailures: true);
+        }
+        finally
+        {
+            host.IdentityProvider.SendError = _ => null;
+        }
     }
 
     // The names of the first page, which holds every user of these tests.

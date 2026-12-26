@@ -856,6 +856,12 @@ export interface components {
             head: null | components["schemas"]["PositionReference"];
             positions: components["schemas"]["UnitPosition"][];
         };
+        PendingInvitation: {
+            /** Format: date-time */
+            requestedAt: null | string;
+            /** Format: date-time */
+            emailSentAt: null | string;
+        };
         PermissionCatalogResponse: {
             items: components["schemas"]["PermissionResponse"][];
         };
@@ -1050,6 +1056,7 @@ export interface components {
             displayName: string;
             email: null | string;
             status: components["schemas"]["UserStatus"];
+            invitation: null | components["schemas"]["PendingInvitation"];
             positions: components["schemas"]["CurrentPosition"][];
         };
         UserLookup: {
@@ -1071,6 +1078,7 @@ export interface components {
             status: components["schemas"]["UserStatus"];
             /** Format: date-time */
             lastSignedInAt: null | string;
+            invitation: null | components["schemas"]["PendingInvitation"];
             positions: components["schemas"]["CurrentPosition"][];
         };
         /** @enum {unknown} */
@@ -1323,6 +1331,7 @@ export interface operations {
                 cursor?: string;
                 status?: string[];
                 search?: string;
+                invitationSent?: boolean;
             };
             header?: never;
             path?: never;

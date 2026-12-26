@@ -215,6 +215,7 @@ public sealed class UserTests
         Assert.Null(user.LastSignedInAt);
         Assert.Null(user.Theme);
         Assert.False(user.TourCompleted);
+        Assert.Equal((_now, null), (user.InvitationRequestedAt, user.InvitationEmailSentAt));
     }
 
     [Fact]
@@ -314,6 +315,7 @@ public sealed class UserTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(UserStatus.Invited, user.Status);
+        Assert.Equal((later, null), (user.InvitationRequestedAt, user.InvitationEmailSentAt)); // task D9
         var resent = Assert.IsType<UserInvitationResent>(Events(user)[1]);
         Assert.Equal(new UserInvitationResent(user.Id, "Ada Lovelace", admin, later) { FactId = resent.FactId }, resent);
     }
@@ -327,6 +329,7 @@ public sealed class UserTests
 
         Assert.Equal(IdentityErrors.InvitationNotPending, result.Error);
         Assert.Empty(Events(user));
+        Assert.Null(user.InvitationRequestedAt);
     }
 
     // Phase 1 task D5: an administrator deactivates and reactivates a user.

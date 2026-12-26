@@ -369,11 +369,16 @@ public sealed class InvitationsTests(RolesDatabase roles) : IClassFixture<RolesD
 
     internal static string ResendPath(UserId user) => $"/api/v1/users/{user}/invitation/resend";
 
-    /// <summary>Invites a user as the tenant's administrator, and waits until the email's handler and the audit log have handled the invitation.</summary>
-    internal static async Task<UserId> InviteAsync(ApiHost host, string email, string firstName = "Ada", string lastName = "Lovelace", string? language = null)
+    /// <summary>
+    /// Invites a user as the tenant's administrator, and waits until the email's handler and the audit log have handled the invitation.
+    /// A handler's failure fails the test, unless <paramref name="expectFailures"/>.
+    /// </summary>
+    internal static async Task<UserId> InviteAsync(
+        ApiHost host, string email, string firstName = "Ada", string lastName = "Lovelace", string? language = null, bool expectFailures = false)
     {
         HttpResponseMessage response = null!;
-        await host.TrackAsync(async () => response = await host.SendAsync(HttpMethod.Post, Invitations, TestUser.Admin(), new { email, firstName, lastName, language }));
+        await host.TrackAsync(
+            async () => response = await host.SendAsync(HttpMethod.Post, Invitations, TestUser.Admin(), new { email, firstName, lastName, language }), expectFailures);
         using (response)
         {
             Assert.True(response.StatusCode == HttpStatusCode.Created, $"{(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(Ct)}");

@@ -66,6 +66,14 @@ namespace Sgc.Modules.Identity.Infrastructure.Migrations
                         .HasColumnType("character varying(320)")
                         .HasColumnName("email");
 
+                    b.Property<DateTimeOffset?>("InvitationEmailSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("invitation_email_sent_at");
+
+                    b.Property<DateTimeOffset?>("InvitationRequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("invitation_requested_at");
+
                     b.Property<string>("Issuer")
                         .IsRequired()
                         .HasMaxLength(512)

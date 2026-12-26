@@ -5,7 +5,10 @@ using Sgc.Shared.Kernel;
 
 namespace Sgc.Modules.Identity.Infrastructure;
 
-/// <summary>The reads and the lock that the users' writes need: an invitation's rules (Phase 1 task D3), and a change of status (D4, D5).</summary>
+/// <summary>
+/// The reads and the lock that the users' writes need: an invitation's rules (Phase 1 task D3), and a change of status (D4, D5).
+/// And the date an invitation's email left (D9), which takes no lock.
+/// </summary>
 internal static class UserWrites
 {
     /// <summary>
@@ -27,6 +30,20 @@ internal static class UserWrites
     /// </summary>
     public static Task<bool> IsActiveUserAsync(this IdentityDbContext db, UserId userId, CancellationToken ct) =>
         db.Users.AnyAsync(user => user.Id == userId && user.Status == UserStatus.Active, ct);
+
+    /// <summary>
+    /// Records that the email of the invitation asked for at <paramref name="requestedAt"/> left at <paramref name="sentAt"/> (Phase 1 task D9).
+    /// One statement, which writes this date only: what was saved while the provider sent the email, such as a first sign-in or a deactivation, stays.
+    /// </summary>
+    /// <returns>
+    /// Whether it's recorded. It isn't when an administrator sent the invitation again meanwhile: that one has its own email, whose handler would
+    /// take the date for its own and send nothing.
+    /// </returns>
+    public static async Task<bool> RecordInvitationEmailAsync(
+        this IdentityDbContext db, UserId userId, DateTimeOffset? requestedAt, DateTimeOffset sentAt, CancellationToken ct) =>
+        await db.Users
+            .Where(user => user.Id == userId && user.InvitationRequestedAt == requestedAt)
+            .ExecuteUpdateAsync(update => update.SetProperty(user => user.InvitationEmailSentAt, sentAt), ct) > 0;
 
     /// <summary>Whether a user of the tenant has <paramref name="email"/>, whatever the case of its ASCII letters (<see cref="EmailAddress.Fold"/>).</summary>
     public static Task<bool> IsEmailTakenAsync(this IdentityDbContext db, string email, CancellationToken ct)

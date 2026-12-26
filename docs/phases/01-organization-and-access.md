@@ -707,13 +707,27 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   the labels of the two actions, and for `ht` the units of the link's lifetime ("7 jou"), which ADR-0027 left untested. `supportedLocales` gains `ht`. No theme file.
   - **Done when:** an invitee whose language is `ht` gets the email in Haitian Creole, lifetime included. The pull request lists the Creole under "Creole review needed".
   - **Tests:** the three languages have the same keys; the realm supports the three locales.
-- [ ] **D9 The invitations whose email never left.** When Keycloak refuses the set-up email, or stays unreachable past Wolverine's retries, the message goes
+- [x] **D9 The invitations whose email never left.** When Keycloak refuses the set-up email, or stays unreachable past Wolverine's retries, the message goes
   to the dead letters and the administrator sees nothing: the user stays invited, and sending the invitation again is the remedy only if someone notices.
   A user deactivated before their first email went out, then reactivated, is invited without a link too (D5). (Owner's decision of 2026-12-26, with D6; before E8.)
   - A user records when the provider last took their invitation's email: `SendInvitationEmail` writes it, and sending the invitation again starts over.
     `GET /users` and `GET /users/{id}` give it, for E8 to show.
   - **Done when:** an administrator sees which invited users never got an email, and sending the invitation again clears it.
   - **Tests:** the standard four on the changed answers; an email that fails leaves the user without the date, and the next one that leaves sets it.
+
+  *Done: decisions of the project owner (2026-12-26):
+  - **Two dates:** when the invitation was last asked for, and when its email left. With the second alone, someone invited ten seconds ago would look like
+    someone whose email failed, since the retries last about 6 minutes.
+  - **`GET /users?invitationSent=false`** lists the invited users whose email hasn't left, and `true` those whose email has.
+  - **An email that has left isn't sent a second time** when its message is handled again: the handler skips a user who has the date. Until now it sent
+    a second one (D3). Sending the invitation again clears the date, so it does send another, even while the last email is on its way out.
+
+  `users` gets `invitation_requested_at` and `invitation_email_sent_at`. Both answers give `invitation`, `{ requestedAt, emailSentAt }`, for an invited user,
+  and `null` for any other: they signed in, or the invitation is withdrawn. A deactivation keeps the dates, since unexpired links work again after a reactivation (D5).
+  The audit log has no new fact: it records the administrator's action. Users invited before this task have neither date until their invitation is sent again:
+  SGC doesn't know whether their email left, and `invitationSent=false` lists them.
+  Two limits: the date says that Keycloak's mail server took the email, not that it arrived; and when Keycloak takes more than 10 seconds to answer,
+  SGC counts a failure although the email may leave.*
 
 ### E. Web ([ADR-0012](../adr/0012-frontend-react-spa.md), [docs/UI.md](../UI.md))
 
@@ -747,9 +761,13 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
     while `toInvite` and `invited` aren't 0, and shows the progress. An answer that never came (a proxy's timeout) is a commit to send again too.
     Both dry runs check the addresses: the wizard shows such an error once.
   - **Done when:** each import error code has a message in fr, ht and en, and steps 2, 3 and 8 of the exit demo work by hand.
-- [ ] **E8 Users.** The list (status, search). The invite dialog, with an optional position: it then starts the assignment, and says so if that second step fails.
+- [ ] **E8 Users.** The list (status, search, and the invitations whose email hasn't left: D9). The invite dialog, with an optional position:
+  it then starts the assignment, and says so if that second step fails.
   A user's page: status, positions, role assignments, send the invitation again, deactivate and reactivate.
   - The deactivation's confirmation lists the positions the user holds.
+  - An invited user shows their invitation's state (D9): "sent" with its date, never "received"; without that date, "on its way" for the 10 minutes that follow
+    the request, then "the email didn't leave", next to the button that sends it again. Without the request's date (invited before D9),
+    SGC doesn't know, and the page says neither.
   - **Done when:** steps 5, 9 and 10 of the exit demo work by hand.
 - [ ] **E9 Roles.** The list and the editor. Permissions are grouped by module, each with a label, one line of description and its reach.
   EveryUser permissions aren't offered. Tenant Admin is read-only, with a sentence that says why.
@@ -893,6 +911,9 @@ Items discovered during Phase 1 that belong to later phases.
 - **Decide: a limit on sending an invitation again.** Nothing limits how often an administrator resends an invitation (D3), and each sends
   an email through the realm's SMTP server. A cooldown per user, or a rate limit (a 429, whose messages `ErrorMessagesTests` would then require),
   would bound it (found with D3).
+- **Decide with E8: sending several invitations again at once.** After an outage of the mail server, `GET /users?invitationSent=false` lists whom it concerns
+  (D9), but each invitation is sent again on its own. The page could send one request per person listed, or an endpoint takes them all.
+  It meets the limit above: each one sends an email (found with D9).
 - **Decide: an account that stays disabled after a reactivation.** When Keycloak refuses to enable it, or stays unreachable past Wolverine's retries,
   the message goes to the dead letters and the administrator sees nothing: the user is active in SGC and can't sign in, until someone deactivates
   and reactivates them again. D9 shows the same failure for the invitations' emails; this one could follow, or the operators get an alert (found with D5).
