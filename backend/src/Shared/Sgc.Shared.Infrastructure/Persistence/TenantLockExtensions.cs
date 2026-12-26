@@ -12,7 +12,7 @@ public static class TenantLockExtensions
     /// <summary>
     /// Takes the lock <paramref name="name"/> of <paramref name="tenant"/> until the transaction ends, and waits for whoever holds it.
     /// It's an advisory lock, which belongs to the database and not to a table: a module that takes another module's lock, whose name that module's
-    /// Contracts publish, reads none of its tables (ADR-0002). A transaction that takes several takes them in the order backend.md gives (Persistence).
+    /// Contracts publish, reads none of its tables (ADR-0002, ADR-0030). A transaction that takes several takes them in the order backend.md gives (Persistence).
     /// </summary>
     /// <param name="db">The module's context, with a transaction (<c>Database.BeginTransactionAsync</c>).</param>
     /// <param name="name">What the lock protects, as <c>&lt;module&gt;.&lt;what&gt;</c>, such as <c>identity.users</c>.</param>
