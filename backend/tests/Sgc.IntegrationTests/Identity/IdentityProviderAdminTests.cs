@@ -184,6 +184,45 @@ public sealed partial class IdentityProviderAdminTests(KeycloakFixture keycloak)
         Assert.InRange(expires, sentAt.AddHours(2).AddMinutes(-1), sentAt.AddHours(2).AddMinutes(1));
     }
 
+    // Phase 1 task D8: the realm's texts (DevRealmTests checks the file), in the user's language, down to the link's lifetime.
+    [Theory]
+    [InlineData("fr", "Votre invitation à SGC", "7 jours")]
+    [InlineData("ht", "Envitasyon ou pou SGC", "7 jou")]
+    [InlineData("en", "Your SGC invitation", "7 days")]
+    public async Task SendSetUpEmail_IsTheInvitation_InTheUsersLanguage(string language, string subject, string lifetime)
+    {
+        var received = await SetUpEmailAsync(language, TimeSpan.FromDays(7));
+
+        var link = ActionLink().Match(received.Text).Value;
+        Assert.Equal(subject, received.Subject);
+        Assert.Equal(Expected("executeActionsBody"), received.Text.ReplaceLineEndings("\n").Trim());
+
+        // Keycloak wraps the HTML in a page of the same language, and cleans it: the link gets a rel.
+        var html = WebUtility.HtmlDecode(received.Html);
+        Assert.Contains($"<html lang=\"{language}\"", html, StringComparison.Ordinal);
+        Assert.Contains(Expected("executeActionsBodyHtml"), html.Replace(" rel=\"nofollow\"", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
+
+        string Expected(string key) => DevRealmTests.Text(language, key)
+            .Replace("''", "'", StringComparison.Ordinal)
+            .Replace("{0}", link, StringComparison.Ordinal)
+            .Replace("{2}", "SGC (développement)", StringComparison.Ordinal)
+            .Replace(language == "ht" ? DevRealmTests.CreoleLifetime : "{4}", lifetime, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(12, "mwens pase yon jou")]
+    [InlineData(24, "1 jou")]
+    [InlineData(36, "1 jou")]
+    [InlineData(30 * 24, "30 jou")]
+    [InlineData(31 * 24, "plis pase 30 jou")]
+    public async Task SendSetUpEmail_InCreole_GivesTheLinksLifetimeInWholeDays_RoundedDown(int hours, string lifetime)
+    {
+        var received = await SetUpEmailAsync("ht", TimeSpan.FromHours(hours));
+
+        Assert.Contains($" nan {lifetime}.", received.Text, StringComparison.Ordinal);
+        Assert.Contains($" nan {lifetime}.", received.Html, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task SendSetUpEmail_ToADisabledUser_IsRefused_AndSendsNothing()
     {
@@ -409,6 +448,16 @@ public sealed partial class IdentityProviderAdminTests(KeycloakFixture keycloak)
         });
         services.AddIdentityProviderAdmin();
         return new TestPort(services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true }), logs);
+    }
+
+    // The set-up email of a new user whose language this is.
+    private async Task<ReceivedEmail> SetUpEmailAsync(string language, TimeSpan lifespan)
+    {
+        await using var port = Port();
+        var email = NewAddress();
+        var user = await port.Admin.CreateOrFindUserAsync(new NewProviderUser(email, "Marie", "Joseph", language), Ct);
+        Assert.True((await port.Admin.SendSetUpEmailAsync(user.Value.Subject, lifespan, Ct)).IsSuccess);
+        return Assert.Single(await keycloak.EmailsToAsync(email, 1, Ct));
     }
 
     private async Task<JsonElement> KeycloakUserAsync(string subject) => await AdminGetAsync($"{Realm}/users/{subject}");

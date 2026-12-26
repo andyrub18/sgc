@@ -117,6 +117,7 @@ The data lives in the Docker volumes `sgc-postgres-data` and `sgc-keycloak-data`
 If you clear the user secrets, delete both volumes too: the database roles, the Keycloak admin and the client secrets stored there keep their old values.
 Keycloak imports the realm (`deploy/keycloak/sgc-dev-realm.json`) only when the realm doesn't exist yet, so after that file changes, delete `sgc-keycloak-data`.
 Phase 1 changed it again when it added the client `sgc-admin-api`: until you delete that volume, the realm has no such client and inviting a user fails.
+It changed it once more for the invitation's text: until you delete that volume, the email has Keycloak's own words, and is in French for a user whose language is Haitian Creole.
 If the change touches the accounts' ids, as Phase 1 did when it fixed them, delete `sgc-postgres-data` too: the database would keep
 the users keyed on Keycloak's earlier ids beside the new ones, and the org chart's import would find two users for one address.
 The API would then give Tenant Admin to neither of the two administrators, so `admin@demo.test` would only read.
