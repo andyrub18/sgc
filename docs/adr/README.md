@@ -14,7 +14,7 @@ ADR that supersedes the old one, and set the old one's status to `Superseded by 
 | # | Decision | Status |
 | --- | --- | --- |
 | [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
-| [0002](0002-modular-monolith-dotnet.md) | Modular monolith on .NET 10 | Accepted, amended by [0019](0019-message-handlers-public-adapters-runtime-codegen.md) |
+| [0002](0002-modular-monolith-dotnet.md) | Modular monolith on .NET 10 | Accepted, amended by [0019](0019-message-handlers-public-adapters-runtime-codegen.md) and [0030](0030-published-tenant-locks.md) |
 | [0003](0003-monorepo-and-rewrite-strategy.md) | Monorepo layout and rewrite strategy | Accepted, amended by [0017](0017-dotnet-sdk-pin-and-tools-at-repository-root.md), [0018](0018-task-branches-merged-continuously.md) and [0029](0029-solution-file-at-the-repository-root.md) |
 | [0004](0004-postgresql-single-datastore.md) | PostgreSQL as the single datastore | Accepted |
 | [0005](0005-multi-tenancy-shared-database-rls.md) | Multi-tenancy: shared database, tenant column, row-level security | Accepted, amended by [0019](0019-message-handlers-public-adapters-runtime-codegen.md) |
@@ -42,4 +42,4 @@ ADR that supersedes the old one, and set the old one's status to `Superseded by 
 | [0027](0027-keycloak-sends-the-invitation.md) | Keycloak sends the invitation, as its account set-up email | Accepted |
 | [0028](0028-permission-reach-and-built-in-tenant-admin.md) | Each permission declares its reach, and Tenant Admin is built in | Accepted |
 | [0029](0029-solution-file-at-the-repository-root.md) | The solution file at the repository root | Accepted |
-| [0030](0030-published-tenant-locks.md) | A module may take another module's tenant lock, by its published name | Proposed |
+| [0030](0030-published-tenant-locks.md) | A module may take another module's tenant lock, by its published name | Accepted |

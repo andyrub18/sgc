@@ -1,6 +1,6 @@
 # ADR-0030: A module may take another module's tenant lock, by its published name
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-25
 - **Deciders:** Project owner
 - **Related:** [ADR-0002](0002-modular-monolith-dotnet.md) (amended: rule 2, how modules work together), [ADR-0004](0004-postgresql-single-datastore.md),
@@ -62,7 +62,7 @@ In the example above, the second request waits for the first to commit, sees wha
 
 ### Follow-ups
 
-- [ ] On acceptance: ADR-0002's status line and the index say "amended by ADR-0030".
+- [x] On acceptance: ADR-0002's status line and the index say "amended by ADR-0030".
 - [ ] Once D5 is merged: `.claude/rules/backend.md` (Persistence) and the comment on `LockTenantAsync` name this ADR.
 
 ## Alternatives considered
