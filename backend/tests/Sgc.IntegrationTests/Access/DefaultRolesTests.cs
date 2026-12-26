@@ -5,6 +5,7 @@ using Sgc.IntegrationTests.Persistence;
 using Sgc.Modules.Access.Contracts;
 using Sgc.Modules.Access.Domain;
 using Sgc.Modules.Access.Features.DefaultRoles;
+using Sgc.Modules.Identity.Contracts;
 using static Sgc.IntegrationTests.Access.RolesTests;
 
 namespace Sgc.IntegrationTests.Access;
@@ -33,14 +34,14 @@ public sealed class DefaultRolesTests(RolesDatabase roles) : IClassFixture<Roles
         Assert.Equal(
             [
                 ("tenant_admin", "Administrateur", ""), ("quality_manager", "Responsable qualité", ""), ("author", "Auteur", ""),
-                ("approver", "Approbateur", ""), ("reader", "Lecteur", ""), ("auditor", "Auditeur", "access.roles.read audit.read audit.verify"),
+                ("approver", "Approbateur", ""), ("reader", "Lecteur", ""), ("auditor", "Auditeur", "access.roles.read audit.read audit.verify identity.users.read"),
             ],
             OrderByKey(await TemplatedAsync(host)).Select(role => (role.TemplateKey, role.Name, string.Join(' ', role.Permissions))));
         Assert.All(await StoredAsync(host), role => Assert.Equal(host.TenantId.Value, role.TenantId));
 
         // What each template gave the tenant; Tenant Admin has no grant, since it holds every permission.
         Assert.Equal(
-            [("approver", ""), ("auditor", "access.roles.read audit.read audit.verify"), ("author", ""), ("quality_manager", ""), ("reader", "")],
+            [("approver", ""), ("auditor", "access.roles.read audit.read audit.verify identity.users.read"), ("author", ""), ("quality_manager", ""), ("reader", "")],
             (await GrantsAsync(host)).Select(grant => (grant.TemplateKey, string.Join(' ', grant.Permissions))));
 
         // SGC created them: no actor.
@@ -49,7 +50,7 @@ public sealed class DefaultRolesTests(RolesDatabase roles) : IClassFixture<Roles
         Assert.All(entries, entry => Assert.Null(entry.ActorUserId));
         var auditor = Assert.Single(entries, entry => entry.SubjectDisplay == "Auditeur");
         AssertData(
-            """{"name":"Auditeur","description":"Consulte le journal d'audit, les rôles et les utilisateurs, sans rien modifier.","permissions":["access.roles.read","audit.read","audit.verify"],"templateKey":"auditor"}""",
+            """{"name":"Auditeur","description":"Consulte le journal d'audit, les rôles et les utilisateurs, sans rien modifier.","permissions":["access.roles.read","audit.read","audit.verify","identity.users.read"],"templateKey":"auditor"}""",
             auditor.Data);
     }
 
@@ -110,6 +111,19 @@ public sealed class DefaultRolesTests(RolesDatabase roles) : IClassFixture<Roles
     }
 
     [Fact]
+    public async Task ATenantSeededBeforeD6_GetsTheUsersReading_OnItsAuditor_AtTheNextRun()
+    {
+        await using var host = await ApiHost.StartAsync(roles);
+        await ApplyAsync(host, Later(template => template with { Permissions = [.. template.Permissions.Except([IdentityPermissions.ReadUsers])] }));
+        Assert.Equal(["access.roles.read", "audit.read", "audit.verify"], Assert.Single(await StoredAsync(host), role => role.TemplateKey == "auditor").Permissions);
+
+        var result = await ApplyAsync(host);
+
+        Assert.Equal(new DefaultRolesResult([], ["auditor"], []), result, ResultComparer.Instance);
+        Assert.Contains(IdentityPermissions.ReadUsers, Assert.Single(await StoredAsync(host), role => role.TemplateKey == "auditor").Permissions);
+    }
+
+    [Fact]
     public async Task APermissionATemplateGains_ThatAnAdministratorAlreadyGaveTheCopy_ChangesNothingButTheGrant()
     {
         await using var host = await ApiHost.StartAsync(roles);
@@ -148,7 +162,7 @@ public sealed class DefaultRolesTests(RolesDatabase roles) : IClassFixture<Roles
         Assert.Equal(before, await StoredAsync(host));
         Assert.Equal(entriesBefore, (await host.AuditEntriesAsync()).Count);
         Assert.Equal(
-            ["access.roles.read", "audit.read", "audit.verify"], Assert.Single(await GrantsAsync(host), grant => grant.TemplateKey == "auditor").Permissions);
+            ["access.roles.read", "audit.read", "audit.verify", "identity.users.read"], Assert.Single(await GrantsAsync(host), grant => grant.TemplateKey == "auditor").Permissions);
     }
 
     [Fact]

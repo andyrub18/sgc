@@ -179,7 +179,7 @@ These hold for every task, and a task only lists what it adds:
 - **API client.** A task that changes an endpoint commits the API document and `web/src/api/schema.d.ts`.
 - **Realm.** A task that changes `deploy/keycloak/sgc-dev-realm.json` updates `deploy/keycloak/README.md` and `DevRealmTests` with it.
 
-Order of work: A, then B1 to B6, D1, C, D2 to D6, then B7, B8 and D7, then D8. E1 and E2 can start at once, and each page follows its endpoints. F2 comes last.
+Order of work: A, then B1 to B6, D1, C, D2 to D6, then B7, B8 and D7, then D8 and D9. E1 and E2 can start at once, and each page follows its endpoints. F2 comes last.
 Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
 
 ### A. Groundwork
@@ -385,7 +385,7 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   A template whose name another role already has is skipped, and tried again at the next run: Tenant Admin too, so a tenant that named a role
   `Administrateur` before the step has no Tenant Admin until it renames that role. SGC's facts have no actor:
   `RoleChanged.ChangedBy` became nullable for the permissions a template adds. The texts are a table in code (`RoleTemplates`), by locale code.
-  Auditor holds `audit.read`, `audit.verify` and `access.roles.read`: `identity.users.read` waits for D6, which registers it.
+  Auditor holds `audit.read`, `audit.verify` and `access.roles.read`: `identity.users.read` waits for D6, which registers it (D6 added it).
   Only the development seeder runs the step so far (Follow-ups). `ApiHost` runs no seeder of the development tenant.*
 - [x] **C4 Role assignments, and last-admin protection.** A `RoleAssignment` gives a role to a principal (`User` or `Position`), on a scope
   (the tenant, or an org unit with or without its sub-units), from `valid_from` to an optional `valid_to`.
@@ -659,7 +659,7 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   `SessionCookieEvents` ends the session of a user who isn't `Active` or whom the tenant doesn't have. Tested against Keycloak 26.8.2
   (`DeactivationFlowTests`): two Hosts on one database answer 401 at the next request, the account is disabled without a session and Keycloak's form refuses
   the right password, an invitation's link stops working, and both work again after the reactivation.*
-- [ ] **D6 The users list, a user, and the lookup.**
+- [x] **D6 The users list, a user, and the lookup.**
   - `GET /api/v1/users`: keyset paging, a status filter and a search on name and email in SQL, with `identity.users.read`.
     Registering that permission, add it to Auditor's template (`RoleTemplates`, C3): the step's next run gives it to the tenants' Auditor copies.
     Each row carries the user's current positions, asked from `IOrganizationQueries` once per page.
@@ -667,6 +667,18 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   - `GET /api/v1/users/lookup?q=`: id, name and email of at most 20 users who aren't deactivated, from 2 characters, with `identity.users.lookup`.
   - **Done when:** the pickers of E4 work for a user who has no role.
   - **Tests:** the standard four; the lookup returns no deactivated user and nothing of another tenant.
+
+  *Done: decisions of the project owner (2026-12-26):
+  - **A search looks for each word typed,** in the name or the address, in any order. Names are stored first name first, so "Joseph Marie" finds Marie Joseph.
+  - **Without a status filter the list has every user,** deactivated ones too, each with their status. `status` can be repeated.
+  - **The lookup gives first the names with a word that starts with the text.** By name alone, twenty Adrianas would hide Ana.
+  - **Showing the invitations whose email never left is a task of its own,** D9: it writes, and D6 only reads.
+
+  `search` and `q` ignore case and accents, take `%` and `_` literally, and hold at most 100 characters and 10 words. The page is read through a new index
+  on (tenant, name, id). `identity.users.manage` doesn't include `identity.users.read`: Tenant Admin has both. A user's past positions and their role
+  assignments keep their own endpoints (B5, C4). The lookup's 20 users may not be all: E4's picker says to type more.
+  Measured with 10,000 users in one tenant, on a developer's machine: a page or a lookup answers in 50 to 70 ms, of which about 40 are any request's own,
+  and a 10-word search in 150 ms.*
 - [ ] **D7 Invite the people of a file.** `POST /api/v1/users/invitations/import` takes the `people` file of B8 and `dryRun`, with `identity.users.manage`.
   It reads `email`, `first_name`, `last_name` and `language`, and ignores the other columns.
   - A dry run reports the people to invite, those who are users already, and the errors by line. A commit invites each new person as D3 does.
@@ -677,6 +689,13 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   the labels of the two actions, and for `ht` the units of the link's lifetime ("7 jou"), which ADR-0027 left untested. `supportedLocales` gains `ht`. No theme file.
   - **Done when:** an invitee whose language is `ht` gets the email in Haitian Creole, lifetime included. The pull request lists the Creole under "Creole review needed".
   - **Tests:** the three languages have the same keys; the realm supports the three locales.
+- [ ] **D9 The invitations whose email never left.** When Keycloak refuses the set-up email, or stays unreachable past Wolverine's retries, the message goes
+  to the dead letters and the administrator sees nothing: the user stays invited, and sending the invitation again is the remedy only if someone notices.
+  A user deactivated before their first email went out, then reactivated, is invited without a link too (D5). (Owner's decision of 2026-12-26, with D6; before E8.)
+  - A user records when the provider last took their invitation's email: `SendInvitationEmail` writes it, and sending the invitation again starts over.
+    `GET /users` and `GET /users/{id}` give it, for E8 to show.
+  - **Done when:** an administrator sees which invited users never got an email, and sending the invitation again clears it.
+  - **Tests:** the standard four on the changed answers; an email that fails leaves the user without the date, and the next one that leaves sets it.
 
 ### E. Web ([ADR-0012](../adr/0012-frontend-react-spa.md), [docs/UI.md](../UI.md))
 
@@ -815,10 +834,11 @@ Items discovered during Phase 1 that belong to later phases.
 - **Decide with the first nested request body: its required members.** `.WithRequestValidation()` checks only a body's top-level members,
   and no request has a nested object yet. In one, a missing nullable member would still read as `null`, and a missing id as the empty id,
   though the document lists them as required. Extend the check to nested objects, or keep their rules in the validator (found with the fix above).
-- **Decide when a tenant is large enough: an index for the positions' search.** `GET /positions` finds a part of a title or a code with
+- **Decide when a tenant is large enough: an index for the searches.** `GET /positions` finds a part of a title or a code with
   `unaccent(…) ILIKE '%…%'`, which no B-tree serves: Postgres reads the tenant's positions in title order (`ix_positions_tenant_id_title_id`)
-  and stops once the page is full. That's fine for a few thousand positions. Past that, a trigram index (`pg_trgm`, already installed) on an
-  immutable wrapper of `unaccent` would serve it, as a migration of its own (found with B5).
+  and stops once the page is full. The users list and the lookup search the same way (D6): with 10,000 users, reading them all takes Postgres about 15 ms.
+  That's fine at the target size (ADR-0002). Past that, a trigram index (`pg_trgm`, already installed) on an
+  immutable wrapper of `unaccent` would serve it, as a migration of its own (found with B5 and D6).
 - **E7: check the files' sizes before sending them.** The server refuses an import over 7 MiB from its `Content-Length`, before reading the body,
   and then closes the connection: a browser still sending the body may report a network error instead of the 413. The wizard checks 2 MiB a file
   and 7 MiB in all before it sends them, and sends `timeZone` (`Intl.DateTimeFormat().resolvedOptions().timeZone`) with the people file. The report lists every error of every row, without a cap: two 5,000-row files full of errors make
@@ -857,11 +877,12 @@ Items discovered during Phase 1 that belong to later phases.
 - **Decide: a limit on sending an invitation again.** Nothing limits how often an administrator resends an invitation (D3), and each sends
   an email through the realm's SMTP server. A cooldown per user, or a rate limit (a 429, whose messages `ErrorMessagesTests` would then require),
   would bound it (found with D3).
-- **Decide: an invitation whose email never left.** When Keycloak refuses the set-up email, or stays unreachable past Wolverine's retries, the message
-  goes to the dead letters and the administrator sees nothing: the user stays invited, and sending the invitation again is the remedy only if someone
-  notices. D6's list could show such invitations, or the operators get an alert (found with D3). D5 adds two cases: a user deactivated before their
-  first email went out, then reactivated, is invited without a link until someone sends the invitation again; and an account that stays disabled
-  after a reactivation keeps the user out, until someone deactivates and reactivates them again.
+- **Decide: an account that stays disabled after a reactivation.** When Keycloak refuses to enable it, or stays unreachable past Wolverine's retries,
+  the message goes to the dead letters and the administrator sees nothing: the user is active in SGC and can't sign in, until someone deactivates
+  and reactivates them again. D9 shows the same failure for the invitations' emails; this one could follow, or the operators get an alert (found with D5).
+- **Phase 5's deployment guides: the search text in a proxy's logs.** `GET /users?search=` and `GET /users/lookup?q=` carry a part of a person's name
+  or address in the URL, as every `GET` search does. SGC logs no query string and its traces redact them, but a customer's reverse proxy may log whole URLs:
+  the guides say how to leave the query strings out (found with D6).
 - **D7: an index on the users' addresses.** The address check reads `lower(email COLLATE "C")`, which no index serves, so it reads the tenant's users,
   and an import checks it about twice per person. Measure it with D7's 500 people. If it lags, a non-unique expression index on
   `(tenant_id, lower(email COLLATE "C"))` serves it without going against D3's decision of no unique index (found with D3).

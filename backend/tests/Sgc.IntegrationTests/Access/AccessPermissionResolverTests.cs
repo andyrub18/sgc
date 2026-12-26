@@ -31,6 +31,8 @@ public sealed class AccessPermissionResolverTests(RolesDatabase roles) : IClassF
 
     private const string OrganizationRead = "organization.read"; // EveryUser
 
+    private const string UsersLookup = "identity.users.lookup"; // EveryUser
+
     private enum Principal
     {
         User,
@@ -291,7 +293,7 @@ public sealed class AccessPermissionResolverTests(RolesDatabase roles) : IClassF
         var jean = await UserAsync(host, "Jean Pierre");
         await GrantAsync(host, tenantAdmin, "user", marie.Value, validFrom: Past);
         Assert.True(await HoldsAsync(host, marie, AuditRead));
-        Assert.Equal([OrganizationRead, "tenancy.branding.read"], await ListAsync(host, SignedIn(jean)));
+        Assert.Equal([UsersLookup, OrganizationRead, "tenancy.branding.read"], await ListAsync(host, SignedIn(jean)));
 
         // The status isn't cached: no version covers it, so the next request reads it. The assignment stays (Phase 1 §1).
         await PostgresFixture.ExecuteAsync(host.Database.Superuser, $"UPDATE identity.users SET status = 'Deactivated' WHERE id = '{marie}'", Ct);
@@ -322,7 +324,7 @@ public sealed class AccessPermissionResolverTests(RolesDatabase roles) : IClassF
             """,
             Ct);
 
-        Assert.Equal([OrganizationRead, "tenancy.branding.read"], await ListAsync(demo, SignedIn(marie)));
+        Assert.Equal([UsersLookup, OrganizationRead, "tenancy.branding.read"], await ListAsync(demo, SignedIn(marie)));
     }
 
     [Fact]

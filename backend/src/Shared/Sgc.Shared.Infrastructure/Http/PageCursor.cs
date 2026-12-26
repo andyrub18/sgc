@@ -8,11 +8,11 @@ namespace Sgc.Shared.Infrastructure.Http;
 
 /// <summary>
 /// The text of a list's cursor (<c>.claude/rules/backend.md</c>, Lists): the previous page's last sort key, which each list writes as text,
-/// in base64url, so that it travels in a query string as it is. Clients treat it as opaque. Organization's lists use it (B5), and Access's (C2).
+/// in base64url, so that it travels in a query string as it is. Clients treat it as opaque. Organization's lists use it (B5), Access's (C2) and the users' (D6).
 /// </summary>
 public static class PageCursor
 {
-    /// <summary>Longer than any key a list writes, base64url included: a position's id and title take at most 648 characters.</summary>
+    /// <summary>Longer than any key a list writes, base64url included: a user's id and name, the longest, take at most 848 characters.</summary>
     public const int MaxLength = 1024;
 
     /// <summary>Writes <paramref name="key"/>, a list's last sort key as text, as a cursor.</summary>

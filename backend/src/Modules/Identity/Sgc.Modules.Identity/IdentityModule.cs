@@ -10,6 +10,7 @@ using Sgc.Modules.Identity.Features.Invitations;
 using Sgc.Modules.Identity.Features.Preferences;
 using Sgc.Modules.Identity.Features.SignIn;
 using Sgc.Modules.Identity.Features.SignOut;
+using Sgc.Modules.Identity.Features.Users;
 using Sgc.Modules.Identity.Infrastructure;
 using Sgc.Modules.Identity.Infrastructure.Authentication;
 using Sgc.Modules.Identity.Infrastructure.IdentityProvider;
@@ -46,7 +47,7 @@ public static class IdentityModule
     /// <item>users, signed in to the request's tenant if it invited them (D3, Phase 1 task D4), and their preferences.
     /// <c>GET /bff/user</c> also returns the tenant's branding, which it asks the Tenancy module for, and the user's permissions (D5);</item>
     /// <item>the users' management (<see cref="AddIdentityUsers"/>): invitations (Phase 1 task D3), deactivation and reactivation (D5),
-    /// and <see cref="IIdentityQueries"/> for the other modules;</item>
+    /// the users list and the lookup (D6), and <see cref="IIdentityQueries"/> for the other modules;</item>
     /// <item>in Development, the development realm's accounts as users of the development tenant, before they sign in (Phase 1 task D1).</item>
     /// </list>
     /// </summary>
@@ -96,7 +97,9 @@ public static class IdentityModule
     /// the identity provider's admin port, which the caller registers, to send the set-up email;</item>
     /// <item>deactivation and reactivation (Phase 1 task D5), and the handler that makes the provider's account follow. They ask the Access module's
     /// <c>IAccessQueries</c>, which <c>AddAccessModule</c> registers, for the tenant's last administrator (ADR-0028);</item>
-    /// <item>the permission to manage users, which only Tenant scope gives (ADR-0028);</item>
+    /// <item>the users list, a user and the lookup (Phase 1 task D6). They ask the Organization module's <c>IOrganizationQueries</c>, which
+    /// <c>AddOrganizationModule</c> registers, for the users' positions;</item>
+    /// <item>the permissions to manage and to read users, which only Tenant scope gives, and the one to look them up, which every user holds (ADR-0028);</item>
     /// <item>the module's request validators;</item>
     /// <item><see cref="IIdentityQueries"/>, for the other modules: the session's user id (E3), a user's display name (F2b), and their status.</item>
     /// </list>
@@ -110,7 +113,8 @@ public static class IdentityModule
                 "Identity:InvitationLifetime must be at least 1 second, and at most 2147483647 seconds, as Keycloak takes it.")
             .ValidateOnStart();
 
-        services.AddPermissions(PermissionReach.Tenant, IdentityPermissions.ManageUsers);
+        services.AddPermissions(PermissionReach.Tenant, IdentityPermissions.ManageUsers, IdentityPermissions.ReadUsers);
+        services.AddPermissions(PermissionReach.EveryUser, IdentityPermissions.LookUpUsers);
         services.AddScoped<UserInvitations>();
         services.AddScoped<SendInvitationEmail>();
         services.AddScoped<SyncProviderAccount>();
@@ -122,11 +126,14 @@ public static class IdentityModule
 
     /// <summary>
     /// Maps the users' management under <c>/api/v1/users</c>: <c>POST /invitations</c> and <c>POST /{id}/invitation/resend</c> (Phase 1 task D3),
-    /// <c>POST /{id}/deactivate</c> and <c>POST /{id}/reactivate</c> (D5).
+    /// <c>POST /{id}/deactivate</c> and <c>POST /{id}/reactivate</c> (D5), <c>GET /</c>, <c>GET /{id}</c> and <c>GET /lookup</c> (D6).
     /// </summary>
     internal static IEndpointRouteBuilder MapIdentityUserEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapApiGroup("users").MapInviteUser().MapResendInvitation().MapDeactivateUser().MapReactivateUser();
+        endpoints.MapApiGroup("users")
+            .MapListUsers().MapLookUpUsers().MapGetUser()
+            .MapInviteUser().MapResendInvitation()
+            .MapDeactivateUser().MapReactivateUser();
         return endpoints;
     }
 }

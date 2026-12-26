@@ -27,11 +27,13 @@ public sealed class CurrentUserTests(RolesDatabase roles, KeycloakFixture keyclo
         await SignInAsync(author, "author@demo.test");
 
         // The admin holds Tenant Admin (Access's development seeder, C7), so the Host's whole catalog, the probe's permission included;
-        // another user, with no role, the EveryUser ones (ADR-0028): not audit.read, which is the Auditor's (ADR-0007), but their own account (D4).
+        // another user, with no role, the EveryUser ones (ADR-0028): not audit.read, which is the Auditor's (ADR-0007), but their own account (D4)
+        // and the users' lookup (Phase 1 task D6).
         Assert.Equal(host.Catalog().Names.Order(StringComparer.Ordinal), Permissions(await CurrentUserAsync(admin)));
         Assert.Contains(BffHost.ProbeManagePermission, host.Catalog().Names);
         Assert.Equal(
-            [IdentityPermissions.ManageOwnAccount, OrganizationPermissions.Read, TenancyPermissions.BrandingRead], Permissions(await CurrentUserAsync(author)));
+            [IdentityPermissions.ManageOwnAccount, IdentityPermissions.LookUpUsers, OrganizationPermissions.Read, TenancyPermissions.BrandingRead],
+            Permissions(await CurrentUserAsync(author)));
 
         // Nothing of the summary goes into the session: its claims are the ones sign-in puts there.
         Assert.DoesNotContain(host.ReadSessionTicket(admin).Principal.Claims, claim => claim.Value.Contains(TenancyPermissions.BrandingRead, StringComparison.Ordinal));

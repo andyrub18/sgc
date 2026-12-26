@@ -8,6 +8,7 @@ using Sgc.Modules.Organization.Contracts;
 using Sgc.Modules.Organization.Domain;
 using Sgc.Modules.Organization.Infrastructure;
 using Sgc.Shared.Infrastructure.Http;
+using Sgc.Shared.Infrastructure.Persistence;
 using Sgc.Shared.Infrastructure.Security;
 using Sgc.Shared.Infrastructure.Tenancy;
 
@@ -116,10 +117,10 @@ internal static class ListPositions
         if (request.Search is { } search)
         {
             // A part of the title or the code, whatever the case and the accents: "peti" finds "Pétion-Ville". The search's own % and _ are literal.
-            var pattern = $"%{Escape(search.Trim())}%";
+            var pattern = LikePattern.Contains(search.Trim());
             positions = positions.Where(position =>
-                EF.Functions.ILike(EF.Functions.Unaccent(position.Title), EF.Functions.Unaccent(pattern), "\\")
-                || EF.Functions.ILike(EF.Functions.Unaccent(position.Code), EF.Functions.Unaccent(pattern), "\\"));
+                EF.Functions.ILike(EF.Functions.Unaccent(position.Title), EF.Functions.Unaccent(pattern), LikePattern.Escape)
+                || EF.Functions.ILike(EF.Functions.Unaccent(position.Code), EF.Functions.Unaccent(pattern), LikePattern.Escape));
         }
 
         if (request.Cursor is { } cursor)
@@ -162,10 +163,6 @@ internal static class ListPositions
                 row.Id, row.Code, row.Title, row.Unit, row.IsHead, row.ReportsTo, row.Status, [.. row.Holders.Select(names.Holder)]))],
             nextCursor));
     }
-
-    private static string Escape(string search) => search.Replace("\\", "\\\\", StringComparison.Ordinal)
-        .Replace("%", "\\%", StringComparison.Ordinal)
-        .Replace("_", "\\_", StringComparison.Ordinal);
 }
 
 /// <summary>A page of positions.</summary>

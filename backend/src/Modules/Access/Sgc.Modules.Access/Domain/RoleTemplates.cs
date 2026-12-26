@@ -1,5 +1,6 @@
 using Sgc.Modules.Access.Contracts;
 using Sgc.Modules.Audit.Contracts;
+using Sgc.Modules.Identity.Contracts;
 using Sgc.Shared.Kernel;
 
 namespace Sgc.Modules.Access.Domain;
@@ -17,8 +18,7 @@ namespace Sgc.Modules.Access.Domain;
 /// <para>
 /// A template's key never changes once shipped: the copies carry it, and <c>role_template_grants</c> remembers what each template gave a tenant.
 /// A permission added to a template reaches the existing copies at the next run of the step; a template removed from the list leaves its copies alone.
-/// In Phase 1 only Auditor holds permissions; the other four get theirs with Phase 2's documents (spec, §1). Auditor gets <c>identity.users.read</c>
-/// with task D6, which registers it.
+/// In Phase 1 only Auditor holds permissions; the other four get theirs with Phase 2's documents (spec, §1).
 /// </para>
 /// </remarks>
 internal sealed class RoleTemplates
@@ -73,7 +73,7 @@ internal sealed class RoleTemplates
                 }),
             new RoleTemplate(
                 "auditor",
-                [AuditPermissions.Read, AuditPermissions.Verify, AccessPermissions.RolesRead],
+                [AuditPermissions.Read, AuditPermissions.Verify, AccessPermissions.RolesRead, IdentityPermissions.ReadUsers],
                 new Dictionary<string, RoleText>
                 {
                     [Locales.French] = new("Auditeur", "Consulte le journal d'audit, les rôles et les utilisateurs, sans rien modifier."),

@@ -107,6 +107,9 @@ namespace Sgc.Modules.Identity.Infrastructure.Migrations
                     b.HasKey("Id")
                         .HasName("pk_users");
 
+                    b.HasIndex("TenantId", "DisplayName", "Id")
+                        .HasDatabaseName("ix_users_tenant_id_display_name_id");
+
                     b.HasIndex("TenantId", "Issuer", "Subject")
                         .IsUnique()
                         .HasDatabaseName("ix_users_tenant_id_issuer_subject");
