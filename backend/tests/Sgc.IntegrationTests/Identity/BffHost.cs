@@ -264,5 +264,8 @@ internal sealed class TestClock : TimeProvider
 
     public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + _offset;
 
+    // Elapsed times are measured with this one.
+    public override long GetTimestamp() => base.GetTimestamp() + (long)(_offset.TotalSeconds * TimestampFrequency);
+
     public void Advance(TimeSpan by) => _offset += by;
 }

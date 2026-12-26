@@ -199,11 +199,14 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
       a longer body gets 413. A feature that needs longer bodies raises it, and adds the 413's messages if users can meet it.
   - Put `Length` before `Matches`, so that oversized text never reaches the pattern. A null argument, such as an optional body that wasn't sent, isn't validated.
   - An email address's shape is `EmailAddress.IsValid` (Kernel), with `EmailAddress.MaxLength`, wherever one is taken: the import's people file (B8)
-    and the invitations (D3, D7) accept the same addresses. Two addresses are the same whatever the case of their ASCII letters:
+    and the invitations (D3, D7) accept the same addresses, with no character or form that Keycloak refuses (`IdentityProviderAdminTests` checks it:
+    run it when Keycloak's version changes). Two addresses are the same whatever the case of their ASCII letters:
     compare them with `EmailAddress.Comparer` or `Fold` in .NET, and with `lower(email COLLATE "C")` in a query (`EF.Functions.Collate(…, "C").ToLower()`),
     which lowers ASCII letters only: the database's own collation follows the locale an installation chose.
     A role's name (C2) is unique the same way, with `Role.NameKey` in .NET (owner's decision, 2026-12-15).
-- File uploads: a multipart form in the API group, as the org chart's import (B7, `ImportOrgChart`).
+- File uploads: a multipart form in the API group, as the org chart's import (B7, `ImportOrgChart`) and the invitations' (D7, `ImportInvitations`).
+  `CsvUpload` (Shared.Infrastructure, `Csv`) has what they share: `.TakesFiles(maxRequestLength)`, which sets the antiforgery, request and form limits below
+  on the endpoint, a CSV file's own limits, which the request's validator must check, and `ReadAsync`. `CsvReader` reads the rows.
   - The endpoint calls `.DisableAntiforgery()`: ASP.NET Core adds antiforgery metadata to form endpoints, the Host has no antiforgery middleware,
     and the group's `X-CSRF: 1` is the CSRF defence (ADR-0006). The CSRF filter runs after binding, so the form is read before a request without the header is refused.
   - Bind the files and fields with an `[AsParameters]` record whose parameters carry `[FromForm(Name = "camelCase")]` (`IFormFile?` for an optional file).
@@ -292,6 +295,10 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
     method, what the service account may not do, and that a token without `kc-admin-api` gets 401. Run them when Keycloak's version changes.
 - **Invitations** (Phase 1, D3; ADR-0027): `POST /api/v1/users/invitations` and `POST /api/v1/users/{id}/invitation/resend`, with `identity.users.manage`
   (Tenant reach), in `Features/Invitations`. `UserInvitations` takes ADR-0027's steps, which the import of a people file (D7) reuses:
+  - `POST /api/v1/users/invitations/import` (D7, `ImportInvitations`, `PeopleFile`) takes the org chart import's people file. A dry run, the default,
+    or a file with an error invites nobody. A commit invites at most 100 people, one transaction each, for 30 seconds at most, and answers how many are left:
+    the client sends the file again (owner's decision, 2026-12-26). It stops when the provider is unavailable, and skips a line whose address a user has already.
+    A line is checked with `InviteUserRequestValidator`, so a rule for an invitation by hand holds for the file too.
   - The language is the request's, else the tenant's default (`ITenancyQueries.GetLocalesAsync`), and one the tenant enables (`identity.invitation.language_not_enabled`).
     A language the administrator picked becomes the user's own `Locale`; the default leaves it `null`, so the user follows the tenant's (owner's decision, 2026-12-19).
   - It checks the address (folded, see Endpoints), calls `CreateOrFindUserAsync` outside any transaction, then, in a transaction under `LockUsersAsync`

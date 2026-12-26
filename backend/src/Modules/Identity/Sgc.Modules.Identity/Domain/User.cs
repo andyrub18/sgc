@@ -22,8 +22,11 @@ internal sealed class User : AggregateRoot, ITenantOwned
     /// <summary>OpenID Connect caps the subject at 255 characters.</summary>
     public const int SubjectMaxLength = 255;
 
-    /// <summary>The longest address SMTP allows (RFC 5321): 64 characters, <c>@</c>, then 255.</summary>
-    public const int EmailMaxLength = EmailAddress.MaxLength;
+    /// <summary>
+    /// The longest address SMTP allows (RFC 5321): 64 characters, <c>@</c>, then 255. An identity provider may send one longer than
+    /// an invitation takes (<see cref="EmailAddress.MaxLength"/>).
+    /// </summary>
+    public const int EmailMaxLength = 320;
 
     public const int DisplayNameMaxLength = 200;
 

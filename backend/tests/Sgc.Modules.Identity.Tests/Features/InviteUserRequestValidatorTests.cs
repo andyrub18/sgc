@@ -48,9 +48,9 @@ public sealed class InviteUserRequestValidatorTests
     }
 
     [Fact]
-    public void Validate_RefusesAnAddressLongerThanSmtpAllows()
+    public void Validate_RefusesAnAddressLongerThanTheIdentityProviderTakes()
     {
-        var email = $"{new string('a', 64)}@{new string('b', 251)}.test"; // 321 characters
+        var email = $"{new string('a', 64)}@{new string('b', 186)}.test"; // 256 characters
 
         Assert.Equal(new Dictionary<string, string> { ["email"] = ValidationCodes.Length }, Validate(new InviteUserRequest(email, "Ada", "Lovelace")));
     }

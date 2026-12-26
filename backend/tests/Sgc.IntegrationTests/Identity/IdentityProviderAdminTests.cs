@@ -12,6 +12,7 @@ using Microsoft.Extensions.Logging;
 using Sgc.Modules.Identity.Features.Invitations;
 using Sgc.Modules.Identity.Infrastructure.Authentication;
 using Sgc.Modules.Identity.Infrastructure.IdentityProvider;
+using Sgc.Shared.Kernel;
 
 namespace Sgc.IntegrationTests.Identity;
 
@@ -112,6 +113,46 @@ public sealed partial class IdentityProviderAdminTests(KeycloakFixture keycloak)
         Assert.True(accepted.IsSuccess, accepted.Error?.Code);
         var user = await KeycloakUserAsync(accepted.Value.Subject);
         Assert.Equal((taken, taken), (user.GetProperty("firstName").GetString(), user.GetProperty("lastName").GetString()));
+    }
+
+    [Fact]
+    public async Task CreateOrFindUser_TakesEveryAddressSgcTakes_AndRefusesTheOnesItRefusesForKeycloak()
+    {
+        // An address that a people file's dry run accepts (D7) mustn't fail with identity.provider.refused in the commit: every character that
+        // EmailAddress.IsValid takes, in the local part and in the domain, and the longest address, are ones that Keycloak takes.
+        await using var port = Port();
+        var characters = Enumerable.Range(0x21, 0x180 - 0x21).Select(code => (char)code).ToList();
+        var label = new string('b', 63);
+        string[] taken =
+        [
+            .. characters.Select(character => $"a{character}b{Guid.NewGuid():N}@demo.test").Where(EmailAddress.IsValid),
+            .. characters.Select(character => $"{Guid.NewGuid():N}@a{character}b.test").Where(EmailAddress.IsValid),
+            $"{Guid.NewGuid():N}{new string('a', 32)}@{label}.{label}.{new string('c', 62)}",
+        ];
+
+        // 82 characters in the local part, the dot included. In the domain, 64, and the accented letters. Then the longest address.
+        Assert.Equal(82, taken.Count(address => address.EndsWith("@demo.test", StringComparison.Ordinal)));
+        Assert.InRange(taken.Length, 82 + 64 + 100, 82 + 64 + 200);
+        foreach (var address in taken)
+        {
+            var result = await port.Admin.CreateOrFindUserAsync(new NewProviderUser(address, "Marie", "Joseph", "fr"), Ct);
+            Assert.True(result.IsSuccess, $"Keycloak refused {address}.");
+        }
+
+        var local = Guid.NewGuid().ToString("N");
+        string[] refused =
+        [
+            .. "\"(),:;<>[\\]é".Select(character => $"{local}{character}b@demo.test"),
+            $".{local}@demo.test", $"{local}.@demo.test", $"{local}..b@demo.test",
+            $"{local}@-demo.test", $"{local}@demo-.test", $"{local}@de_mo.test", $"{local}@пример.test", $"{local}@İdemo.test",
+            $"{local}{new string('a', 33)}@demo.test", $"{local}@b{label}.test", $"{local}{new string('a', 32)}@{label}.{label}.{label}",
+        ];
+        foreach (var address in refused)
+        {
+            Assert.False(EmailAddress.IsValid(address), address);
+            var result = await port.Admin.CreateOrFindUserAsync(new NewProviderUser(address, "Marie", "Joseph", "fr"), Ct);
+            Assert.True(result.Error?.Code == "identity.provider.refused", $"Keycloak took {address}.");
+        }
     }
 
     [Fact]

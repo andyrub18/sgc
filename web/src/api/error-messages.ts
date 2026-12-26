@@ -59,6 +59,14 @@ const messages = new Map<string, () => string>([
 		"identity.invitation.language_not_supported",
 		m.err_identity_invitation_language_not_supported,
 	],
+	[
+		"identity.invitation.file_too_large",
+		m.err_identity_invitation_file_too_large,
+	],
+	[
+		"identity.invitation.conflicting_line",
+		m.err_identity_invitation_conflicting_line,
+	],
 	["identity.invitation.not_pending", m.err_identity_invitation_not_pending],
 	["audit.entries.unreadable", m.err_audit_entries_unreadable],
 	["organization.unit.not_found", m.err_organization_unit_not_found],

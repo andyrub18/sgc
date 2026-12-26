@@ -6,8 +6,9 @@ namespace Sgc.Shared.Kernel;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A shape, not proof that the address exists: the invitation's email proves that. Deliberately simple, rather than RFC 5322's grammar,
-/// which accepts quoted spaces and comments that no mail system a tenant uses would deliver to.
+/// A shape, not proof that the address exists: the invitation's email proves that. It accepts no character or form that the identity
+/// provider refuses in an invited user's address (Phase 1 task D7; owner's decision, 2026-12-26), so that a file's line gets its error in the dry run
+/// rather than from the provider. One thing is left to the provider: an accented label whose <c>xn--</c> form is over 63 characters. <c>IdentityProviderAdminTests</c> checks it against Keycloak: run it when Keycloak's version changes.
 /// </para>
 /// <para>
 /// Two addresses are the same whatever the case of their ASCII letters (<see cref="Fold"/>, <see cref="Comparer"/>), and their other characters
@@ -17,12 +18,12 @@ namespace Sgc.Shared.Kernel;
 /// </remarks>
 public static class EmailAddress
 {
-    /// <summary>The longest address SMTP allows (RFC 5321): 64 characters, <c>@</c>, then 255.</summary>
-    public const int MaxLength = 320;
+    /// <summary>The longest address: Keycloak keeps it as the account's username too, which has at most 255 characters.</summary>
+    public const int MaxLength = 255;
 
     private const int LocalPartMaxLength = 64;
 
-    private const int DomainMaxLength = 255;
+    private const int DomainLabelMaxLength = 63;
 
     /// <summary>Compares addresses as <see cref="Fold"/> does: whatever the case of their ASCII letters, and their other characters as they are.</summary>
     public static IEqualityComparer<string> Comparer { get; } = new FoldedComparer();
@@ -45,13 +46,20 @@ public static class EmailAddress
     }
 
     /// <summary>
-    /// Whether <paramref name="value"/>, as given, is one <c>@</c> between a local part of 1 to 64 characters and a domain of 1 to 255,
-    /// made of two or more labels separated by dots, none of them empty, with no space or control character anywhere.
+    /// Whether <paramref name="value"/>, as given, is one <c>@</c> between:
+    /// <list type="bullet">
+    /// <item>a local part of 1 to 64 characters: ASCII letters, digits, <c>!#$%&amp;'*+-/=?^_`{|}~</c>, and dots that neither start it, end it
+    /// nor follow each other;</item>
+    /// <item>a domain of two or more labels separated by dots, each of 1 to 63 letters, digits and hyphens, with no hyphen at either end.
+    /// Its letters may be accented ones up to U+017F (<c>société.example</c>, <c>œuvre.example</c>). A domain with any other is written in its
+    /// <c>xn--</c> form.</item>
+    /// </list>
+    /// At most <see cref="MaxLength"/> characters in all.
     /// </summary>
     /// <param name="value">The address. Trim it first: a space around it fails.</param>
     public static bool IsValid(string? value)
     {
-        if (value is not { Length: > 0 and <= MaxLength } || value.Any(character => char.IsWhiteSpace(character) || char.IsControl(character)))
+        if (value is not { Length: > 0 and <= MaxLength })
         {
             return false;
         }
@@ -62,9 +70,18 @@ public static class EmailAddress
             return false;
         }
 
-        var domain = value[(at + 1)..];
-        return domain.Length is > 0 and <= DomainMaxLength && domain.Contains('.', StringComparison.Ordinal) && !domain.Split('.').Any(label => label.Length == 0);
+        var labels = value[(at + 1)..].Split('.');
+        return value[..at].Split('.').All(atom => atom.Length > 0 && atom.All(IsLocalPartCharacter))
+            && labels.Length > 1
+            && labels.All(label => label.Length is > 0 and <= DomainLabelMaxLength && label.All(IsDomainCharacter) && label[0] != '-' && label[^1] != '-');
     }
+
+    private static bool IsLocalPartCharacter(char character) =>
+        char.IsAsciiLetterOrDigit(character) || "!#$%&'*+-/=?^_`{|}~".Contains(character, StringComparison.Ordinal);
+
+    // The accented letters are Latin-1's and Latin Extended-A's (U+00C0 to U+017F). İ is refused by Keycloak, which lowers it to an i and a combining dot.
+    private static bool IsDomainCharacter(char character) =>
+        char.IsAsciiLetterOrDigit(character) || character == '-' || (character is >= '\u00C0' and <= '\u017F' and not '\u0130' && char.IsLetter(character));
 
     private static char FoldLetter(char character) => char.IsAsciiLetterUpper(character) ? (char)(character | 0x20) : character;
 

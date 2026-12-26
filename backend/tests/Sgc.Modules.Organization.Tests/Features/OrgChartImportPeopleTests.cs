@@ -92,18 +92,18 @@ public sealed class OrgChartImportPeopleTests
     }
 
     [Fact]
-    public void AnAddress_IsOnePersonWhateverTheCaseOfItsAsciiLetters_AndItsOtherLettersAreComparedAsTheyAre()
+    public void AnAddress_IsOnePersonWhateverTheCaseOfItsAsciiLetters_AndItsDomainsOtherLettersAreComparedAsTheyAre()
     {
         var plan = Plan(
             [
                 new(2, "emile@demo.test", "DIR-PV", "", ""),
                 new(3, "EMILE@Demo.Test", "CAI-PV", "", ""),
-                new(4, "élise@demo.test", "DIR-PV", "acting", ""),
-                new(5, "Élise@demo.test", "SC-PV", "", ""),
+                new(4, "elise@élan.test", "DIR-PV", "acting", ""),
+                new(5, "elise@Élan.test", "SC-PV", "", ""),
             ],
             dryRun: true);
 
-        // Emile is one person, given a second primary; élise and Élise are two people to invite, as Identity's query sees them (EmailAddress.Fold).
+        // Emile is one person, given a second primary; the two addresses of elise are two people to invite, as Identity's query sees them (EmailAddress.Fold).
         Assert.Equal([new ImportError(ImportFile.People, 3, ImportColumns.Kind, OrganizationErrors.PrimaryExists.Code)], plan.Errors);
         Assert.Equal(new PeopleCounts(3, 0, 3), plan.People);
     }

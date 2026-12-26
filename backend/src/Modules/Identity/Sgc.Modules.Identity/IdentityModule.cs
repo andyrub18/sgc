@@ -93,7 +93,7 @@ public static class IdentityModule
     /// Registers the users' management, which needs neither the session cookie nor OpenID Connect, so that a test host with its own authentication
     /// runs it too:
     /// <list type="bullet">
-    /// <item>invitations (Phase 1 task D3, ADR-0027), with <c>Identity:InvitationLifetime</c> checked at startup, and the handler that asks
+    /// <item>invitations, by hand and from a people file (Phase 1 tasks D3 and D7, ADR-0027), with <c>Identity:InvitationLifetime</c> checked at startup, and the handler that asks
     /// the identity provider's admin port, which the caller registers, to send the set-up email;</item>
     /// <item>deactivation and reactivation (Phase 1 task D5), and the handler that makes the provider's account follow. They ask the Access module's
     /// <c>IAccessQueries</c>, which <c>AddAccessModule</c> registers, for the tenant's last administrator (ADR-0028);</item>
@@ -126,13 +126,13 @@ public static class IdentityModule
 
     /// <summary>
     /// Maps the users' management under <c>/api/v1/users</c>: <c>POST /invitations</c> and <c>POST /{id}/invitation/resend</c> (Phase 1 task D3),
-    /// <c>POST /{id}/deactivate</c> and <c>POST /{id}/reactivate</c> (D5), <c>GET /</c>, <c>GET /{id}</c> and <c>GET /lookup</c> (D6).
+    /// <c>POST /invitations/import</c> (D7), <c>POST /{id}/deactivate</c> and <c>POST /{id}/reactivate</c> (D5), <c>GET /</c>, <c>GET /{id}</c> and <c>GET /lookup</c> (D6).
     /// </summary>
     internal static IEndpointRouteBuilder MapIdentityUserEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapApiGroup("users")
             .MapListUsers().MapLookUpUsers().MapGetUser()
-            .MapInviteUser().MapResendInvitation()
+            .MapInviteUser().MapImportInvitations().MapResendInvitation()
             .MapDeactivateUser().MapReactivateUser();
         return endpoints;
     }
