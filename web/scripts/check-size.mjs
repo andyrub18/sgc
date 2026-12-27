@@ -21,13 +21,14 @@ export const pages = {
 	organization: [shell, "src/routes/_main/organization/index.tsx"],
 	users: [shell, "src/routes/_main/users/index.tsx"],
 	roles: [shell, "src/routes/_main/roles/index.tsx"],
+	audit: [shell, "src/routes/_main/audit.tsx"],
 };
 
-/** Phase 0's two pages over the budget, which only covered the landing page and the dashboard then (Phase 1's Follow-ups). No new page goes here. */
-export const pagesOverBudget = [
-	"src/routes/_main/audit.tsx",
-	"src/routes/_main/settings.tsx",
-];
+/** Phase 0's page over the budget, which only covered the landing page and the dashboard then: its form is the page. No new page goes here. */
+export const pagesOverBudget = ["src/routes/_main/settings.tsx"];
+
+/** What no page waits for, loaded after it. A plain import of one of them anywhere would bring it back into the pages. */
+export const loadedLater = ["src/api/server-error-messages.ts"];
 
 /**
  * The messages the landing page shows, by the start of their keys: its own, those of its language and theme buttons, the page
@@ -92,6 +93,23 @@ export function unmeasuredRoutes(manifest, pagesToMeasure, exempt) {
 		.map((key) => key.split("?")[0])
 		.filter((file) => file.startsWith("src/routes/_main/"));
 	return [...new Set(routes)].filter((file) => !known.has(file)).sort();
+}
+
+/**
+ * The modules that should load after the pages, and that a page's files hold, or that the build no longer keeps apart.
+ * @param {Parameters<typeof pageFiles>[0]} manifest
+ * @param {Record<string, string[]>} pagesToMeasure
+ * @param {string[]} modules
+ */
+export function loadedTooEarly(manifest, pagesToMeasure, modules) {
+	const files = new Set(
+		Object.values(pagesToMeasure).flatMap(
+			(routeFiles) => pageFiles(manifest, routeFiles).js,
+		),
+	);
+	return modules.filter(
+		(module) => !manifest[module] || files.has(manifest[module].file),
+	);
 }
 
 /**
@@ -194,6 +212,12 @@ function main() {
 			`Pages held to no budget: ${unmeasured.join(", ")}. Add them to pages in scripts/check-size.mjs.`,
 		);
 	}
+	const early = loadedTooEarly(manifest, pages, loadedLater);
+	if (early.length > 0) {
+		console.error(
+			`Loaded with a page instead of after it: ${early.join(", ")}. Find the plain import of it: only a dynamic import() keeps it apart.`,
+		);
+	}
 	const over = results.some((result) => result.over);
 	if (over) {
 		console.error(
@@ -205,7 +229,9 @@ function main() {
 			"The landing page loads messages it doesn't show. Find what it imports that shows them (such as api/error-messages.ts), or a use of `m` other than m.<key>. If it does show them, add them to landingMessages in scripts/check-size.mjs.",
 		);
 	}
-	if (over || foreign.length > 0 || unmeasured.length > 0) process.exit(1);
+	if (over || [foreign, unmeasured, early].some((list) => list.length > 0)) {
+		process.exit(1);
+	}
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();

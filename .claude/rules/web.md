@@ -19,6 +19,7 @@ web/
   src/api/client.ts          openapi-fetch client `api` (X-CSRF header, 401 → /bff/login) and `unwrap()`
   src/api/errors.ts          `ApiError`, read from a ProblemDetails response
   src/api/error-messages.ts  error code → message, `errorMessage(error)`. Never on the landing page, which has its own: `features/session/sign-in-errors.ts`
+  src/api/server-error-messages.ts  the messages of the API's codes, loaded after the page by `load-error-messages.ts`. Never import it
   src/test/                  test helpers: `stubFetch`, `json`, `problem`, `withQueryClient`, `renderApp` (the whole app at a path),
                              `itFollowsTheKeyboard` (the keyboard rules of a dialog)
   src/lib/                   framework-free utilities; `navigate.ts` has `assignLocation()`, the one full-page navigation;
@@ -60,7 +61,10 @@ web/
   Server errors are codes, not text: a problem's `code`, and in a `validation.failed` problem one code per field in `errors` (`ApiError.fieldErrors`).
   Show the message `messages/*.json` keeps for the code, through `errorMessage(error)` or `messageForCode(code)`, never the problem's `detail`.
 - A code's message key is `err_` and the code with its dots as underscores: `tenancy.branding.concurrent_change` → `err_tenancy_branding_concurrent_change`.
-  For a new code, add its message to the three files and its line to the table in `error-messages.ts`; a test checks that both list the same codes.
+  For a new code, add its message to the three files and its line to the table in `server-error-messages.ts`; a test checks that both list the same codes.
+  A code that a form's `schemas.ts` gives itself goes in `error-messages.ts` instead, since it shows with no answer from the API (a test checks).
+  `unwrap()` loads the API's messages before it throws. A page that shows codes from an answer that succeeded (an import's report)
+  awaits `loadErrorMessages()` first, or they show `err_unknown`.
   A code without a message shows `err_unknown`. A code that refuses a sign-in also goes in `features/session/sign-in-errors.ts`, the landing page's table.
 - After any backend endpoint change: `npm run api:gen` and commit `schema.d.ts`.
 
@@ -68,7 +72,7 @@ web/
 
 - Every user-facing string, including `aria-label`, `placeholder`, `title`, toasts and empty states, comes from `m.<key>()`.
 - Always write the key: `m.c_save`, never `m[key]`, nor `m` passed on or renamed. The build puts each message in the files that name it;
-  without a written key, every page loads every message. For a message chosen at runtime, list them in a table (`actionLabels`, `error-messages.ts`).
+  without a written key, every page loads every message. For a message chosen at runtime, list them in a table (`actionLabels`, `server-error-messages.ts`).
   `import { m } from "#/paraglide/messages"` is the one way to import them. `messages.test.ts` checks both,
   and `npm run size` checks that the landing page loads only its own messages (`landingMessages`).
 - Keys follow the existing style `<area>_<name>` (`nav_dashboard`, `c_save`, `audit_col_when`, `settings_saved`).

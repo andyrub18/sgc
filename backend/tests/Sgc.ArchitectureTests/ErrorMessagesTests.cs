@@ -10,7 +10,7 @@ namespace Sgc.ArchitectureTests;
 /// <summary>
 /// Every code the API can answer with has a message in each of the web app's languages (Phase 0 task G8). Users see the message that
 /// <c>web/messages/{fr,ht,en}.json</c> keeps for a problem's code, never its English <c>detail</c> (C4). A code's key is <c>err_</c>
-/// and the code with its dots as underscores (G3, <c>web/src/api/error-messages.ts</c>).
+/// and the code with its dots as underscores (G3, <c>web/src/api/server-error-messages.ts</c>).
 /// </summary>
 /// <remarks>
 /// The codes come from the SGC assemblies: every <c>static readonly <see cref="Error"/></c> field, wherever it is
@@ -84,7 +84,7 @@ public sealed class ErrorMessagesTests
         Assert.True(
             missing.Count == 0,
             $"web/messages/{locale}.json has no message for these codes. Add each to fr.json, ht.json and en.json, " +
-            "and its line to web/src/api/error-messages.ts:" + Environment.NewLine + string.Join(Environment.NewLine, missing));
+            "and its line to web/src/api/server-error-messages.ts:" + Environment.NewLine + string.Join(Environment.NewLine, missing));
     }
 
     [Theory]

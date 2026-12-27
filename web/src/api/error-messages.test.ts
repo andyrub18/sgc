@@ -1,17 +1,26 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { baseLocale, overwriteGetLocale } from "#/paraglide/runtime";
 import en from "../../messages/en.json";
 import fr from "../../messages/fr.json";
 import ht from "../../messages/ht.json";
 import {
-	codesWithMessages,
+	clientErrorCodes,
 	errorMessage,
 	messageForCode,
 	messageKey,
 } from "./error-messages";
 import { ApiError } from "./errors";
+import { serverErrorMessages } from "./server-error-messages";
 
 const files: Record<string, Record<string, string>> = { fr, en, ht };
+
+const codesWithMessages = [...clientErrorCodes, ...serverErrorMessages.keys()];
+
+// Not `new URL(…, import.meta.url)`: Vite turns that into the URL it serves the file at.
+const src = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 describe("error messages", () => {
 	afterEach(() => overwriteGetLocale(() => baseLocale));
@@ -51,6 +60,22 @@ describe("error messages", () => {
 		}
 		expect(messageForCode("documents.version.not_editable")).toBe(
 			files[locale].err_unknown,
+		);
+	});
+
+	it("have, with the page, the message of each code that a form gives itself", () => {
+		const schemas = readdirSync(src, { recursive: true, encoding: "utf8" })
+			.filter((file) => path.basename(file) === "schemas.ts")
+			.map((file) => readFileSync(path.join(src, file), "utf8"));
+		const codes = schemas.flatMap((source) =>
+			[...source.matchAll(/"([a-z_]+(?:\.[a-z0-9_]+)+)"/g)].map(
+				([, code]) => code,
+			),
+		);
+
+		expect(codes).toContain("validation.required");
+		expect(codes.filter((code) => !clientErrorCodes.includes(code))).toEqual(
+			[],
 		);
 	});
 
