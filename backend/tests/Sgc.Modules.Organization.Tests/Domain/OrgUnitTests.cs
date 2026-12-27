@@ -64,6 +64,20 @@ public sealed class OrgUnitTests
     }
 
     [Fact]
+    public void Create_OnTheLastLevel_IsFine_AndUnderIt_ReturnsTooDeep()
+    {
+        // The messages of the code name the limit: change them with it.
+        Assert.Equal(20, OrgUnit.MaxDepth);
+        Assert.Contains(" 20 ", OrganizationErrors.TooDeep.Description, StringComparison.Ordinal);
+        var last = Chain(OrgUnit.MaxDepth)[^1];
+
+        var result = OrgUnit.Create(last, "TROP", "Trop bas", "Équipe", codeTaken: false, _admin, _at);
+
+        Assert.Equal(20, last.Path.Depth);
+        Assert.Equal(OrganizationErrors.TooDeep, result.Error);
+    }
+
+    [Fact]
     public void Create_WithATakenCode_ReturnsCodeTaken()
     {
         var result = OrgUnit.Create(null, "DG", "Direction générale", "Direction", codeTaken: true, _admin, _at);
@@ -169,7 +183,7 @@ public sealed class OrgUnitTests
         var finance = Created(null, "FIN", "Finances", "Direction");
         var payroll = Fresh(Created(hr, "PAIE", "Paie", "Service"));
 
-        var result = payroll.MoveUnder(finance, hr, _admin, _at);
+        var result = payroll.MoveUnder(finance, hr, levelsBelow: 0, _admin, _at);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(finance.Id, payroll.ParentId);
@@ -185,7 +199,7 @@ public sealed class OrgUnitTests
         var hr = Created(null, "RH", "Capital humain", "Direction");
         var payroll = Fresh(Created(hr, "PAIE", "Paie", "Service"));
 
-        Assert.True(payroll.MoveUnder(null, hr, _admin, _at).IsSuccess);
+        Assert.True(payroll.MoveUnder(null, hr, levelsBelow: 0, _admin, _at).IsSuccess);
 
         Assert.Null(payroll.ParentId);
         Assert.Equal(OrgUnitPath.Root(payroll.Id), payroll.Path);
@@ -199,7 +213,7 @@ public sealed class OrgUnitTests
         var hr = Fresh(Created(null, "RH", "Capital humain", "Direction"));
         var group = Created(null, "GRP", "Groupe", "Holding");
 
-        Assert.True(hr.MoveUnder(group, null, _admin, _at).IsSuccess);
+        Assert.True(hr.MoveUnder(group, null, levelsBelow: 0, _admin, _at).IsSuccess);
 
         var moved = Assert.IsType<OrgUnitMoved>(Assert.Single(Events(hr)));
         Assert.Equal(((OrgUnitReference?)null, group.Reference()), (moved.Before, moved.After));
@@ -212,8 +226,8 @@ public sealed class OrgUnitTests
         var payroll = Fresh(Created(hr, "PAIE", "Paie", "Service"));
         var top = Fresh(Created(null, "FIN", "Finances", "Direction"));
 
-        Assert.True(payroll.MoveUnder(hr, hr, _admin, _at).IsSuccess);
-        Assert.True(top.MoveUnder(null, null, _admin, _at).IsSuccess);
+        Assert.True(payroll.MoveUnder(hr, hr, levelsBelow: 0, _admin, _at).IsSuccess);
+        Assert.True(top.MoveUnder(null, null, levelsBelow: 0, _admin, _at).IsSuccess);
 
         Assert.Empty(Events(payroll));
         Assert.Empty(Events(top));
@@ -227,9 +241,9 @@ public sealed class OrgUnitTests
         var payroll = Created(hr, "PAIE", "Paie", "Service");
         var team = Created(payroll, "PAIE-1", "Équipe 1", "Équipe");
 
-        Assert.Equal(OrganizationErrors.MoveIntoOwnSubtree, hr.MoveUnder(hr, null, _admin, _at).Error);
-        Assert.Equal(OrganizationErrors.MoveIntoOwnSubtree, hr.MoveUnder(payroll, null, _admin, _at).Error);
-        Assert.Equal(OrganizationErrors.MoveIntoOwnSubtree, hr.MoveUnder(team, null, _admin, _at).Error);
+        Assert.Equal(OrganizationErrors.MoveIntoOwnSubtree, hr.MoveUnder(hr, null, levelsBelow: 0, _admin, _at).Error);
+        Assert.Equal(OrganizationErrors.MoveIntoOwnSubtree, hr.MoveUnder(payroll, null, levelsBelow: 0, _admin, _at).Error);
+        Assert.Equal(OrganizationErrors.MoveIntoOwnSubtree, hr.MoveUnder(team, null, levelsBelow: 0, _admin, _at).Error);
         Assert.Null(hr.ParentId);
         Assert.Empty(Events(hr));
     }
@@ -240,7 +254,7 @@ public sealed class OrgUnitTests
         var hr = Fresh(Created(null, "RH", "Capital humain", "Direction"));
         var old = Archived(Created(null, "OLD", "Ancienne direction", "Direction"));
 
-        Assert.Equal(OrganizationErrors.ParentArchived, hr.MoveUnder(old, null, _admin, _at).Error);
+        Assert.Equal(OrganizationErrors.ParentArchived, hr.MoveUnder(old, null, levelsBelow: 0, _admin, _at).Error);
         Assert.Empty(Events(hr));
     }
 
@@ -250,7 +264,7 @@ public sealed class OrgUnitTests
         var hr = Fresh(Archived(Created(null, "RH", "Capital humain", "Direction")));
         var group = Created(null, "GRP", "Groupe", "Holding");
 
-        Assert.Equal(OrganizationErrors.UnitArchived, hr.MoveUnder(group, null, _admin, _at).Error);
+        Assert.Equal(OrganizationErrors.UnitArchived, hr.MoveUnder(group, null, levelsBelow: 0, _admin, _at).Error);
         Assert.Empty(Events(hr));
     }
 
@@ -262,8 +276,35 @@ public sealed class OrgUnitTests
         var finance = Created(null, "FIN", "Finances", "Direction");
         var payroll = Created(hr, "PAIE", "Paie", "Service");
 
-        Assert.Throws<ArgumentException>(() => payroll.MoveUnder(null, finance, _admin, _at));
-        Assert.Throws<ArgumentException>(() => payroll.MoveUnder(finance, null, _admin, _at));
+        Assert.Throws<ArgumentException>(() => payroll.MoveUnder(null, finance, levelsBelow: 0, _admin, _at));
+        Assert.Throws<ArgumentException>(() => payroll.MoveUnder(finance, null, levelsBelow: 0, _admin, _at));
+    }
+
+    [Theory]
+    [InlineData(19, 0, true)]
+    [InlineData(20, 0, false)]
+    [InlineData(17, 2, true)] // the unit on the 18th level, its lowest sub-units on the 20th
+    [InlineData(18, 2, false)]
+    public void MoveUnder_CountsTheLevelsOfItsSubUnits_AndPastTheLastReturnsTooDeep(int parentLevel, int levelsBelow, bool fits)
+    {
+        var hr = Fresh(Created(null, "RH", "Capital humain", "Direction"));
+        var path = hr.Path;
+        var parent = Chain(parentLevel)[^1];
+
+        var result = hr.MoveUnder(parent, null, levelsBelow, _admin, _at);
+
+        if (fits)
+        {
+            Assert.True(result.IsSuccess);
+            Assert.Equal(parent.Path.Child(hr.Id), hr.Path);
+            Assert.Single(Events(hr));
+        }
+        else
+        {
+            Assert.Equal(OrganizationErrors.TooDeep, result.Error);
+            Assert.Equal((null, path), (hr.ParentId, hr.Path));
+            Assert.Empty(Events(hr));
+        }
     }
 
     // FollowParent (the import, B7)
@@ -274,7 +315,7 @@ public sealed class OrgUnitTests
         var hr = Created(null, "RH", "Capital humain", "Direction");
         var finance = Created(null, "FIN", "Finances", "Direction");
         var payroll = Fresh(Created(hr, "PAIE", "Paie", "Service"));
-        Assert.True(hr.MoveUnder(finance, null, _admin, _at).IsSuccess);
+        Assert.True(hr.MoveUnder(finance, null, levelsBelow: 0, _admin, _at).IsSuccess);
 
         Assert.True(payroll.FollowParent(hr));
 
@@ -299,7 +340,7 @@ public sealed class OrgUnitTests
         var hr = Created(null, "RH", "Capital humain", "Direction");
         var finance = Created(null, "FIN", "Finances", "Direction");
         var old = Archived(Created(hr, "OLD", "Ancien service", "Service"));
-        Assert.True(hr.MoveUnder(finance, null, _admin, _at).IsSuccess);
+        Assert.True(hr.MoveUnder(finance, null, levelsBelow: 0, _admin, _at).IsSuccess);
 
         Assert.True(old.FollowParent(hr));
         Assert.Equal(hr.Path.Child(old.Id), old.Path);
@@ -468,6 +509,18 @@ public sealed class OrgUnitTests
 
     private OrgUnit Created(OrgUnit? parent, string code, string name, string type) =>
         OrgUnit.Create(parent, code, name, type, codeTaken: false, _admin, _at).Value;
+
+    // Units each under the one before, from the top.
+    private List<OrgUnit> Chain(int levels)
+    {
+        var units = new List<OrgUnit>();
+        for (var level = 1; level <= levels; level++)
+        {
+            units.Add(Created(units.LastOrDefault(), $"N{level}", $"Niveau {level}", "Direction"));
+        }
+
+        return units;
+    }
 
     private Position PositionIn(OrgUnit unit, string code, string title) =>
         Position.Create(unit, code, title, null, codeTaken: false, _admin, _at).Value;

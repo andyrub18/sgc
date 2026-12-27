@@ -231,6 +231,86 @@ public sealed class OrgChartImportPlanTests
     }
 
     [Fact]
+    public void RowsPastTheLastLevel_AreEachReported_AndAChainOfTwentyIsApplied()
+    {
+        var tooDeep = Plan(Chain(22));
+
+        Assert.Equal(
+            [
+                new ImportError(ImportFile.Units, 22, ImportColumns.ParentCode, OrganizationErrors.TooDeep.Code),
+                new ImportError(ImportFile.Units, 23, ImportColumns.ParentCode, OrganizationErrors.TooDeep.Code),
+            ],
+            tooDeep.Errors);
+        Assert.Equal(new ImportCounts(20, 0, 0), tooDeep.Units);
+
+        Apply(Plan(Chain(20)));
+        Assert.Equal(20, UnitCoded("U19").Path.Depth);
+    }
+
+    [Fact]
+    public void AMoveThatTakesSubUnitsTheFileLeavesOutPastTheLastLevel_IsReportedOnce_OnItsRow()
+    {
+        var low = Below(null, "N", 18)[^1];
+        var hr = Unit("RH");
+        Below(hr, "RH", 4);
+
+        // RH fits on the 19th level. Its sub-units go down to the 23rd.
+        var plan = Plan([new(2, "RH", "RH", "Direction", low.Code)]);
+
+        Assert.Equal([new ImportError(ImportFile.Units, 2, ImportColumns.ParentCode, OrganizationErrors.TooDeep.Code)], plan.Errors);
+    }
+
+    [Fact]
+    public void AnArchivedSubUnitPastTheLastLevel_CountsToo()
+    {
+        var low = Below(null, "N", 19)[^1];
+        var hr = Unit("RH");
+        var old = Unit("OLD", parent: hr);
+        Assert.True(old.Archive(hasActiveSubUnit: false, hasActivePosition: false, _admin, _at).IsSuccess);
+        Fresh(old);
+
+        var plan = Plan([new(2, "RH", "RH", "Direction", low.Code)]);
+
+        Assert.Equal([new ImportError(ImportFile.Units, 2, ImportColumns.ParentCode, OrganizationErrors.TooDeep.Code)], plan.Errors);
+    }
+
+    [Fact]
+    public void AUnitPastTheLastLevel_WithoutARow_IsReportedOnTheClosestRowAboveIt()
+    {
+        var low = Below(null, "N", 18)[^1];
+        var hr = Unit("RH");
+        var payroll = Unit("PAIE", parent: hr);
+        Unit("PAIE-1", parent: payroll);
+
+        // RH on the 19th level and PAIE on the 20th fit: only PAIE-1 doesn't, and PAIE's row is the closest.
+        var plan = Plan([new(2, "RH", "RH", "Direction", low.Code), new(3, "PAIE", "PAIE", "Direction", "RH")]);
+
+        Assert.Equal([new ImportError(ImportFile.Units, 3, ImportColumns.ParentCode, OrganizationErrors.TooDeep.Code)], plan.Errors);
+    }
+
+    [Fact]
+    public void SubUnitsThatAnotherRowTakesAway_DontCount()
+    {
+        var low = Below(null, "N", 19)[^1];
+        var hr = Unit("RH");
+        var payroll = Unit("PAIE", parent: hr);
+
+        // RH goes to the 20th level, once PAIE has left it for the top.
+        Apply(Plan([new(2, "RH", "RH", "Direction", low.Code), new(3, "PAIE", "PAIE", "Direction", "")]));
+
+        Assert.Equal((20, 1), (hr.Path.Depth, payroll.Path.Depth));
+    }
+
+    [Fact]
+    public void AUnitUnderALoop_HasNoLevel_SoOnlyTheLoopIsReported()
+    {
+        var plan = Plan([new(2, "A", "A", "T", "B"), new(3, "B", "B", "T", "A"), new(4, "C", "C", "T", "A")]);
+
+        Assert.Equal([2, 3], plan.Errors.Select(error => error.Line));
+        Assert.All(plan.Errors, error => Assert.Equal(OrganizationErrors.ImportParentCycle, error.Code));
+    }
+
+    [Fact]
     public void AMoveThatAnotherRowUndoes_IsNoLoop()
     {
         var hr = Unit("RH");
@@ -561,14 +641,32 @@ public sealed class OrgChartImportPlanTests
         Assert.Equal(5_000, looping.Errors.Count);
         Assert.All(looping.Errors, error => Assert.Equal(OrganizationErrors.ImportParentCycle, error.Code));
 
-        // A chain applied parents first. Not 5,000 deep: each path holds every id above it.
-        var chain = Plan(Chain(1_000));
-        Assert.Empty(chain.Errors);
-        Apply(chain);
-        Assert.Equal(1_000, UnitCoded("U999").Path.Depth);
+        // Without the loop, all but the first levels are past the last one.
+        var chain = Plan(Chain(5_000));
+        Assert.Equal(5_000 - OrgUnit.MaxDepth, chain.Errors.Count);
+        Assert.All(chain.Errors, error => Assert.Equal(OrganizationErrors.TooDeep.Code, error.Code));
 
-        static List<UnitRow> Chain(int length) =>
-            [.. Enumerable.Range(0, length).Select(i => new UnitRow(i + 2, $"U{i}", $"U{i}", "T", i == 0 ? "" : $"U{i - 1}"))];
+        // Reporting lines have no last level: a chain of them is applied, managers first.
+        Apply(Plan(
+            Chain(1),
+            [.. Enumerable.Range(0, 1_000).Select(i => new PositionRow(i + 2, $"P{i}", $"P{i}", "U0", i == 0 ? "" : $"P{i - 1}", ""))]));
+        Assert.Equal(PositionCoded("P998").Id, PositionCoded("P999").ReportsToId);
+    }
+
+    // A units file whose rows are each under the one before: U0 on line 2, at the top.
+    private static List<UnitRow> Chain(int length) =>
+        [.. Enumerable.Range(0, length).Select(i => new UnitRow(i + 2, $"U{i}", $"U{i}", "T", i == 0 ? "" : $"U{i - 1}"))];
+
+    // The tenant's own units, each under the one before, from <code>-1 under top.
+    private List<OrgUnit> Below(OrgUnit? top, string code, int levels)
+    {
+        var units = new List<OrgUnit>();
+        for (var level = 1; level <= levels; level++)
+        {
+            units.Add(Unit($"{code}-{level}", units.LastOrDefault() ?? top));
+        }
+
+        return units;
     }
 
     private OrgChartImportPlan Plan(IReadOnlyList<UnitRow>? units, IReadOnlyList<PositionRow>? positions = null) =>

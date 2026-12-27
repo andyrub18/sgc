@@ -72,6 +72,7 @@
   "err_organization_unit_parent_archived": "Inite paran ou chwazi a achive. Chwazi yon inite ki aktif.",
   "err_organization_unit_archived": "Inite sa a achive : ou pa ka chanje l ni deplase l ankò.",
   "err_organization_unit_move_into_own_subtree": "Ou pa ka deplase yon inite anba tèt li ni anba youn nan sou-inite li yo.",
+  "err_organization_unit_too_deep": "Òganigram nan gen 20 nivo pou pi plis. Inite sa a oswa youn nan sou-inite li yo, menm si l achive, t ap depase sa : mete l anba yon inite ki pi wo.",
   "err_organization_unit_not_empty": "Inite sa a toujou gen sou-inite ki aktif. Achive yo oswa deplase yo anvan sa.",
   "err_organization_unit_has_positions": "Inite sa a toujou gen pòs ki aktif. Achive yo oswa deplase yo anvan sa.",
   "err_organization_unit_head_outside_unit": "Pòs chèf yon inite dwe youn nan pwòp pòs inite a.",

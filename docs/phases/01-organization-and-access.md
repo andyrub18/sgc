@@ -912,11 +912,11 @@ Items discovered during Phase 1 that belong to later phases.
   passes `AccentColorRule.IsWellFormed`: `PUT /api/v1/tenant/branding` then fails with a 500 when the 8 characters reach the `varchar(7)` column,
   instead of a 400. The same pattern is in `Tenant`'s slug, `ListAuditEntries`' instant and cursor, `Error.IsValidCode`, the permission names,
   the schema names and the API group names. Anchor them with `\z`, as `OrgTextRules.IsValidCode` does, in a `fix/` branch (found with B2).
-- **Fix: a maximum depth of 20 levels for the org tree** (project owner, 2026-12-27), in a branch of its own. Nothing limits it today, and the GiST index on `org_units.path` fails with `stack depth limit exceeded`
-  from about 55 levels (32-character labels, Postgres 18): creating or moving a unit that deep is a 500. Real org charts are far shallower,
-  but a hand-made chain or B7's import could reach it. Create and move will refuse past the limit with a 409,
-  a move checking its subtree's deepest unit under the structure lock (found with B2). The import's dry run reports no error for such a chain,
-  and its commit then fails with a 500: the plan will check the limit too, as a row error (found with B7).
+- **Done (2026-12-27): a maximum depth for the org tree.** Nothing limited it, and the GiST index on `org_units.path` fails with `stack depth limit exceeded`
+  from about 55 levels (32-character labels, Postgres 18): creating, moving or importing a unit that deep was a 500. The project owner set the limit at
+  20 levels, the top one included (`OrgUnit.MaxDepth`): past it, a create and a move get 409 `organization.unit.too_deep`. A move counts the unit's whole
+  subtree, archived units included, since they move with it. The import's dry run reports the same code on the row of each unit that would be too deep,
+  or on the closest row above it when the file leaves the unit out (found with B2 and B7).
 - **Done (2026-12-14): request properties that are required.** A body that left out a nullable property bound it as `null`, so `{}` moved a unit
   to the top or cleared a head. The owner decided that a missing required property is a 400: `.WithRequestValidation()` now gives it
   `validation.required`, with the other fields' errors, for the members the OpenAPI document lists as required (`.claude/rules/backend.md`;

@@ -19,7 +19,7 @@ namespace Sgc.Modules.Organization.Features.Import;
 /// </para>
 /// <para>
 /// The plan checks what the domain would refuse, against the units and positions as the files would leave them, so that applying never meets
-/// a refusal: an unknown unit or position, a code twice in a file, a loop of parents or reporting lines, two heads for one unit.
+/// a refusal: an unknown unit or position, a code twice in a file, a loop of parents or reporting lines, a tree with too many levels, two heads for one unit.
 /// Each row gets every error it has, so that one report lists them all. A row's code that isn't valid, or that an earlier row has, leaves the row out
 /// of the plan; any other row stays in, so that rows naming it get no error of their own.
 /// </para>
@@ -171,7 +171,8 @@ internal sealed partial class OrgChartImportPlan
             // Parents come first, so a parent already has its final path, which the unit takes, by a move or by following it.
             if (node.Parent != node.CurrentParent)
             {
-                Applied(unit.MoveUnder(node.Parent?.Entity, node.CurrentParent?.Entity, importedBy, importedAt));
+                // Its sub-units follow later in this loop, or leave it: the plan checked how deep each unit ends up.
+                Applied(unit.MoveUnder(node.Parent?.Entity, node.CurrentParent?.Entity, levelsBelow: 0, importedBy, importedAt));
             }
             else
             {
@@ -328,9 +329,17 @@ internal sealed partial class OrgChartImportPlan
         }
 
         // The tenant's tree has no loop, so a loop goes through a row: each of its rows gets the error.
-        foreach (var node in OnLoops(_units, node => node.Parent).Where(node => node.Row is not null))
+        var onLoops = OnLoops(_units, node => node.Parent);
+        foreach (var node in onLoops.Where(node => node.Row is not null))
         {
             node.HasError |= Fail(ImportFile.Units, node.Row!.Line, ImportColumns.ParentCode, OrganizationErrors.ImportParentCycle);
+        }
+
+        // A unit past the last level is reported once, on its row, or on the closest row above it when the file leaves it out: that row, or one above, moves it.
+        var tooDeep = _units.Where(node => IsTooDeep(node, onLoops)).Select(ClosestRow).OfType<UnitNode>().Distinct().ToList();
+        foreach (var node in tooDeep)
+        {
+            node.HasError |= Fail(ImportFile.Units, node.Row!.Line, ImportColumns.ParentCode, OrganizationErrors.TooDeep.Code);
         }
 
         return (file, active, byId);
@@ -529,6 +538,38 @@ internal sealed partial class OrgChartImportPlan
         }
 
         return new ImportCounts(created, updated, unchanged);
+    }
+
+    // Whether the files would leave the unit past the tree's last level. A loop has no top to count from, and its rows have their own error.
+    private static bool IsTooDeep(UnitNode unit, HashSet<UnitNode> onLoops)
+    {
+        var level = 0;
+        for (UnitNode? node = unit; node is not null; node = node.Parent)
+        {
+            if (onLoops.Contains(node))
+            {
+                return false;
+            }
+
+            if (++level > OrgUnit.MaxDepth)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The unit itself when the file has a row for it, else the closest unit above it that has one. The tenant's own tree has no loop, so the walk ends.
+    private static UnitNode? ClosestRow(UnitNode unit)
+    {
+        var node = unit;
+        while (node is { Row: null })
+        {
+            node = node.Parent;
+        }
+
+        return node;
     }
 
     // The nodes on a loop of next(…). Each walk goes up until it meets a node seen before: on this walk, it closed a loop.

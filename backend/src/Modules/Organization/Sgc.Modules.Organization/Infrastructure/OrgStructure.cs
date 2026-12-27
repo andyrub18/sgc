@@ -120,6 +120,22 @@ internal static class OrgStructure
     }
 
     /// <summary>
+    /// How many levels of sub-units the unit at <paramref name="unit"/> has under it, archived ones included: 0 without any.
+    /// What a move checks against <see cref="OrgUnit.MaxDepth"/>, under the structure lock.
+    /// </summary>
+    /// <param name="db">The module's context.</param>
+    /// <param name="tenant">The tenant, matched as well as row-level security matches it: the statement bypasses EF Core's query filter.</param>
+    /// <param name="unit">The unit's stored path.</param>
+    /// <param name="ct">Cancels the query.</param>
+    public static Task<int> LevelsBelowAsync(this OrganizationDbContext db, TenantId tenant, OrgUnitPath unit, CancellationToken ct) =>
+        db.Database.SqlQuery<int>(
+            $"""
+            SELECT max(nlevel(path)) - nlevel({unit.Value}::ltree) AS "Value"
+            FROM organization.org_units
+            WHERE tenant_id = {tenant.Value} AND path <@ {unit.Value}::ltree
+            """).SingleAsync(ct);
+
+    /// <summary>
     /// Rewrites the paths of the subtree at <paramref name="from"/>, the unit itself included, so that it hangs at <paramref name="to"/>:
     /// one statement, whatever the subtree's size. Run it in the transaction that saves the move: saving the unit's own new path bumps the authz version
     /// (<see cref="AuthzVersioning"/>), which this statement doesn't.

@@ -72,6 +72,7 @@
   "err_organization_unit_parent_archived": "L'unité parente choisie est archivée. Choisissez une unité active.",
   "err_organization_unit_archived": "Cette unité est archivée : elle ne peut plus être modifiée ni déplacée.",
   "err_organization_unit_move_into_own_subtree": "Une unité ne peut pas être déplacée sous elle-même ni sous l'une de ses sous-unités.",
+  "err_organization_unit_too_deep": "L'organigramme compte au plus 20 niveaux. Cette unité ou l'une de ses sous-unités, même archivée, irait au-delà : rattachez-la à une unité plus haute.",
   "err_organization_unit_not_empty": "Cette unité a encore des sous-unités actives. Archivez-les ou déplacez-les d'abord.",
   "err_organization_unit_has_positions": "Cette unité a encore des postes actifs. Archivez-les ou déplacez-les d'abord.",
   "err_organization_unit_head_outside_unit": "Le poste responsable d'une unité doit être l'un de ses propres postes.",
