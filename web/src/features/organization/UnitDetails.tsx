@@ -1,22 +1,24 @@
 import { useQuery } from "@tanstack/react-query";
-import type { RefObject } from "react";
-import Avatar from "#/components/Avatar";
+import { Link } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
+import type { RefCallback } from "react";
 import Badge from "#/components/Badge";
+import Button from "#/components/Button";
 import ErrorNotice from "#/components/ErrorNotice";
 import Skeleton from "#/components/Skeleton";
-import { initials } from "#/lib/initials";
 import { ancestors } from "#/lib/tree";
 import { m } from "#/paraglide/messages";
-import { type OrgUnitTree, type UnitPosition, unitQuery } from "./queries";
+import type { OrgAction } from "./actions";
+import { Holder } from "./Holder";
+import { type OrgUnitDetails, type OrgUnitTree, unitQuery } from "./queries";
 import { UnitActions } from "./UnitActions";
 import { UnitLinks, UnitPath } from "./UnitLinks";
-import type { UnitAction } from "./unit-actions";
 
 type UnitDetailsProps = {
 	unitId: string;
 	tree: OrgUnitTree;
-	heading: RefObject<HTMLHeadingElement | null>;
-	onAction: (action: UnitAction) => void;
+	heading: RefCallback<HTMLHeadingElement>;
+	onAction: (action: OrgAction) => void;
 };
 
 /**
@@ -35,6 +37,7 @@ export function UnitDetails({
 	const unit = active ?? details.data;
 	const parent = units.find(({ id }) => id === unit?.parentId);
 	const hasSubUnits = units.some(({ parentId }) => parentId === unitId);
+	const managed = active?.canManageStructure ? active : undefined;
 
 	return (
 		<div className="grid gap-6">
@@ -61,28 +64,40 @@ export function UnitDetails({
 						<p className="mt-1 text-sm text-muted">
 							{unit.type} · <span className="font-mono">{unit.code}</span>
 						</p>
-						<dl className="mt-3 flex flex-wrap gap-x-2 text-sm">
-							<dt className="text-muted">{m.organization_head()}</dt>
-							<dd className="font-semibold text-text-col">
-								{unit.head?.title ?? m.organization_noHead()}
-							</dd>
-						</dl>
+						<div className="mt-1 flex min-h-11 flex-wrap items-center gap-x-4 text-sm">
+							<dl className="flex flex-wrap gap-x-2">
+								<dt className="text-muted">{m.organization_head()}</dt>
+								<dd className="min-w-0 wrap-anywhere font-semibold text-text-col">
+									{unit.head?.title ?? m.organization_none()}
+								</dd>
+							</dl>
+							{/* The dialog lists the unit's positions: there are some, and they're here. */}
+							{managed && details.data && details.data.positions.length > 0 && (
+								<button
+									type="button"
+									onClick={() =>
+										onAction({ kind: "chooseHead", unit: managed })
+									}
+									className="min-h-11 cursor-pointer rounded-lg font-semibold text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-accent-text"
+								>
+									{m.organization_chooseHead()}
+								</button>
+							)}
+						</div>
 					</>
 				)}
 				{active && (
-					<UnitActions
-						key={active.id}
-						unit={active}
-						tree={tree}
-						onAction={onAction}
-					/>
+					<UnitActions unit={active} tree={tree} onAction={onAction} />
 				)}
 			</div>
 
 			{details.data ? (
 				<Positions
-					positions={details.data.positions}
-					headId={details.data.head?.id}
+					unit={details.data}
+					onAdd={
+						managed &&
+						(() => onAction({ kind: "createPosition", unit: managed }))
+					}
 				/>
 			) : details.isError ? (
 				<ErrorNotice
@@ -113,17 +128,29 @@ export function UnitDetails({
 }
 
 type PositionsProps = {
-	positions: readonly UnitPosition[];
-	/** The position that heads the unit. */
-	headId: string | undefined;
+	unit: OrgUnitDetails;
+	/** Adds a position, for whoever may. */
+	onAdd: (() => void) | undefined;
 };
 
-function Positions({ positions, headId }: PositionsProps) {
+function Positions({ unit: { id, head, positions }, onAdd }: PositionsProps) {
 	return (
 		<section aria-labelledby="org-positions">
-			<h3 id="org-positions" className="mb-2 text-sm font-bold text-text-col">
-				{m.organization_positions()}
-			</h3>
+			<div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+				<h3 id="org-positions" className="text-sm font-bold text-text-col">
+					{m.organization_positions()}
+				</h3>
+				{onAdd && (
+					<Button
+						v="outline"
+						className="min-h-11"
+						icon={<Plus size={16} aria-hidden="true" />}
+						onClick={onAdd}
+					>
+						{m.organization_addPosition()}
+					</Button>
+				)}
+			</div>
 			{positions.length === 0 ? (
 				<p className="text-sm text-muted">{m.organization_noPositions()}</p>
 			) : (
@@ -131,17 +158,22 @@ function Positions({ positions, headId }: PositionsProps) {
 					{positions.map((position) => (
 						<li
 							key={position.id}
-							className="grid gap-2 px-4 py-3 sm:grid-cols-2"
+							className="relative grid gap-2 px-4 py-3 sm:grid-cols-2"
 						>
 							<div className="min-w-0">
-								<p className="wrap-anywhere text-sm font-semibold text-text-col">
+								{/* The link covers the row: a target large enough for a finger. */}
+								<Link
+									to="/organization"
+									search={{ unit: id, position: position.id }}
+									className="wrap-anywhere text-sm font-semibold text-accent-text outline-none after:absolute after:inset-0 after:rounded-xl hover:underline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent-text"
+								>
 									{position.title}
-								</p>
+								</Link>
 								<div className="mt-0.5 flex flex-wrap items-center gap-2">
 									<span className="font-mono text-xs text-muted">
 										{position.code}
 									</span>
-									{position.id === headId && (
+									{position.id === head?.id && (
 										<Badge>{m.organization_head()}</Badge>
 									)}
 								</div>
@@ -152,24 +184,9 @@ function Positions({ positions, headId }: PositionsProps) {
 								</div>
 							) : (
 								<ul className="grid min-w-0 list-none gap-2">
-									{position.holders.map(({ assignmentId, user, kind }) => (
-										<li key={assignmentId} className="flex items-center gap-2">
-											<span aria-hidden="true">
-												<Avatar av={initials(user.displayName)} sz={28} />
-											</span>
-											<div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-text-col">
-												<span className="min-w-0 wrap-anywhere">
-													{user.displayName}
-												</span>
-												{kind === "acting" && (
-													<Badge>{m.organization_acting()}</Badge>
-												)}
-												{user.isDeactivated && (
-													<Badge tone="red">
-														{m.organization_deactivated()}
-													</Badge>
-												)}
-											</div>
+									{position.holders.map((holder) => (
+										<li key={holder.assignmentId}>
+											<Holder holder={holder} />
 										</li>
 									))}
 								</ul>

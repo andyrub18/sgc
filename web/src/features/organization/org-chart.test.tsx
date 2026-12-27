@@ -202,7 +202,7 @@ describe("the org chart", () => {
 		renderApp("/organization?unit=res");
 
 		await screen.findByText(fr.organization_noPositions, {}, slow);
-		screen.getByText(fr.organization_noHead);
+		screen.getByText(fr.organization_none);
 	});
 
 	it("shows what the tree knows of a unit while its positions load", async () => {
@@ -290,8 +290,11 @@ describe("the org chart", () => {
 });
 
 describe("the org chart of a small screen", () => {
-	/** The links of the page itself, without the shell's. */
-	const levelLinks = () => linkNames(screen.getByRole("main"));
+	/** The links of the page itself to units, without the shell's. */
+	const levelLinks = () =>
+		linkNames(screen.getByRole("main")).filter(
+			(name) => !petionVille.some(({ title }) => title === name),
+		);
 
 	it("goes down one level at a time, and back up by the path", async () => {
 		serve();

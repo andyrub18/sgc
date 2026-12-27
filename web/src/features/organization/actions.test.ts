@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { unit } from "#/test/org-chart";
+import { destinations, positionDestinations } from "./actions";
 import type { OrgUnitTree } from "./queries";
-import { destinations } from "./unit-actions";
 
 /**
  * head ─ network ─┬ petion ─ counter     other
@@ -82,5 +82,15 @@ describe("destinations", () => {
 		["the top level, where it is", "other", chart(all)],
 	])("gives nothing without the permission on %s", (_, id, tree) => {
 		expect(from(id, tree)).toEqual([]);
+	});
+});
+
+describe("positionDestinations", () => {
+	it("gives the units that the user may change, never the top level", () => {
+		const { unitIds, topLevel } = positionDestinations(
+			chart(["petion", "counter"], true),
+		);
+		expect([...unitIds]).toEqual(["counter", "petion"]);
+		expect(topLevel).toBe(false);
 	});
 });

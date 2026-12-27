@@ -9,7 +9,17 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Permission, permissions } from "#/features/session/permissions";
 import { currentUrl, renderApp } from "#/test/app";
-import { itFollowsTheKeyboard } from "#/test/dialog";
+import {
+	choose,
+	description,
+	dialogClosed,
+	field,
+	itFollowsTheKeyboard,
+	openDialog,
+	picker,
+	submit,
+	type,
+} from "#/test/dialog";
 import { json, problem, type SentRequest, stubFetch } from "#/test/fetch";
 import { signedIn, unit } from "#/test/org-chart";
 import fr from "../../../messages/fr.json";
@@ -115,35 +125,12 @@ const slow = { timeout: 5000 };
 const unitHeading = (name: string) =>
 	screen.findByRole("heading", { level: 2, name }, slow);
 const button = (name: string) => screen.getByRole("button", { name });
-const field = (name: string) => screen.getByLabelText<HTMLInputElement>(name);
-const type = (name: string, value: string) =>
-	fireEvent.change(field(name), { target: { value } });
-/** What a screen reader reads after a field's name. */
-const description = (element: HTMLElement) =>
-	(element.getAttribute("aria-describedby") ?? "")
-		.split(" ")
-		.map((id) => document.getElementById(id)?.textContent);
-const dialogClosed = () =>
-	waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-
-/** Opens the page, then the dialog of the button `name`, and waits for the form. As a click does in a browser, it focuses the button. */
+/** Opens the page, then the dialog of the button `name`. */
 async function open(path: string, heading: string, name: string) {
 	renderApp(path);
 	await unitHeading(heading);
-	return press(name);
+	return openDialog(name);
 }
-async function press(name: string) {
-	const [opener] = screen.getAllByRole("button", { name });
-	act(() => opener.focus());
-	fireEvent.click(opener);
-	await screen.findByRole("button", { name: fr.c_cancel }, slow);
-	return opener;
-}
-const submit = (name: string) =>
-	fireEvent.click(
-		within(screen.getByRole("dialog")).getByRole("button", { name }),
-	);
-
 /** The names of the actions that show. */
 const actions = () =>
 	within(screen.getByRole("main"))
@@ -154,6 +141,7 @@ const everyAction = [
 	fr.c_edit,
 	fr.organization_move,
 	fr.c_archive,
+	fr.organization_addPosition,
 ];
 
 afterEach(() => {
@@ -167,6 +155,7 @@ describe("the actions of the org chart", () => {
 		serve();
 		renderApp("/organization?unit=pv");
 		await unitHeading("Agence de Pétion-Ville");
+		await screen.findByText(fr.organization_noPositions);
 
 		expect(actions()).toEqual([fr.organization_addTopLevel, ...everyAction]);
 	});
@@ -181,6 +170,7 @@ describe("the actions of the org chart", () => {
 			screen.getByRole("treeitem", { name: "Direction générale" }),
 		);
 		await unitHeading("Direction générale");
+		await screen.findByText(fr.organization_noPositions);
 		expect(actions()).toEqual([]);
 	});
 
@@ -188,27 +178,25 @@ describe("the actions of the org chart", () => {
 		serve({ units: bank(["pv", "gui"]), canManageTopLevel: false });
 		renderApp("/organization?unit=pv");
 		await unitHeading("Agence de Pétion-Ville");
+		await screen.findByText(fr.organization_noPositions);
 		// It would leave a unit that the user can't change.
-		expect(actions()).toEqual([
-			fr.organization_addSubUnit,
-			fr.c_edit,
-			fr.c_archive,
-		]);
+		const actionsButMove = everyAction.filter(
+			(name) => name !== fr.organization_move,
+		);
+		expect(actions()).toEqual(actionsButMove);
 
 		const show = (name: string) =>
 			fireEvent.click(screen.getByRole("treeitem", { name }));
 		show("Agence du Cap-Haïtien");
 		await unitHeading("Agence du Cap-Haïtien");
+		await screen.findByText(fr.organization_noPositions);
 		expect(actions()).toEqual([]);
 
 		// Nowhere to go but where it is.
 		show("Guichets");
 		await unitHeading("Guichets");
-		expect(actions()).toEqual([
-			fr.organization_addSubUnit,
-			fr.c_edit,
-			fr.c_archive,
-		]);
+		await screen.findByText(fr.organization_noPositions);
+		expect(actions()).toEqual(actionsButMove);
 	});
 
 	it("don't show on an archived unit", async () => {
@@ -225,6 +213,7 @@ describe("the actions of the org chart", () => {
 		renderApp("/organization?unit=old");
 
 		await unitHeading("Ancienne agence");
+		screen.getByText(fr.organization_noPositions);
 		expect(actions()).toEqual([fr.organization_addTopLevel]);
 	});
 });
@@ -313,7 +302,7 @@ describe("creating a unit", () => {
 		serve({ units: [] });
 		renderApp("/organization");
 		await screen.findByText(fr.organization_emptyCreate, {}, slow);
-		await press(fr.organization_addFirst);
+		await openDialog(fr.organization_addFirst);
 		fill("Direction générale", "DG");
 		submit(fr.c_add);
 
@@ -505,7 +494,7 @@ describe("editing a unit", () => {
 		const { changes } = serve();
 		const opener = await open("/organization?unit=gui", "Guichets", fr.c_edit);
 		screen.getByRole("dialog", {
-			name: fr.organization_editUnit.replace("{unit}", "Guichets"),
+			name: fr.organization_editTitle.replace("{name}", "Guichets"),
 		});
 		expect(
 			[fr.organization_name, fr.organization_code, fr.organization_type].map(
@@ -532,7 +521,7 @@ describe("editing a unit", () => {
 		await unitHeading("Réseau d'agences");
 		fireEvent.click(screen.getByRole("treeitem", { name: "Guichets" }));
 		await unitHeading("Guichets");
-		await press(fr.c_edit);
+		await openDialog(fr.c_edit);
 
 		act(() => window.history.back());
 
@@ -543,14 +532,8 @@ describe("editing a unit", () => {
 });
 
 describe("moving a unit", () => {
-	const parent = () =>
-		screen.getByRole("combobox", { name: fr.organization_moveTo });
-	async function choose(name: string) {
-		fireEvent.click(parent());
-		fireEvent.click(
-			await screen.findByRole("option", { name: new RegExp(`^${name}`) }),
-		);
-	}
+	const parent = () => picker(fr.organization_moveTo);
+	const chooseParent = (name: string) => choose(fr.organization_moveTo, name);
 
 	it("moves it under one of the units where it can go", async () => {
 		const { changes } = serve();
@@ -571,7 +554,7 @@ describe("moving a unit", () => {
 				"Réseau d'agences",
 			]),
 		);
-		await choose("Agence du Cap-Haïtien");
+		await chooseParent("Agence du Cap-Haïtien");
 		submit(fr.organization_move);
 
 		await dialogClosed();
@@ -588,7 +571,7 @@ describe("moving a unit", () => {
 	it("moves it to the top level", async () => {
 		const { changes } = serve();
 		await open("/organization?unit=gui", "Guichets", fr.organization_move);
-		await choose(fr.organization_topLevel);
+		await chooseParent(fr.organization_topLevel);
 		submit(fr.organization_move);
 
 		await dialogClosed();
@@ -614,7 +597,7 @@ describe("moving a unit", () => {
 		expect(document.activeElement).toBe(parent());
 		expect(changes()).toEqual([]);
 
-		await choose("Agence du Cap-Haïtien");
+		await chooseParent("Agence du Cap-Haïtien");
 		expect(description(parent())).toEqual([fr.organization_moveToHint]);
 	});
 
@@ -635,7 +618,7 @@ describe("moving a unit", () => {
 	])("says next to the new parent why it was refused: %s", async (code, message) => {
 		serve({ refuse: () => problem(409, code) });
 		await open("/organization?unit=gui", "Guichets", fr.organization_move);
-		await choose("Agence du Cap-Haïtien");
+		await chooseParent("Agence du Cap-Haïtien");
 		submit(fr.organization_move);
 
 		await waitFor(() => expect(description(parent())).toContain(message));
@@ -645,7 +628,7 @@ describe("moving a unit", () => {
 	it("shows a refusal about the unit itself apart", async () => {
 		serve({ refuse: () => problem(403, "authorization.permission_missing") });
 		await open("/organization?unit=gui", "Guichets", fr.organization_move);
-		await choose("Agence du Cap-Haïtien");
+		await chooseParent("Agence du Cap-Haïtien");
 		submit(fr.organization_move);
 
 		expect((await screen.findByRole("alert")).textContent).toBe(
@@ -659,7 +642,7 @@ describe("archiving a unit", () => {
 		const { changes } = serve();
 		await open("/organization?unit=gui", "Guichets", fr.c_archive);
 		const dialog = screen.getByRole("dialog", {
-			name: fr.organization_archiveUnit.replace("{unit}", "Guichets"),
+			name: fr.organization_archiveTitle.replace("{name}", "Guichets"),
 		});
 		expect(description(dialog)).toEqual([fr.organization_archiveFinal]);
 		// Enter alone doesn't archive.

@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Network, Plus } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import Button from "#/components/Button";
 import EmptyState from "#/components/EmptyState";
 import Modal from "#/components/Modal";
@@ -10,53 +10,52 @@ import TreeView from "#/components/TreeView";
 import { can, permissions } from "#/features/session/permissions";
 import { useSignedInUser } from "#/features/session/use-signed-in-user";
 import { m } from "#/paraglide/messages";
+import { actionTitle, type OrgAction, type Place } from "./actions";
+import { PositionDetails } from "./PositionDetails";
 import { unitsQuery } from "./queries";
 import { UnitDetails } from "./UnitDetails";
 import { UnitLinks, VacantCount } from "./UnitLinks";
-import { actionTitle, type UnitAction } from "./unit-actions";
 
-const UnitDialog = lazy(() => import("./UnitDialog"));
-
-type OrgChartProps = {
-	/** The unit in the address. */
-	unitId: string | undefined;
-};
+const OrgDialog = lazy(() => import("./OrgDialog"));
 
 /**
  * The org chart. From 1024 px, the tree and the selected unit side by side, each scrolling on its own. On a smaller screen, one unit at a time,
- * with links to its sub-units and to the units above it. The address holds the unit, so the browser's Back goes back to the one before.
+ * with links to its sub-units and to the units above it. A position opened from its unit takes the unit's place.
+ * The address holds what shows (`place`), so the browser's Back goes back to what showed before.
  */
-export function OrgChart({ unitId }: OrgChartProps) {
+export function OrgChart({ place }: { place: Place }) {
+	const { unit: unitId, position: positionId } = place;
 	const { data: tree } = useSuspenseQuery(unitsQuery);
 	const { items: units, canManageTopLevel } = tree;
 	const navigate = useNavigate();
-	const heading = useRef<HTMLHeadingElement>(null);
-	const [action, setAction] = useState<UnitAction | null>(null);
+	const [action, setAction] = useState<OrgAction | null>(null);
 
-	// The browser's Back leaves the unit, and the dialog about it.
-	const [actionUnitId, setActionUnitId] = useState(unitId);
-	if (actionUnitId !== unitId) {
-		setActionUnitId(unitId);
+	// Each move from a unit or a position to another leaves the dialog about the one before, as with the browser's Back.
+	// The unit of a position isn't a move: the address corrects it when the position is elsewhere.
+	const shown = positionId ?? unitId;
+	const [view, setView] = useState({ shown, move: 0 });
+	if (view.shown !== shown) {
+		setView({ shown, move: view.move + 1 });
 		setAction(null);
 	}
 
-	// A link of the small screens, or a unit's action, goes away with the unit it was on, and the focus with it: it moves to the unit
-	// that shows instead, which a screen reader then reads. The tree's row, which stays, keeps it.
+	// A link of the page, or a button, goes away with what it was on, and the focus with it: it moves to the title of what shows instead,
+	// which a screen reader then reads. The tree's row, which stays, keeps it. A position has its title once it's loaded.
 	// The router scrolls: to the top, or with Back to where the page was.
-	const shownId = useRef(unitId);
-	useEffect(() => {
-		if (shownId.current === unitId) return;
-		shownId.current = unitId;
+	const focusedMove = useRef(0);
+	const heading = (title: HTMLHeadingElement | null) => {
+		if (title === null || focusedMove.current === view.move) return;
+		focusedMove.current = view.move;
 		if (document.activeElement === document.body) {
-			heading.current?.focus({ preventScroll: true });
+			title.focus({ preventScroll: true });
 		}
-	}, [unitId]);
+	};
 
-	const show = (id: string | undefined) =>
-		void navigate({ to: "/organization", search: { unit: id } });
+	const show = (next: Place) =>
+		void navigate({ to: "/organization", search: next });
 	const close = () => setAction(null);
 	const addTopLevel = canManageTopLevel
-		? () => setAction({ kind: "create", parent: null })
+		? () => setAction({ kind: "createUnit", parent: null })
 		: undefined;
 
 	return (
@@ -71,7 +70,7 @@ export function OrgChart({ unitId }: OrgChartProps) {
 							label={m.organization_chart()}
 							items={units}
 							selectedId={unitId ?? null}
-							onSelect={({ id }) => show(id)}
+							onSelect={({ id }) => show({ unit: id })}
 						>
 							{(unit) => (
 								// The count goes under the name when both don't fit.
@@ -82,9 +81,18 @@ export function OrgChart({ unitId }: OrgChartProps) {
 							)}
 						</TreeView>
 					</div>
-					{/* The router scrolls it back to the top for another unit (`router.tsx`). */}
+					{/* The router scrolls it back to the top for another unit or position (`router.tsx`). */}
 					<div id="org-unit" className="p-4 sm:p-6 lg:overflow-auto">
-						{unitId === undefined ? (
+						{positionId !== undefined ? (
+							<PositionDetails
+								key={positionId}
+								positionId={positionId}
+								unitId={unitId}
+								tree={tree}
+								heading={heading}
+								onAction={setAction}
+							/>
+						) : unitId === undefined ? (
 							<section aria-labelledby="org-chart">
 								<h2
 									ref={heading}
@@ -104,6 +112,7 @@ export function OrgChart({ unitId }: OrgChartProps) {
 							</section>
 						) : (
 							<UnitDetails
+								key={unitId}
 								unitId={unitId}
 								tree={tree}
 								heading={heading}
@@ -121,13 +130,13 @@ export function OrgChart({ unitId }: OrgChartProps) {
 						</Modal>
 					}
 				>
-					<UnitDialog
+					<OrgDialog
 						action={action}
 						tree={tree}
 						onClose={close}
-						onDone={(id) => {
+						onDone={(next) => {
 							close();
-							if (id !== (unitId ?? null)) show(id ?? undefined);
+							if (next) show(next);
 						}}
 					/>
 				</Suspense>

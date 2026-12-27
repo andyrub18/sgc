@@ -4928,6 +4928,29 @@
         "type": "string",
         "format": "uuid"
       },
+      "PositionInUnit": {
+        "required": [
+          "id",
+          "code",
+          "title",
+          "unit"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/PositionId"
+          },
+          "code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/OrgUnitReference"
+          }
+        }
+      },
       "PositionListItem": {
         "required": [
           "id",
@@ -5072,7 +5095,8 @@
           "status",
           "current",
           "future",
-          "past"
+          "past",
+          "reports"
         ],
         "type": "object",
         "properties": {
@@ -5097,7 +5121,7 @@
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/PositionReference"
+                "$ref": "#/components/schemas/PositionInUnit"
               }
             ]
           },
@@ -5120,6 +5144,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PositionHolder"
+            }
+          },
+          "reports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PositionInUnit"
             }
           }
         }

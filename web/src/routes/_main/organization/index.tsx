@@ -1,25 +1,30 @@
 import { createFileRoute } from "@tanstack/react-router";
 import PageError from "#/components/PageError";
+import type { Place } from "#/features/organization/actions";
 import { OrgChart } from "#/features/organization/OrgChart";
-import { unitQuery, unitsQuery } from "#/features/organization/queries";
+import {
+	positionQuery,
+	unitQuery,
+	unitsQuery,
+} from "#/features/organization/queries";
 
-type OrganizationSearch = {
-	/** The id of the unit that shows. */
-	unit?: string;
-};
+const id = (value: unknown) =>
+	typeof value === "string" && value !== "" ? value : undefined;
 
 // Every user reads the org chart (`organization.read`).
 export const Route = createFileRoute("/_main/organization/")({
-	validateSearch: (search: Record<string, unknown>): OrganizationSearch => ({
-		unit:
-			typeof search.unit === "string" && search.unit !== ""
-				? search.unit
-				: undefined,
+	validateSearch: (search: Record<string, unknown>): Place => ({
+		unit: id(search.unit),
+		position: id(search.position),
 	}),
-	loaderDeps: ({ search: { unit } }) => ({ unit }),
-	loader: async ({ context: { queryClient }, deps: { unit } }) => {
-		// The page doesn't wait for the unit: it says itself how that goes.
-		if (unit !== undefined) void queryClient.prefetchQuery(unitQuery(unit));
+	loaderDeps: ({ search: { unit, position } }) => ({ unit, position }),
+	loader: async ({ context: { queryClient }, deps: { unit, position } }) => {
+		// The page doesn't wait for what it shows next to the tree: it says itself how that goes.
+		if (position !== undefined) {
+			void queryClient.prefetchQuery(positionQuery(position));
+		} else if (unit !== undefined) {
+			void queryClient.prefetchQuery(unitQuery(unit));
+		}
 		await queryClient.ensureQueryData(unitsQuery);
 	},
 	component: OrganizationPage,
@@ -27,6 +32,5 @@ export const Route = createFileRoute("/_main/organization/")({
 });
 
 function OrganizationPage() {
-	const { unit } = Route.useSearch();
-	return <OrgChart unitId={unit} />;
+	return <OrgChart place={Route.useSearch()} />;
 }

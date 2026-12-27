@@ -1,13 +1,13 @@
 import { Archive, MoveRight, Pencil, Plus } from "lucide-react";
 import Button from "#/components/Button";
 import { m } from "#/paraglide/messages";
+import { destinations, type OrgAction } from "./actions";
 import type { OrgUnit, OrgUnitTree } from "./queries";
-import { destinations, type UnitAction } from "./unit-actions";
 
 type UnitActionsProps = {
 	unit: OrgUnit;
 	tree: OrgUnitTree;
-	onAction: (action: UnitAction) => void;
+	onAction: (action: OrgAction) => void;
 };
 
 /** What the user may do to a unit, as the API says it: nothing at all without the permission on it. */
@@ -20,7 +20,7 @@ export function UnitActions({ unit, tree, onAction }: UnitActionsProps) {
 				v="outline"
 				className="min-h-11"
 				icon={<Plus size={16} aria-hidden="true" />}
-				onClick={() => onAction({ kind: "create", parent: unit })}
+				onClick={() => onAction({ kind: "createUnit", parent: unit })}
 			>
 				{m.organization_addSubUnit()}
 			</Button>
@@ -28,7 +28,7 @@ export function UnitActions({ unit, tree, onAction }: UnitActionsProps) {
 				v="outline"
 				className="min-h-11"
 				icon={<Pencil size={16} aria-hidden="true" />}
-				onClick={() => onAction({ kind: "edit", unit })}
+				onClick={() => onAction({ kind: "editUnit", unit })}
 			>
 				{m.c_edit()}
 			</Button>
@@ -37,7 +37,7 @@ export function UnitActions({ unit, tree, onAction }: UnitActionsProps) {
 					v="outline"
 					className="min-h-11"
 					icon={<MoveRight size={16} aria-hidden="true" />}
-					onClick={() => onAction({ kind: "move", unit })}
+					onClick={() => onAction({ kind: "moveUnit", unit })}
 				>
 					{m.organization_move()}
 				</Button>
@@ -46,7 +46,7 @@ export function UnitActions({ unit, tree, onAction }: UnitActionsProps) {
 				v="outline"
 				className="min-h-11"
 				icon={<Archive size={16} aria-hidden="true" />}
-				onClick={() => onAction({ kind: "archive", unit })}
+				onClick={() => onAction({ kind: "archiveUnit", unit })}
 			>
 				{m.c_archive()}
 			</Button>

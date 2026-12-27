@@ -13,11 +13,15 @@ using Sgc.Shared.Infrastructure.Security;
 namespace Sgc.Modules.Organization.Features.Positions;
 
 /// <summary>
-/// <c>GET /api/v1/organization/positions/{id}</c>: a position, archived or not, with its holders, current, future and past (Phase 1 task B5).
+/// <c>GET /api/v1/organization/positions/{id}</c>: a position, archived or not, with its holders, current, future and past (Phase 1 task B5),
+/// and its reporting lines: the position it reports to, and the active ones that report to it, which keep it from being archived (task E6).
 /// Every signed-in user reads it (<c>organization.read</c>, EveryUser). A withdrawn assignment isn't listed: the user never held the position,
 /// and the audit log keeps it (owner's decision, 2026-12-14).
 /// </summary>
-/// <remarks>One statement reads the position with all its holders, and one call to Identity names them (B5: no query per row).</remarks>
+/// <remarks>
+/// One statement reads the position with all its holders, another those that report to it: together, they would give a row per pair.
+/// One call to Identity names the holders (B5: no query per row).
+/// </remarks>
 internal static class GetPosition
 {
     public static RouteGroupBuilder MapGetPosition(this RouteGroupBuilder positions)
@@ -44,13 +48,17 @@ internal static class GetPosition
             join unit in db.OrgUnits on candidate.UnitId equals unit.Id
             join reportsTo in db.Positions on candidate.ReportsToId equals (PositionId?)reportsTo.Id into lines
             from line in lines.DefaultIfEmpty()
+            join lineUnit in db.OrgUnits on (OrgUnitId?)line.UnitId equals (OrgUnitId?)lineUnit.Id into lineUnits
+            from lineUnit in lineUnits.DefaultIfEmpty()
             select new
             {
                 candidate.Code,
                 candidate.Title,
                 Unit = new OrgUnitReference(unit.Id, unit.Code, unit.Name),
                 IsHead = unit.HeadPositionId == candidate.Id,
-                ReportsTo = line == null ? null : new PositionReference(line.Id, line.Code, line.Title),
+                ReportsTo = line == null
+                    ? null
+                    : new PositionInUnit(line.Id, line.Code, line.Title, new OrgUnitReference(lineUnit.Id, lineUnit.Code, lineUnit.Name)),
                 candidate.Status,
                 Holders = held
                     .Where(assignment => assignment.PositionId == candidate.Id)
@@ -63,6 +71,13 @@ internal static class GetPosition
         {
             return OrganizationErrors.PositionNotFound.ToProblem();
         }
+
+        var reports = await (
+            from report in db.Positions.AsNoTracking()
+            where report.ReportsToId == id && report.Status == PositionStatus.Active
+            join unit in db.OrgUnits on report.UnitId equals unit.Id
+            orderby report.Title, report.Id
+            select new PositionInUnit(report.Id, report.Code, report.Title, new OrgUnitReference(unit.Id, unit.Code, unit.Name))).ToListAsync(ct);
 
         // Every holder the position ever had is read, sorted by start; each goes to its group as the clock says now.
         var now = clock.GetUtcNow();
@@ -78,11 +93,12 @@ internal static class GetPosition
             position.Status,
             [.. holders[AssignmentState.Current]],
             [.. holders[AssignmentState.Future]],
-            [.. holders[AssignmentState.Past].OrderByDescending(holder => holder.EndsAt)]));
+            [.. holders[AssignmentState.Past].OrderByDescending(holder => holder.EndsAt)],
+            reports));
     }
 }
 
-/// <summary>A position with its holders.</summary>
+/// <summary>A position with its holders and its reporting lines.</summary>
 /// <param name="Id">The position.</param>
 /// <param name="Code">Its code.</param>
 /// <param name="Title">Its title.</param>
@@ -93,14 +109,23 @@ internal static class GetPosition
 /// <param name="Current">Those who hold it now, by start: none when it's vacant.</param>
 /// <param name="Future">Those who will hold it, by start.</param>
 /// <param name="Past">Those who held it, the latest to leave first.</param>
+/// <param name="Reports">The active positions that report to it, in any unit, by title. All of them: the position isn't archived before they report to another.</param>
 internal sealed record PositionWithHolders(
     PositionId Id,
     string Code,
     string Title,
     OrgUnitReference Unit,
     bool IsHead,
-    PositionReference? ReportsTo,
+    PositionInUnit? ReportsTo,
     PositionStatus Status,
     IReadOnlyList<PositionHolder> Current,
     IReadOnlyList<PositionHolder> Future,
-    IReadOnlyList<PositionHolder> Past);
+    IReadOnlyList<PositionHolder> Past,
+    IReadOnlyList<PositionInUnit> Reports);
+
+/// <summary>A position at the other end of a reporting line, with its unit, which tells it from another of the same title.</summary>
+/// <param name="Id">The position.</param>
+/// <param name="Code">Its code.</param>
+/// <param name="Title">Its title.</param>
+/// <param name="Unit">The unit it's in.</param>
+internal sealed record PositionInUnit(PositionId Id, string Code, string Title, OrgUnitReference Unit);

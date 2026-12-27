@@ -46,6 +46,35 @@ describe("Modal", () => {
 		return opener("Unit");
 	});
 
+	it.each([
+		["the chosen one", "B"],
+		["the first one when none is chosen", undefined],
+	])("stops once in a group of radio buttons, on %s", (_, chosen) => {
+		render(
+			<Page title="Unit">
+				{["A", "B", "C"].map((option) => (
+					<input
+						key={option}
+						type="radio"
+						name="group"
+						aria-label={option}
+						defaultChecked={option === chosen}
+					/>
+				))}
+			</Page>,
+		);
+		open("Unit");
+
+		expect(document.activeElement).toBe(screen.getByLabelText(chosen ?? "A"));
+		if (chosen === undefined) return;
+		// The end of the dialog, though another button of the group follows.
+		fireEvent.keyDown(screen.getByLabelText(chosen), { key: "Tab" });
+		const close = screen.getByRole("button", { name: fr.c_close });
+		expect(document.activeElement).toBe(close);
+		fireEvent.keyDown(close, { key: "Tab", shiftKey: true });
+		expect(document.activeElement).toBe(screen.getByLabelText(chosen));
+	});
+
 	it("starts on its content's first control", () => {
 		render(
 			<Page title="Unit">

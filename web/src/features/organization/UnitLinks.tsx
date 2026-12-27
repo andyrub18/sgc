@@ -53,9 +53,9 @@ export function UnitLinks({ units, parentId }: UnitLinksProps) {
 	);
 }
 
-/** The units above the one that shows, from the whole chart down, on a small screen: a link to each. */
+/** The units above what shows, from the whole chart down, on a small screen: a link to each. */
 export function UnitPath({ above }: { above: readonly OrgUnit[] }) {
-	const item = `inline-flex min-h-11 items-center px-1 font-semibold text-accent-text hover:underline ${link}`;
+	const item = `inline-flex min-h-11 min-w-0 items-center px-1 wrap-anywhere font-semibold text-accent-text hover:underline ${link}`;
 	return (
 		<nav aria-label={m.organization_path()} className="text-sm">
 			<ol className="flex list-none flex-wrap items-center">
@@ -65,8 +65,12 @@ export function UnitPath({ above }: { above: readonly OrgUnit[] }) {
 					</Link>
 				</li>
 				{above.map((unit) => (
-					<li key={unit.id} className="flex items-center">
-						<ChevronRight size={14} aria-hidden="true" className="text-muted" />
+					<li key={unit.id} className="flex min-w-0 items-center">
+						<ChevronRight
+							size={14}
+							aria-hidden="true"
+							className="shrink-0 text-muted"
+						/>
 						<Link
 							to="/organization"
 							search={{ unit: unit.id }}
