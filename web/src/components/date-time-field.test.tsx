@@ -90,12 +90,7 @@ describe("DateTimeField", () => {
 	it.each([
 		["fr", "12/01/2027", "08:00", "mardi 12 janvier 2027 à 08:00 UTC−5"],
 		["ht", "12/01/2027", "08:00", "madi 12 janvye 2027, 08:00 UTC−5"],
-		[
-			"en",
-			"01/12/2027",
-			"08:00 AM",
-			"Tuesday, January 12, 2027 at 08:00 AM EST",
-		],
+		["en", "12/01/2027", "08:00", "Tuesday 12 January 2027 at 08:00 GMT-5"],
 	] as const)("writes the date in %s, in numbers and in words", (locale, date, time, words) => {
 		overwriteGetLocale(() => locale);
 		renderField(january12);

@@ -54,6 +54,7 @@ describe("parseDay", () => {
 		}
 		expect(dateOrder("fr")).toEqual(dayFirst);
 		expect(dateOrder("ht")).toEqual(dayFirst);
+		expect(dateOrder("en")).toEqual(dayFirst);
 	});
 });
 
