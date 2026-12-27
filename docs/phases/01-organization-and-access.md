@@ -773,9 +773,22 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
   for any data (`requirePermission`), and shows the same screen when the API refuses. The audit log uses it too, instead of its own message.
   A form loads when its dialog opens (project owner, 2026-12-27): on a prototype of the users page, 136.5 KB instead of 169.4.
   `npm run size` measures the three pages, and fails for a new page that isn't in its list. The audit log and the settings, over the limit, are listed apart.*
-- [ ] **E4 Shared pieces**, our own code (`CLAUDE.md` rule 7): a tree view (arrow keys, Home and End, `role="tree"`), a picker with a search as you type
+- [x] **E4 Shared pieces**, our own code (`CLAUDE.md` rule 7): a tree view (arrow keys, Home and End, `role="tree"`), a picker with a search as you type
   (a user, a position, an org unit), and a date and time field.
   - **Done when:** each has keyboard tests, and the pickers show loading, empty and error states.
+
+  *Done: `TreeView`, `Picker` with `UserPicker`, `PositionPicker` and `OrgUnitPicker`, and `DateTimeField`, with no package. No page uses them before E5.
+  - **The tree** starts open. The arrows move and Enter selects, so that going through it doesn't load each unit.
+  - **A picker chooses nothing by itself:** Enter does nothing until the arrows reach an option, and a text left without a choice goes away.
+    Its list opens in the page's flow, under the field: over the page, a dialog that scrolls would cut it off. A user is searched from 2 letters (D6),
+    a position by the API too, and a unit in the browser, which has the whole tree.
+  - **The date field is our own** (project owner, 2026-12-27). The browser's own field follows the browser's language, not SGC's: in an English browser,
+    a French or Creole page would ask for the month before the day. The user types the date as SGC's language writes it, `jj/mm/aaaa` in French and Creole,
+    and the time, or opens a calendar (`Calendar`) with the mouse or the keyboard. The date shows again below in words, with the time zone.
+    The months and days are messages: most browsers have none in Creole.
+  - **A day without a time starts at midnight,** as a file's days do (B8). A half-typed date is an error: the API reads an empty one as "now" or "no end".
+
+  The keys, the states and the half-typed dates were also checked in Chromium, set to English for the dates, and the look at 320 px in the dark theme.*
 - [ ] **E5 The organization page.** The tree, and for the selected unit its positions with their holders, a *vacant* mark and the head.
   Create, rename, move and archive a unit. On a phone the tree becomes a drill-down.
   - An action shows only where `GET /units` allows it. The empty state leads to the import.
@@ -912,6 +925,12 @@ Items discovered during Phase 1 that belong to later phases.
   The owner decided to take them out of the pages before E5. They stay in one table, which the API client loads before it reports an error,
   and the shell once it shows: a form isn't lost to the reload that a missing file causes after a deployment. An empty page now loads 125 to 127 KB,
   and the audit log 143.4 KB (was 152.2), so `npm run size` measures it too (found with E1 and E3).
+- **Fix: small gray text below 4.5:1 (WCAG 2.2, 1.4.3).** In the dark theme, `text-muted` reaches 4.42 on `surf2`, and `text-subtle` 4.48 on `surf` and 4.10 on `surf2`.
+  In the light theme, `text-subtle` reaches 4.43 on `surf2` and 4.24 on the page's background. The audit log's column titles are among them.
+  Change the three values in `styles.css`, with a test like the accent's, in a `fix/` branch (found with E4).
+- **Decide: the order of an English date.** In English, SGC writes and reads the month first (01/12/2027 for January 12), in the date field as in the audit log.
+  `intlLocales` in `lib/format.ts` decides for both, and the date field's `date_format` message follows it (a test checks): `en-GB` would put the day first,
+  and write the time in 24 hours (found with E4).
 - **E7: load the messages before the import's report.** Its codes come in an answer that succeeded, so nothing loads their messages:
   the wizard awaits `loadErrorMessages()` (`.claude/rules/web.md`; found with the item above).
 - **Decide with E5, E8 and E9: the tour's steps for the new pages.** The tour shows the dashboard, the audit log and the settings. A step for the organization,

@@ -1,7 +1,8 @@
 import { useForm } from "@tanstack/react-form";
-import type { ReactNode } from "react";
-import { errorMessage, messageForCode } from "#/api/error-messages";
+import { errorMessage } from "#/api/error-messages";
 import { ApiError } from "#/api/errors";
+import Field from "#/components/Field";
+import { inputClass } from "#/components/input";
 import { isHexColor } from "#/lib/contrast";
 import { m } from "#/paraglide/messages";
 import type { Branding, useUpdateBranding } from "./queries";
@@ -23,9 +24,6 @@ function firstCode(errors: readonly unknown[]): string | undefined {
 	}
 	return undefined;
 }
-
-const inputClass =
-	"min-h-11 w-full rounded-lg border border-border bg-surf px-3 text-sm text-text-col read-only:bg-surf2 read-only:text-muted aria-invalid:border-red-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-text";
 
 export function BrandingForm({ branding, save }: BrandingFormProps) {
 	const readOnly = save === undefined;
@@ -66,7 +64,7 @@ export function BrandingForm({ branding, save }: BrandingFormProps) {
 				validators={{ onChange: displayNameSchema }}
 			>
 				{(field) => (
-					<FieldRow
+					<Field
 						id="branding-displayName"
 						label={m.settings_displayName()}
 						hint={m.settings_displayNameHint()}
@@ -86,7 +84,7 @@ export function BrandingForm({ branding, save }: BrandingFormProps) {
 								className={inputClass}
 							/>
 						)}
-					</FieldRow>
+					</Field>
 				)}
 			</form.Field>
 
@@ -95,7 +93,7 @@ export function BrandingForm({ branding, save }: BrandingFormProps) {
 				validators={{ onChange: accentColorSchema }}
 			>
 				{(field) => (
-					<FieldRow
+					<Field
 						id="branding-accentColor"
 						label={m.settings_accentColor()}
 						hint={m.settings_accentColorHint()}
@@ -130,7 +128,7 @@ export function BrandingForm({ branding, save }: BrandingFormProps) {
 								/>
 							</div>
 						)}
-					</FieldRow>
+					</Field>
 				)}
 			</form.Field>
 
@@ -162,35 +160,5 @@ export function BrandingForm({ branding, save }: BrandingFormProps) {
 				</div>
 			)}
 		</form>
-	);
-}
-
-type FieldRowProps = {
-	id: string;
-	label: string;
-	hint: string;
-	/** The first error's code. */
-	error: string | undefined;
-	children: (describedBy: string, invalid: boolean) => ReactNode;
-};
-
-function FieldRow({ id, label, hint, error, children }: FieldRowProps) {
-	const describedBy =
-		error === undefined ? `${id}-hint` : `${id}-hint ${id}-error`;
-	return (
-		<div className="grid gap-1.5">
-			<label htmlFor={id} className="text-sm font-bold text-text-col">
-				{label}
-			</label>
-			<p id={`${id}-hint`} className="text-xs text-muted">
-				{hint}
-			</p>
-			{children(describedBy, error !== undefined)}
-			{error !== undefined && (
-				<p id={`${id}-error`} className="text-xs font-semibold text-red-text">
-					{messageForCode(error)}
-				</p>
-			)}
-		</div>
 	);
 }

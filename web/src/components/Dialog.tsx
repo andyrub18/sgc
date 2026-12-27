@@ -51,12 +51,16 @@ export default function Dialog({
 		const panel = panelRef.current;
 		if (!panel || openDialogs.at(-1) !== panel) return;
 		if (event.key === "Escape") {
-			onClose();
+			// A control that closed its own list, such as a picker, has prevented the default.
+			if (!event.defaultPrevented) onClose();
 			return;
 		}
 		if (event.key !== "Tab") return;
 
-		const controls = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)];
+		// Those that Tab reaches: a calendar's days are buttons, of which it reaches one.
+		const controls = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+			(control) => control.tabIndex >= 0,
+		);
 		const current = controls.indexOf(document.activeElement as HTMLElement);
 		const end = event.shiftKey ? 0 : controls.length - 1;
 		// The browser moves between the dialog's controls. Past the last one, or when none has the focus, it would leave the dialog.

@@ -52,7 +52,8 @@ export function localeOf(url: string): Locale {
 
 /**
  * The lines of the page that are another language's message, where that message differs from this language's.
- * Empty when every visible string follows the language.
+ * Empty when every visible string follows the language. A message of placeholders alone, such as a date's ("{day} {month} {year}"),
+ * is left out: it has no word of its language, and would match any line.
  */
 export async function otherLanguagesLines(
 	page: Page,
@@ -69,6 +70,7 @@ export async function otherLanguagesLines(
 				.filter(
 					(key) =>
 						!key.startsWith("$") &&
+						/\p{L}/u.test(messages[other][key].replace(/\{\w+\}/g, "")) &&
 						messages[other][key] !== messages[locale][key],
 				)
 				.map((key) => new RegExp(`^${pattern(other, key).source}$`)),

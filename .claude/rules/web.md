@@ -23,7 +23,8 @@ web/
   src/test/                  test helpers: `stubFetch`, `json`, `problem`, `withQueryClient`, `renderApp` (the whole app at a path),
                              `itFollowsTheKeyboard` (the keyboard rules of a dialog)
   src/lib/                   framework-free utilities; `navigate.ts` has `assignLocation()`, the one full-page navigation;
-                             `format.ts` has `formatDateTime()` and `formatNumber()`; `use-document-title.ts` names the browser tab
+                             `format.ts` has `formatDateTime()`, `formatDay()`, `formatTime()` and `formatNumber()`; `long-date.ts` writes a date in words;
+                             `calendar.ts` counts days and months; `text-search.ts` searches a list the browser has, without case or accents; `use-document-title.ts` names the browser tab
 ```
 
 ## Components and TypeScript
@@ -85,7 +86,8 @@ web/
   Only `SGC` and the logo's `S` are the same in every language.
 - Haitian Creole drafted by an agent is listed in the PR description under **"Creole review needed"**.
 - Dates and numbers use `Intl` with the active locale (`getLocale()`), through `formatDateTime()` and `formatNumber()` (`src/lib/format.ts`),
-  which give Haitian Creole Haiti's French formats. Never a bare `toLocaleDateString()`.
+  which give Haitian Creole Haiti's French formats. Never a bare `toLocaleDateString()`. The names of months and days are messages (`long-date.ts`),
+  since most browsers have none in Creole.
 
 ## Styling and accessibility
 
@@ -93,11 +95,17 @@ web/
 - The organization's accent (`docs/UI.md`): `_main` sets it on `.tenant-accent` from `accentPalette()` (`src/lib/accent-palette.ts`).
   Fill with `bg-accent` and write on it with `text-on-accent`. Text, icons and focus rings in the accent's color use `text-accent-text` and
   `outline-accent-text`, never `text-accent` or `outline-accent`. The landing page, before any organization, uses the `brand-*` tokens.
+- A form's field is a `Field` (label, hint, error) around its control, with `inputClass` (`src/components/input.ts`) on a text input.
+  To choose a user, a position or an org unit: `UserPicker`, `PositionPicker`, `OrgUnitPicker`, built on `Picker`. Their value is an id and the label to show.
+- A date and time is a `DateTimeField`, never `<input type="date">` or `datetime-local`: the browser writes those in its own language,
+  not SGC's. Its value is an instant, `null`, or `incompleteDateTime` while it's half typed: the form's schema must refuse that one (`validation.format`),
+  since the API reads `null` as "now" or "no end".
+- A tree is a `TreeView`, from a flat list of items with their `parentId`. A row holds text, never a control.
 - The small buttons of a toolbar (tour, language, theme) use `toolbarButton` (`src/components/toolbar.ts`).
 - Mobile-first and responsive (320/768/1024/1920 px). Touch targets ≥ 44 px.
 - A dialog is a `Modal` (title bar, close button), or a `Dialog` when it has its own look, as the tour does. Never write `role="dialog"` elsewhere:
-  `Dialog` takes the focus, keeps it, closes on Escape and gives the focus back. A control that disables itself or disappears
-  moves the focus first. Test each new kind of dialog with `itFollowsTheKeyboard()`.
+  `Dialog` takes the focus, keeps it, closes on Escape and gives the focus back. A control that uses Escape itself, as a picker's list does,
+  prevents its default. A control that disables itself or disappears moves the focus first. Test each new kind of dialog with `itFollowsTheKeyboard()`.
 - WCAG 2.2 AA: labelled inputs, visible focus, keyboard navigation, `aria-current` in navigation, sufficient contrast.
 
 ## Tooling

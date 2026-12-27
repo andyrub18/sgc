@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDateTime, formatNumber } from "./format";
+import { formatDateTime, formatDay, formatNumber } from "./format";
 
 const instant = "2026-12-11T14:05:09Z";
 
@@ -22,6 +22,14 @@ describe("formatDateTime", () => {
 			),
 		);
 		expect(formatDateTime(instant, "ht")).toContain("2026");
+	});
+});
+
+describe("formatDay", () => {
+	it("writes the day itself, wherever the user is", () => {
+		expect(formatDay("2027-01-12", "fr")).toBe("12/01/2027");
+		expect(formatDay("2027-01-12", "ht")).toBe("12/01/2027");
+		expect(formatDay("2027-01-12", "en")).toBe("01/12/2027");
 	});
 });
 
