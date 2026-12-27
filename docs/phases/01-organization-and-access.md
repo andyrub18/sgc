@@ -928,9 +928,9 @@ Items discovered during Phase 1 that belong to later phases.
 - **Fix: small gray text below 4.5:1 (WCAG 2.2, 1.4.3).** In the dark theme, `text-muted` reaches 4.42 on `surf2`, and `text-subtle` 4.48 on `surf` and 4.10 on `surf2`.
   In the light theme, `text-subtle` reaches 4.43 on `surf2` and 4.24 on the page's background. The audit log's column titles are among them.
   Change the three values in `styles.css`, with a test like the accent's, in a `fix/` branch (found with E4).
-- **Decide: the order of an English date.** In English, SGC writes and reads the month first (01/12/2027 for January 12), in the date field as in the audit log.
-  `intlLocales` in `lib/format.ts` decides for both, and the date field's `date_format` message follows it (a test checks): `en-GB` would put the day first,
-  and write the time in 24 hours (found with E4).
+- **Done (2026-12-27): English dates.** The project owner decided that English puts the day first too, so that the same numbers are the same date for everyone
+  in an organization: 12/01/2027 is January 12 in the three languages, in the date field and in the audit log. `lib/format.ts` uses British English (`en-GB`),
+  which also writes the time in 24 hours. A time typed as "8:30 PM" still works (found with E4).
 - **E7: load the messages before the import's report.** Its codes come in an answer that succeeded, so nothing loads their messages:
   the wizard awaits `loadErrorMessages()` (`.claude/rules/web.md`; found with the item above).
 - **Decide with E5, E8 and E9: the tour's steps for the new pages.** The tour shows the dashboard, the audit log and the settings. A step for the organization,

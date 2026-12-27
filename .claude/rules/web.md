@@ -86,8 +86,8 @@ web/
   Only `SGC` and the logo's `S` are the same in every language.
 - Haitian Creole drafted by an agent is listed in the PR description under **"Creole review needed"**.
 - Dates and numbers use `Intl` with the active locale (`getLocale()`), through `formatDateTime()` and `formatNumber()` (`src/lib/format.ts`),
-  which give Haitian Creole Haiti's French formats. Never a bare `toLocaleDateString()`. The names of months and days are messages (`long-date.ts`),
-  since most browsers have none in Creole.
+  which give Haitian Creole Haiti's French formats, and English the British ones: the day comes first in every language.
+  Never a bare `toLocaleDateString()`. The names of months and days are messages (`long-date.ts`), since most browsers have none in Creole.
 
 ## Styling and accessibility
 

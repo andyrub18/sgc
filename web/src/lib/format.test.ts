@@ -10,8 +10,16 @@ describe("formatDateTime", () => {
 			new Intl.DateTimeFormat("fr", options).format(new Date(instant)),
 		);
 		expect(formatDateTime(instant, "en")).toBe(
-			new Intl.DateTimeFormat("en", options).format(new Date(instant)),
+			new Intl.DateTimeFormat("en-GB", options).format(new Date(instant)),
 		);
+	});
+
+	it.each([
+		"fr",
+		"ht",
+		"en",
+	] as const)("writes the day before the month in %s", (locale) => {
+		expect(formatDateTime(instant, locale)).toMatch(/^11\/12\/2026/);
 	});
 
 	it("writes Haitian Creole as Haiti's French when there's no Creole data", () => {
@@ -26,10 +34,12 @@ describe("formatDateTime", () => {
 });
 
 describe("formatDay", () => {
-	it("writes the day itself, wherever the user is", () => {
-		expect(formatDay("2027-01-12", "fr")).toBe("12/01/2027");
-		expect(formatDay("2027-01-12", "ht")).toBe("12/01/2027");
-		expect(formatDay("2027-01-12", "en")).toBe("01/12/2027");
+	it.each([
+		"fr",
+		"ht",
+		"en",
+	] as const)("writes the day itself, wherever the user is, in %s", (locale) => {
+		expect(formatDay("2027-01-12", locale)).toBe("12/01/2027");
 	});
 });
 
