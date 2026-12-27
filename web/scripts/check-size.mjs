@@ -12,11 +12,22 @@ import { reportFile } from "./message-report.mjs";
 /** Gzip bytes per page. Change them together with docs/UI.md. */
 export const budget = { js: 150 * 1024, css: 20 * 1024 };
 
-/** The shell's pages, by the route files whose chunks they load besides the entry (index.html). */
+const shell = "src/routes/_main.tsx";
+
+/** The pages held to the budget, by the route files whose chunks they load besides the entry (index.html). */
 export const pages = {
 	landing: ["src/routes/index.tsx"],
-	dashboard: ["src/routes/_main.tsx", "src/routes/_main/dashboard.tsx"],
+	dashboard: [shell, "src/routes/_main/dashboard.tsx"],
+	organization: [shell, "src/routes/_main/organization/index.tsx"],
+	users: [shell, "src/routes/_main/users/index.tsx"],
+	roles: [shell, "src/routes/_main/roles/index.tsx"],
 };
+
+/** Phase 0's two pages over the budget, which only covered the landing page and the dashboard then (Phase 1's Follow-ups). No new page goes here. */
+export const pagesOverBudget = [
+	"src/routes/_main/audit.tsx",
+	"src/routes/_main/settings.tsx",
+];
 
 /**
  * The messages the landing page shows, by the start of their keys: its own, those of its language and theme buttons, the page
@@ -67,6 +78,20 @@ export function pageFiles(manifest, routeFiles) {
 	for (const key of keys) visit(key);
 
 	return { js: [...js], css: [...css] };
+}
+
+/**
+ * The shell's pages that nobody measures: a new route must be in `pages`.
+ * @param {Record<string, unknown>} manifest
+ * @param {Record<string, string[]>} pagesToMeasure
+ * @param {string[]} exempt
+ */
+export function unmeasuredRoutes(manifest, pagesToMeasure, exempt) {
+	const known = new Set([...Object.values(pagesToMeasure).flat(), ...exempt]);
+	const routes = Object.keys(manifest)
+		.map((key) => key.split("?")[0])
+		.filter((file) => file.startsWith("src/routes/_main/"));
+	return [...new Set(routes)].filter((file) => !known.has(file)).sort();
 }
 
 /**
@@ -163,10 +188,16 @@ function main() {
 	);
 	for (const key of foreign) console.log(`    ${key}`);
 
+	const unmeasured = unmeasuredRoutes(manifest, pages, pagesOverBudget);
+	if (unmeasured.length > 0) {
+		console.error(
+			`Pages held to no budget: ${unmeasured.join(", ")}. Add them to pages in scripts/check-size.mjs.`,
+		);
+	}
 	const over = results.some((result) => result.over);
 	if (over) {
 		console.error(
-			"Over the budget. Load the heavy code on its own route, or raise the budget in docs/UI.md and here, with a reason in the PR.",
+			"Over the budget. Load the heavy code on its own route, or a form with its dialog, or raise the budget in docs/UI.md and here, with a reason in the PR.",
 		);
 	}
 	if (foreign.length > 0) {
@@ -174,7 +205,7 @@ function main() {
 			"The landing page loads messages it doesn't show. Find what it imports that shows them (such as api/error-messages.ts), or a use of `m` other than m.<key>. If it does show them, add them to landingMessages in scripts/check-size.mjs.",
 		);
 	}
-	if (over || foreign.length > 0) process.exit(1);
+	if (over || foreign.length > 0 || unmeasured.length > 0) process.exit(1);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();

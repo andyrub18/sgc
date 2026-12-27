@@ -96,7 +96,7 @@ describe("the shell", () => {
 		expect(screen.getByText("M")).toBeDefined();
 	});
 
-	it("offers the pages of Phase 0, and marks the current one", async () => {
+	it("offers its pages, and marks the current one", async () => {
 		serve();
 		const { router } = renderApp("/dashboard");
 		const nav = await shell();
@@ -104,6 +104,7 @@ describe("the shell", () => {
 		const links = within(nav).getAllByRole("link");
 		expect(links.map((link) => link.textContent)).toEqual([
 			fr.nav_dashboard,
+			fr.nav_organization,
 			fr.nav_audit,
 			fr.nav_settings,
 		]);
@@ -111,14 +112,15 @@ describe("the shell", () => {
 			"page",
 			null,
 			null,
+			null,
 		]);
 
-		fireEvent.click(links[1]);
+		fireEvent.click(links[2]);
 
 		await waitFor(() => expect(currentUrl()).toBe("/audit"));
 		expect(router.state.location.pathname).toBe("/audit");
 		await waitFor(() =>
-			expect(links[1].getAttribute("aria-current")).toBe("page"),
+			expect(links[2].getAttribute("aria-current")).toBe("page"),
 		);
 		expect(links[0].getAttribute("aria-current")).toBeNull();
 		expect(screen.getAllByRole("heading", { level: 1 })[0].textContent).toBe(
@@ -138,12 +140,32 @@ describe("the shell", () => {
 			within(nav)
 				.getAllByRole("link")
 				.map((link) => link.textContent),
-		).toEqual([fr.nav_dashboard, fr.nav_settings]);
+		).toEqual([fr.nav_dashboard, fr.nav_organization, fr.nav_settings]);
 		expect(document.body.textContent).toContain(
 			fr.tour_progress.replace("{step}", "1").replace("{total}", "3"),
 		);
 		fireEvent.click(screen.getByRole("button", { name: fr.tour_next }));
 		await screen.findByText(fr.tour_settings_title);
+	});
+
+	it("offers an administrator every page", async () => {
+		serve({
+			permissions: ["audit.read", "identity.users.read", "access.roles.read"],
+		});
+		renderApp("/dashboard");
+
+		expect(
+			within(await shell())
+				.getAllByRole("link")
+				.map((link) => [link.textContent, link.getAttribute("href")]),
+		).toEqual([
+			[fr.nav_dashboard, "/dashboard"],
+			[fr.nav_organization, "/organization"],
+			[fr.nav_users, "/users"],
+			[fr.nav_roles, "/roles"],
+			[fr.nav_audit, "/audit"],
+			[fr.nav_settings, "/settings"],
+		]);
 	});
 
 	it("is in the page's language, footer and buttons included", async () => {
@@ -192,6 +214,75 @@ describe("the pages", () => {
 		expect(home.getAttribute("href")).toBe("/en/");
 		expect(screen.queryByRole("navigation")).toBeNull();
 		expect(sent).toEqual([]);
+	});
+});
+
+describe("a page the user may not open", () => {
+	// Every page of the shell that asks for a permission, and that permission alone.
+	const guarded = {
+		"/audit": "audit.read",
+		"/roles": "access.roles.read",
+		"/users": "identity.users.read",
+	};
+	const denied = () =>
+		screen.findByText(fr.forbidden_title, {}, { timeout: 5000 });
+
+	it.each(
+		Object.keys(guarded),
+	)("says that access is denied, inside the shell (%s)", async (path) => {
+		const sent = stubFetch(() => json(200, { ...user, permissions: [] }));
+		renderApp(path);
+
+		await denied();
+		screen.getByText(fr.forbidden_desc);
+		await shell();
+		// The address stays, and the page's data isn't asked for.
+		expect(currentUrl()).toBe(path);
+		expect(sent.map((request) => request.path)).toEqual(["/bff/user"]);
+
+		fireEvent.click(screen.getByRole("link", { name: fr.notFound_home }));
+		await waitFor(() => expect(currentUrl()).toBe("/dashboard"));
+		expect(screen.queryByText(fr.forbidden_title)).toBeNull();
+	});
+
+	it.each(
+		Object.entries(guarded),
+	)("opens with its permission alone (%s, %s)", async (path, permission) => {
+		serve({ permissions: [permission] });
+		renderApp(path);
+		await shell();
+
+		expect(currentUrl()).toBe(path);
+		expect(screen.queryByText(fr.forbidden_title)).toBeNull();
+	});
+
+	it("leaves a user without a role the dashboard, the organization and the settings", async () => {
+		serve({ permissions: [] });
+		const { router } = renderApp("/organization");
+		const nav = await shell();
+
+		const offered = within(nav)
+			.getAllByRole("link")
+			.map((link) => link.getAttribute("href"));
+		expect(offered).toEqual(["/dashboard", "/organization", "/settings"]);
+		expect(screen.queryByText(fr.forbidden_title)).toBeNull();
+		// Each other page of the shell is guarded.
+		const pages = Object.values(router.routesById)
+			.filter((route) => route.id.startsWith("/_main/"))
+			.map((route) => route.fullPath.replace(/\/$/, ""));
+		expect(pages.sort()).toEqual([...offered, ...Object.keys(guarded)].sort());
+	});
+
+	it("is also one that the API refuses", async () => {
+		stubFetch(({ path }) =>
+			path === "/bff/user"
+				? json(200, user)
+				: problem(403, "authorization.permission_missing"),
+		);
+		renderApp("/settings");
+
+		await denied();
+		expect(screen.queryByText(fr.page_errorTitle)).toBeNull();
 	});
 });
 

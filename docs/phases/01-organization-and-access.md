@@ -765,9 +765,14 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
   Nothing used `Modal`, which had no tests, so its keyboard tests came with this task. They found that its focus jumped to the close button while a field
   was being typed in, that it opened on that button, that Tab could leave it, that two open modals had the same name, and that its close button
   was always in French. `Dialog` now holds what the tour and `Modal` share. The tour opens on "Next", and a screen reader reads each step.*
-- [ ] **E3 Navigation.** `permissions.ts` gets the new names. The sidebar shows Organization to everyone, Users with `identity.users.read`, Roles with `access.roles.read`.
+- [x] **E3 Navigation.** `permissions.ts` gets the new names. The sidebar shows Organization to everyone, Users with `identity.users.read`, Roles with `access.roles.read`.
   The new routes load on demand, and `check-size.mjs` holds each to the budget of 150 KB.
   - **Done when:** a user with no role sees Dashboard, Organization and Settings, and a forbidden URL typed by hand shows the 403 page.
+
+  *Done: `/organization`, `/users` and `/roles` say that the page is coming, until E5, E8 and E9 write them. Each guarded page checks its permission before it asks
+  for any data (`requirePermission`), and shows the same screen when the API refuses. The audit log uses it too, instead of its own message.
+  A form loads when its dialog opens (project owner, 2026-12-27): on a prototype of the users page, 136.5 KB instead of 169.4.
+  `npm run size` measures the three pages, and fails for a new page that isn't in its list. The audit log and the settings, over the limit, are listed apart.*
 - [ ] **E4 Shared pieces**, our own code (`CLAUDE.md` rule 7): a tree view (arrow keys, Home and End, `role="tree"`), a picker with a search as you type
   (a user, a position, an org unit), and a date and time field.
   - **Done when:** each has keyboard tests, and the pickers show loading, empty and error states.
@@ -846,7 +851,7 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
 | Inviting several hundred people is slow or stops halfway: one Keycloak call each | The dry run comes first, and a commit can be sent again (D7). 500 people take 20 seconds on a developer's machine: measure on the pilot's Keycloak |
 | A large import raises thousands of audit facts at once | 5,000 rows per file at most (B7). Measure the audit log catching up; if it lags, an ADR decides on a batched fact |
 | A CSV saved by Excel in French: semicolons, Windows-1252 | The reader finds the separator. A file that isn't UTF-8 is refused with the fix in the message. Templates to download (B7, E7) |
-| The dashboard's JavaScript is at 132 KB of 150 KB, after E1 | New pages load on demand, each under the budget (E3) |
+| The dashboard's JavaScript is at 134 KB of 150 KB, after E3 | New pages load on demand, each under the budget, and a form with its dialog (E3). Lists need more room: Follow-ups |
 | Unreviewed Haitian Creole, in the first email an invitee reads | Each pull request lists it. Open question 2 |
 | Scope creep into documents, groups and notifications | The Out list in §2. Ideas go to Follow-ups |
 
@@ -902,13 +907,12 @@ Items discovered during Phase 1 that belong to later phases.
   and stops once the page is full. The users list and the lookup search the same way (D6): with 10,000 users, reading them all takes Postgres about 15 ms.
   That's fine at the target size (ADR-0002). Past that, a trigram index (`pg_trgm`, already installed) on an
   immutable wrapper of `unaccent` would serve it, as a migration of its own (found with B5 and D6).
-- **E3: a page with a form is over the budget.** `npm run size` measures the landing page and the dashboard only. After E1, a first visit to the settings page
-  loads 165.6 KB of JavaScript, of which 33 KB are TanStack Form and zod, and one to the audit log 148.8 KB (TanStack Table). E3 holds each new page
-  to 150 KB, and most of them have forms. Load a form when its dialog opens, or raise the limit; and decide whether the two existing pages are measured too
-  (found with E1).
-- **Decide when the dashboard nears its budget: the shell's error messages.** `api/error-messages.ts` holds the message of every error code, about 10 KB
-  of the dashboard's 132, and grows with each phase. The landing page no longer loads it (E1). Each module's codes could load with the module's pages
-  (found with E1).
+- **Decide before E8: a page with a table is over the budget too.** An empty page of the shell loads 134 to 136 KB of JavaScript, of 150. A list built
+  as the audit log's, with TanStack Table, brought the users page's prototype to 151.9 KB, its form left out (E3). The audit log itself loads 152.2 KB.
+  Two ways to make room: load each module's error messages with the module's pages, since `api/error-messages.ts` holds every code's, about 10 KB of each page,
+  and grows with each phase; or write the simple lists without TanStack Table, whose sorting and paging the server does anyway (found with E1 and E3).
+- **Decide with E5, E8 and E9: the tour's steps for the new pages.** The tour shows the dashboard, the audit log and the settings. A step for the organization,
+  the users and the roles needs their pages, and its messages in three languages (found with E3).
 - **Decide: tell a screen reader that the page changed.** Each page has its title (E2), but a browser announces a title only when it loads a page,
   and the router changes pages without loading. The focus stays on the link in the nav. Moving it to the new page's `h1`,
   or announcing the title in a live region, would say it (found with E2).

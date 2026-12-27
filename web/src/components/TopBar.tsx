@@ -19,6 +19,9 @@ type TopBarProps = {
 // Each page of the shell: its heading, and the browser tab's title. `page-titles.test.tsx` fails for a route that isn't here.
 const PAGE_TITLES: Record<string, () => string> = {
 	"/dashboard": m.nav_dashboard,
+	"/organization": m.nav_organization,
+	"/users": m.nav_users,
+	"/roles": m.nav_roles,
 	"/audit": m.nav_audit,
 	"/settings": m.nav_settings,
 };

@@ -26,7 +26,8 @@ type TourStep = {
 	permission?: Permission;
 };
 
-// One step per page in the nav. The steps for the repository, SOPs, approvals and search come back with their phases,
+// The steps of Phase 0's pages. Those for the organization, users and roles wait for the pages (Phase 1's Follow-ups). The repository, SOPs, approvals and search
+// come back with their phases,
 // and so do their messages (`tour_repository_*`, `tour_sops_*`, `tour_workflow_*`, `tour_search_*`).
 const TOUR: TourStep[] = [
 	{

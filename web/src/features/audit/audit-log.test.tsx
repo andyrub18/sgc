@@ -492,7 +492,7 @@ describe("Audit page permissions", () => {
 		);
 		renderApp("/audit");
 
-		await screen.findByText(fr.audit_noAccess, {}, { timeout: 5000 });
+		await screen.findByText(fr.forbidden_title, {}, { timeout: 5000 });
 		expect(screen.queryByRole("table")).toBeNull();
 		expect(screen.queryByRole("button", { name: fr.audit_verify })).toBeNull();
 		expect(entriesRequests(sent)).toEqual([]);

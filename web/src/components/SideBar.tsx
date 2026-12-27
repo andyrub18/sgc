@@ -1,5 +1,13 @@
 import { Link } from "@tanstack/react-router";
-import { Activity, LayoutDashboard, Settings, X } from "lucide-react";
+import {
+	Activity,
+	LayoutDashboard,
+	Network,
+	Settings,
+	ShieldCheck,
+	Users,
+	X,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect } from "react";
 import {
@@ -15,7 +23,13 @@ import type { OnClose } from "#/types";
 import Avatar from "./Avatar";
 
 type NavItem = {
-	path: "/dashboard" | "/audit" | "/settings";
+	path:
+		| "/dashboard"
+		| "/organization"
+		| "/users"
+		| "/roles"
+		| "/audit"
+		| "/settings";
 	label: string;
 	icon: ReactNode;
 	/** Shown only to a user who holds it. */
@@ -32,12 +46,29 @@ const linkClass =
 	"flex items-center gap-2 w-full px-2.5 py-[7.5px] rounded-lg mb-px text-sm";
 
 export default function SideBar({ user, open, onClose }: SideBarProps) {
-	// The pages of Phase 0. The repository, SOPs, approvals, search and onboarding come back with their phases.
+	// The pages of Phases 0 and 1. The repository, SOPs, approvals, search and onboarding come back with their phases.
 	const allMain: NavItem[] = [
 		{
 			path: "/dashboard",
 			label: m.nav_dashboard(),
 			icon: <LayoutDashboard size={16} />,
+		},
+		{
+			path: "/organization",
+			label: m.nav_organization(),
+			icon: <Network size={16} />,
+		},
+		{
+			path: "/users",
+			label: m.nav_users(),
+			icon: <Users size={16} />,
+			permission: permissions.usersRead,
+		},
+		{
+			path: "/roles",
+			label: m.nav_roles(),
+			icon: <ShieldCheck size={16} />,
+			permission: permissions.rolesRead,
 		},
 		{
 			path: "/audit",

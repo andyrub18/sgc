@@ -67,16 +67,18 @@ The shell computes its other colors from it (`web/src/lib/accent-palette.ts`) an
 
 Some users are on slow or mobile connections, so the first visit stays small (the project owner's decision, 2026-12-07; numbers set 2026-12-10).
 
-| Each page of the shell (landing, dashboard) | Limit (gzip) | Measured 2026-12-26 |
+| Each page | Limit (gzip) | Measured 2026-12-27 |
 | --- | --- | --- |
-| JavaScript | 150 KB | 109 KB (landing), 132 KB (dashboard) |
+| JavaScript | 150 KB | 110 KB (landing), 134 KB (dashboard, organization), 136 KB (users, roles) |
 | CSS | 20 KB | 6 KB |
 
 - **What counts:** everything a first visit to the page loads: the entry file, the chunks of the page's routes, and everything they import, each file once.
   Chunks loaded later (another route, a lazy import) don't count.
 - **Units:** KB of 1,024 bytes, gzip at its highest level. Vite's build output shows kB of 1,000 bytes at a lower level, so its numbers read higher.
 - **Check:** `npm run build`, then `npm run size` (`web/scripts/check-size.mjs`). It fails above a limit and lists the page's files, largest first.
-  A new shell page goes into the script's `pages`.
+  A new page goes into the script's `pages`: it fails for one that isn't there. Phase 0's audit log (152 KB) and settings (169 KB) are over the limit,
+  which didn't cover them then: the script lists them apart, and no new page joins them.
+- **A form loads when its dialog opens** (the project owner's decision, 2026-12-27): TanStack Form and zod weigh 33 KB.
 - **A page loads only the messages it shows.** Each message goes into the files that name it (`m.<key>`), so a new page's texts don't slow down the others.
   `npm run size` also fails when the landing page loads a message that isn't its own (`landingMessages` in the script), whatever its size.
   The shell's pages share one file of error messages, `api/error-messages.ts`, which grows with the API's codes; the landing page does without it.
