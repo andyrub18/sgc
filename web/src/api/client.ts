@@ -1,6 +1,7 @@
 import createClient from "openapi-fetch";
 import { assignLocation } from "#/lib/navigate";
 import { ApiError, networkErrorCode, toApiError } from "./errors";
+import { loadErrorMessages } from "./load-error-messages";
 import type { paths } from "./schema";
 
 type ApiClientOptions = {
@@ -75,6 +76,8 @@ export async function unwrap<T>(
 		throw error;
 	}
 	if (!result.response.ok) {
+		// The error can then be shown at once, with its own message. A 401 shows none: it leads to the sign-in.
+		if (result.response.status !== 401) await loadErrorMessages();
 		throw toApiError(result.response.status, result.error);
 	}
 	return result.data as [T] extends [never] ? undefined : T;

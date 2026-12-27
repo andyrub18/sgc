@@ -9,6 +9,7 @@ import {
 import { AlertCircle } from "lucide-react";
 import { type CSSProperties, useEffect, useState } from "react";
 import { errorMessage } from "#/api/error-messages";
+import { loadErrorMessages } from "#/api/load-error-messages";
 import Footer from "#/components/Footer";
 import ProductTour from "#/components/ProductTour";
 import Sidebar from "#/components/SideBar";
@@ -58,6 +59,12 @@ function AuthenticatedLayout() {
 	// The tour opens by itself until the user has finished or skipped it once.
 	const [tourOpen, setTourOpen] = useState(user?.tourCompleted === false);
 	useSavedTheme(user);
+
+	// Once the shell shows, before anyone needs them. After a deployment, a page that asks for a file of the build before it reloads
+	// (`reloadOnStaleChunk`): asked for with the first error, this one would cost the user the form they were filling in.
+	useEffect(() => {
+		void loadErrorMessages();
+	}, []);
 
 	// The session ended while the app was open (it expired, or the user signed out in another tab): the user query notices
 	// when it refetches, as it does when the window regains focus. Running the guard again sends the user to the landing page.

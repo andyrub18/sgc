@@ -851,7 +851,7 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
 | Inviting several hundred people is slow or stops halfway: one Keycloak call each | The dry run comes first, and a commit can be sent again (D7). 500 people take 20 seconds on a developer's machine: measure on the pilot's Keycloak |
 | A large import raises thousands of audit facts at once | 5,000 rows per file at most (B7). Measure the audit log catching up; if it lags, an ADR decides on a batched fact |
 | A CSV saved by Excel in French: semicolons, Windows-1252 | The reader finds the separator. A file that isn't UTF-8 is refused with the fix in the message. Templates to download (B7, E7) |
-| The dashboard's JavaScript is at 134 KB of 150 KB, after E3 | New pages load on demand, each under the budget, and a form with its dialog (E3). Lists need more room: Follow-ups |
+| The dashboard's JavaScript is at 125 KB of 150 KB, and grows with the shell | New pages load on demand, each under the budget, a form with its dialog (E3), and the API's error messages after the page (Follow-ups) |
 | Unreviewed Haitian Creole, in the first email an invitee reads | Each pull request lists it. Open question 2 |
 | Scope creep into documents, groups and notifications | The Out list in §2. Ideas go to Follow-ups |
 
@@ -907,10 +907,13 @@ Items discovered during Phase 1 that belong to later phases.
   and stops once the page is full. The users list and the lookup search the same way (D6): with 10,000 users, reading them all takes Postgres about 15 ms.
   That's fine at the target size (ADR-0002). Past that, a trigram index (`pg_trgm`, already installed) on an
   immutable wrapper of `unaccent` would serve it, as a migration of its own (found with B5 and D6).
-- **Decide before E8: a page with a table is over the budget too.** An empty page of the shell loads 134 to 136 KB of JavaScript, of 150. A list built
-  as the audit log's, with TanStack Table, brought the users page's prototype to 151.9 KB, its form left out (E3). The audit log itself loads 152.2 KB.
-  Two ways to make room: load each module's error messages with the module's pages, since `api/error-messages.ts` holds every code's, about 10 KB of each page,
-  and grows with each phase; or write the simple lists without TanStack Table, whose sorting and paging the server does anyway (found with E1 and E3).
+- **Done (2026-12-27): room for the lists.** An empty page of the shell loaded 134 to 136 KB of JavaScript, of 150, and a list with TanStack Table
+  brought the users page's prototype to 151.9 KB (E3). About 9 KB of each page were the messages of every API error code, which grow with each phase.
+  The owner decided to take them out of the pages before E5. They stay in one table, which the API client loads before it reports an error,
+  and the shell once it shows: a form isn't lost to the reload that a missing file causes after a deployment. An empty page now loads 125 to 127 KB,
+  and the audit log 143.4 KB (was 152.2), so `npm run size` measures it too (found with E1 and E3).
+- **E7: load the messages before the import's report.** Its codes come in an answer that succeeded, so nothing loads their messages:
+  the wizard awaits `loadErrorMessages()` (`.claude/rules/web.md`; found with the item above).
 - **Decide with E5, E8 and E9: the tour's steps for the new pages.** The tour shows the dashboard, the audit log and the settings. A step for the organization,
   the users and the roles needs their pages, and its messages in three languages (found with E3).
 - **Decide: tell a screen reader that the page changed.** Each page has its title (E2), but a browser announces a title only when it loads a page,

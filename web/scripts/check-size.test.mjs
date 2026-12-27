@@ -3,6 +3,7 @@ import fr from "../messages/fr.json";
 import {
 	foreignMessages,
 	landingMessages,
+	loadedTooEarly,
 	measure,
 	pageFiles,
 	unmeasuredRoutes,
@@ -176,5 +177,30 @@ describe("unmeasuredRoutes", () => {
 		expect(unmeasuredRoutes(routes, {}, [settings])).toEqual([
 			"src/routes/_main/users/index.tsx",
 		]);
+	});
+});
+
+describe("loadedTooEarly", () => {
+	const pages = { landing: ["src/routes/index.tsx"] };
+	const later = ["src/api/messages.ts"];
+
+	it("accepts a module that has its own file, which no page loads", () => {
+		const built = {
+			...manifest,
+			"src/api/messages.ts": { file: "assets/messages.js" },
+		};
+		expect(loadedTooEarly(built, pages, later)).toEqual([]);
+	});
+
+	it("names a module whose file a page loads", () => {
+		const built = {
+			...manifest,
+			"src/api/messages.ts": { file: "assets/shared.js" },
+		};
+		expect(loadedTooEarly(built, pages, later)).toEqual(later);
+	});
+
+	it("names a module that the build put in another's file", () => {
+		expect(loadedTooEarly(manifest, pages, later)).toEqual(later);
 	});
 });

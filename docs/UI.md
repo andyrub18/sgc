@@ -69,19 +69,20 @@ Some users are on slow or mobile connections, so the first visit stays small (th
 
 | Each page | Limit (gzip) | Measured 2026-12-27 |
 | --- | --- | --- |
-| JavaScript | 150 KB | 110 KB (landing), 134 KB (dashboard, organization), 136 KB (users, roles) |
+| JavaScript | 150 KB | 110 KB (landing), 125 KB (dashboard, organization), 127 KB (users, roles), 143 KB (audit log) |
 | CSS | 20 KB | 6 KB |
 
 - **What counts:** everything a first visit to the page loads: the entry file, the chunks of the page's routes, and everything they import, each file once.
   Chunks loaded later (another route, a lazy import) don't count.
 - **Units:** KB of 1,024 bytes, gzip at its highest level. Vite's build output shows kB of 1,000 bytes at a lower level, so its numbers read higher.
 - **Check:** `npm run build`, then `npm run size` (`web/scripts/check-size.mjs`). It fails above a limit and lists the page's files, largest first.
-  A new page goes into the script's `pages`: it fails for one that isn't there. Phase 0's audit log (152 KB) and settings (169 KB) are over the limit,
-  which didn't cover them then: the script lists them apart, and no new page joins them.
+  A new page goes into the script's `pages`: it fails for one that isn't there. Phase 0's settings (160 KB) are over the limit, which didn't cover them then:
+  the script lists them apart, and no new page joins them.
 - **A form loads when its dialog opens** (the project owner's decision, 2026-12-27): TanStack Form and zod weigh 33 KB.
 - **A page loads only the messages it shows.** Each message goes into the files that name it (`m.<key>`), so a new page's texts don't slow down the others.
   `npm run size` also fails when the landing page loads a message that isn't its own (`landingMessages` in the script), whatever its size.
-  The shell's pages share one file of error messages, `api/error-messages.ts`, which grows with the API's codes; the landing page does without it.
+- **The API's error messages load after the page,** once the shell shows, or with the first error if it comes before: `api/server-error-messages.ts`, 9 KB,
+  which grows with the API's codes. `npm run size` fails if a page loads them itself.
 - **Heavy libraries load only on the routes that use them,** never in the shell: the TipTap editor, the xyflow canvas.
   Each route is its own chunk already (`autoCodeSplitting` in `vite.config.ts`).
 - **Raising a limit** is a change to this table and to `check-size.mjs` together, with the reason in the pull request.

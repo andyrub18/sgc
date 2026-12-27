@@ -82,6 +82,7 @@ const config = defineConfig({
 	],
 	test: {
 		environment: "jsdom",
+		setupFiles: ["./src/test/setup.ts"],
 		// Playwright runs e2e/ against the running stack (npm run e2e).
 		exclude: [...configDefaults.exclude, "e2e/**"],
 		// Node 25+ defines its own localStorage, which hides jsdom's (and is undefined without --localstorage-file).
