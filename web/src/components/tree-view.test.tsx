@@ -240,6 +240,32 @@ describe("TreeView", () => {
 			rerender(tree("delmas", [...units]));
 			expect(names()).toEqual(["Head office", "Other"]);
 		});
+
+		it("under its new parent, when the selected item moves", () => {
+			const scrolled = trackScrolls();
+			const { rerender } = render(tree("audit"));
+			fireEvent.click(chevron("Network"));
+			expect(names()).not.toContain("Delmas");
+
+			rerender(
+				tree(
+					"audit",
+					units.map((unit) =>
+						unit.id === "audit" ? { ...unit, parentId: "network" } : unit,
+					),
+				),
+			);
+
+			expect(names()).toEqual([
+				"Head office",
+				"Network",
+				"Audit",
+				"Delmas",
+				"Pétion",
+				"Other",
+			]);
+			expect(scrolled).toEqual(["Audit", "Audit"]);
+		});
 	});
 
 	describe("has one stop for Tab", () => {

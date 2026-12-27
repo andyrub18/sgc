@@ -23,7 +23,7 @@ type TreeViewProps<T extends TreeItem> = {
  * A tree (WAI-ARIA's tree view), all open at first. Tab enters it once, then the arrows move: up and down between the rows, right to open
  * an item or go to its first child, left to close it or go to its parent, Home and End to the ends. Enter or Space selects:
  * moving doesn't, so that going through the tree doesn't load each item. An item selected from elsewhere, such as the address,
- * comes into view, with the items above it open.
+ * or moved under another parent, comes into view, with the items above it open.
  */
 export default function TreeView<T extends TreeItem>({
 	label,
@@ -35,10 +35,12 @@ export default function TreeView<T extends TreeItem>({
 	const treeRef = useRef<HTMLDivElement>(null);
 	const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
 	const [focusedId, setFocusedId] = useState<string | null>(null);
-	const [shownId, setShownId] = useState(selectedId);
-	if (selectedId !== shownId) {
-		setShownId(selectedId);
-		const above = selectedId === null ? [] : ancestors(items, selectedId);
+	const above = selectedId === null ? [] : ancestors(items, selectedId);
+	// Where the selection is: another item, or the same one moved under another parent.
+	const place = [...above.map(({ id }) => id), selectedId].join(" ");
+	const [shownPlace, setShownPlace] = useState(place);
+	if (place !== shownPlace) {
+		setShownPlace(place);
 		if (above.some(({ id }) => collapsed.has(id))) {
 			const next = new Set(collapsed);
 			for (const { id } of above) next.delete(id);
@@ -47,13 +49,13 @@ export default function TreeView<T extends TreeItem>({
 	}
 	const rows = visibleRows(items, collapsed);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: it scrolls to a new selection, not each time the tree changes.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: it scrolls to a selection in a new place, not each time the tree changes.
 	useEffect(() => {
 		// To what the row shows, not to the row: under many levels, that starts far to the right.
 		treeRef.current
 			?.querySelector('[aria-selected="true"] > :last-child')
 			?.scrollIntoView({ block: "nearest", inline: "nearest" });
-	}, [selectedId]);
+	}, [place]);
 
 	// The one row that Tab reaches: the last focused, else the selected one, or its closest ancestor that shows when it's under a closed item.
 	const shows = (id: string) => rows.some((row) => row.item.id === id);

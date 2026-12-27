@@ -39,7 +39,7 @@ export function UnitLinks({ units, parentId }: UnitLinksProps) {
 							search={{ unit: unit.id }}
 							className={`flex min-h-11 items-center gap-2 px-4 py-2.5 text-sm font-semibold text-text-col hover:bg-surf2 ${link}`}
 						>
-							<span className="min-w-0 flex-1 break-words">{unit.name}</span>
+							<span className="min-w-0 flex-1 wrap-anywhere">{unit.name}</span>
 							<VacantCount unit={unit} />
 							<ChevronRight
 								size={16}

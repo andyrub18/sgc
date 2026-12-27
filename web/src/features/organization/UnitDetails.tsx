@@ -7,23 +7,32 @@ import Skeleton from "#/components/Skeleton";
 import { initials } from "#/lib/initials";
 import { ancestors } from "#/lib/tree";
 import { m } from "#/paraglide/messages";
-import { type OrgUnit, type UnitPosition, unitQuery } from "./queries";
+import { type OrgUnitTree, type UnitPosition, unitQuery } from "./queries";
+import { UnitActions } from "./UnitActions";
 import { UnitLinks, UnitPath } from "./UnitLinks";
+import type { UnitAction } from "./unit-actions";
 
 type UnitDetailsProps = {
 	unitId: string;
-	/** The org chart's active units. */
-	units: readonly OrgUnit[];
+	tree: OrgUnitTree;
 	heading: RefObject<HTMLHeadingElement | null>;
+	onAction: (action: UnitAction) => void;
 };
 
 /**
  * A unit: its head, then its positions with those who hold them now. What the chart knows of it shows at once, before its positions load.
  * A unit that isn't in the chart is archived, which an old link can still lead to, or doesn't exist.
  */
-export function UnitDetails({ unitId, units, heading }: UnitDetailsProps) {
+export function UnitDetails({
+	unitId,
+	tree,
+	heading,
+	onAction,
+}: UnitDetailsProps) {
 	const details = useQuery(unitQuery(unitId));
-	const unit = units.find(({ id }) => id === unitId) ?? details.data;
+	const units = tree.items;
+	const active = units.find(({ id }) => id === unitId);
+	const unit = active ?? details.data;
 	const parent = units.find(({ id }) => id === unit?.parentId);
 	const hasSubUnits = units.some(({ parentId }) => parentId === unitId);
 
@@ -41,7 +50,7 @@ export function UnitDetails({ unitId, units, heading }: UnitDetailsProps) {
 							<h2
 								ref={heading}
 								tabIndex={-1}
-								className="min-w-0 break-words text-xl font-black tracking-tight text-text-col outline-none"
+								className="min-w-0 wrap-anywhere text-xl font-black tracking-tight text-text-col outline-none"
 							>
 								{unit.name}
 							</h2>
@@ -59,6 +68,14 @@ export function UnitDetails({ unitId, units, heading }: UnitDetailsProps) {
 							</dd>
 						</dl>
 					</>
+				)}
+				{active && (
+					<UnitActions
+						key={active.id}
+						unit={active}
+						tree={tree}
+						onAction={onAction}
+					/>
 				)}
 			</div>
 
@@ -117,7 +134,7 @@ function Positions({ positions, headId }: PositionsProps) {
 							className="grid gap-2 px-4 py-3 sm:grid-cols-2"
 						>
 							<div className="min-w-0">
-								<p className="break-words text-sm font-semibold text-text-col">
+								<p className="wrap-anywhere text-sm font-semibold text-text-col">
 									{position.title}
 								</p>
 								<div className="mt-0.5 flex flex-wrap items-center gap-2">
@@ -141,7 +158,7 @@ function Positions({ positions, headId }: PositionsProps) {
 												<Avatar av={initials(user.displayName)} sz={28} />
 											</span>
 											<div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-text-col">
-												<span className="min-w-0 break-words">
+												<span className="min-w-0 wrap-anywhere">
 													{user.displayName}
 												</span>
 												{kind === "acting" && (

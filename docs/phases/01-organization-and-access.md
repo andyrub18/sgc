@@ -789,19 +789,30 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
   - **A day without a time starts at midnight,** as a file's days do (B8). A half-typed date is an error: the API reads an empty one as "now" or "no end".
 
   The keys, the states and the half-typed dates were also checked in Chromium, set to English for the dates, and the look at 320 px in the dark theme.*
-- [ ] **E5 The organization page.** The tree, and for the selected unit its positions with their holders, a *vacant* mark and the head.
+- [x] **E5 The organization page.** The tree, and for the selected unit its positions with their holders, a *vacant* mark and the head.
   Create, rename, move and archive a unit. On a phone the tree becomes a drill-down.
   - An action shows only where `GET /units` allows it. The empty state leads to the import.
   - **Done when:** steps 3 and 6 of the exit demo work by hand.
 
-  *In two pull requests (project owner, 2026-12-27): the page that reads the chart, then the four actions. The first is done:
+  *Done in two pull requests (project owner, 2026-12-27). The first, the page that reads the chart:
   - **From 1024 px, the tree and the unit side by side,** each scrolling on its own. The tree gives each unit's count of vacant positions, its own only.
     On a smaller screen, one unit at a time, with links to its sub-units and to the units above it.
   - **The address keeps the unit** (`/organization?unit=…`): Back returns to the one before, and a link can be shared. The link of an archived unit,
     which the tree leaves out, still shows it, with a mark.
   - **An empty chart** leads whoever can import to `/organization/import`, which says that it's coming until E7, and tells the others that an administrator fills it.
   - **On a phone, the shell was wider than the screen,** by 12 to 33 px at 320: the end of each page was cut off. Fixed here for every page.
-  - The demo bank was imported through the API into a stack made for the check: 12 units, 30 positions, all vacant, then an acting holder and a deactivated one.*
+  - The demo bank was imported through the API into a stack made for the check: 12 units, 30 positions, all vacant, then an acting holder and a deactivated one.
+
+  The second, the four actions, each in a dialog that loads when it opens:
+  - **An action shows only where the API allows it.** Moving also needs the permission on the unit's parent and on another place to go, so the button is missing
+    from a unit that can go nowhere else. The list of new parents holds only the places allowed, the top level among them.
+  - **What only the API knows, it says itself:** a code already taken and a chart deeper than 20 levels show next to their field,
+    and a unit that still has sub-units or positions says so when the user archives it. After any refusal, the chart loads again.
+  - **A new unit shows once it's created, and the parent of an archived one.** An empty chart also offers to create the first unit.
+  - **Fixed in E4's fields:** with the picker's list or the calendar open, a click on a button below missed it, because the list closed under the mouse.
+  - Checked on a stack made for it, with the demo's role on the position "Directrice d'agence, Pétion-Ville" (step 4): its holder can change Pétion-Ville
+    and its sub-units, sees no action in Cap-Haïtien, and the API answers 403 to the same requests. Two parts of the demo's steps come later:
+    the import's screen (step 3, E7) and adding a position (step 6, E6).*
 - [ ] **E6 Positions and assignments.** Create, change and archive a position, choose the position it reports to and the unit's head.
   Assign a user (kind, start, replace the primary assignment) and end an assignment.
   - The assign dialog says that a holder gets the roles assigned to the position.

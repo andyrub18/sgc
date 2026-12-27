@@ -10,6 +10,7 @@ import { errorMessage } from "#/api/error-messages";
 import { formatNumber } from "#/lib/format";
 import { searchText } from "#/lib/text-search";
 import { useDebounced } from "#/lib/use-debounced";
+import { useLeave } from "#/lib/use-leave";
 import { m } from "#/paraglide/messages";
 import { getLocale } from "#/paraglide/runtime";
 import Field, { type FieldProps } from "./Field";
@@ -103,6 +104,7 @@ export default function Picker<TData, TKey extends QueryKey>({
 		setTyped(null);
 		setActiveId(null);
 	};
+	const handleBlur = useLeave(close);
 	const choose = (option: PickerOption | null) => {
 		onChange(option);
 		close();
@@ -152,11 +154,7 @@ export default function Picker<TData, TKey extends QueryKey>({
 		<Field {...field}>
 			{(describedBy, invalid) => (
 				// biome-ignore lint/a11y/noStaticElementInteractions: nothing to operate here, it sees the focus leave the field and its list.
-				<div
-					onBlur={(event) => {
-						if (!event.currentTarget.contains(event.relatedTarget)) close();
-					}}
-				>
+				<div onBlur={handleBlur}>
 					<div className="relative">
 						<input
 							ref={inputRef}

@@ -9,6 +9,7 @@ import {
 } from "#/lib/date-time-input";
 import { dateOrder, formatDay, formatTime } from "#/lib/format";
 import { formatLongDateTime } from "#/lib/long-date";
+import { useLeave } from "#/lib/use-leave";
 import { m } from "#/paraglide/messages";
 import { getLocale } from "#/paraglide/runtime";
 import Calendar from "./Calendar";
@@ -72,18 +73,18 @@ export default function DateTimeField({
 		setOpen(false);
 		openerRef.current?.focus();
 	};
+	const handleBlur = useLeave(() => {
+		setOpen(false);
+		// "1/2/2027" and "8" become "01/02/2027" and "08:00". What isn't a date stays, to be corrected.
+		if (value !== incompleteDateTime) setDraft(null);
+	});
 
 	return (
 		<Field {...field}>
 			{(describedBy, invalid) => (
 				// biome-ignore lint/a11y/noStaticElementInteractions: nothing to operate here, it sees the focus leave, and Escape from the calendar.
 				<div
-					onBlur={(event) => {
-						if (event.currentTarget.contains(event.relatedTarget)) return;
-						setOpen(false);
-						// "1/2/2027" and "8" become "01/02/2027" and "08:00". What isn't a date stays, to be corrected.
-						if (value !== incompleteDateTime) setDraft(null);
-					}}
+					onBlur={handleBlur}
 					onKeyDown={(event) => {
 						if (event.key !== "Escape" || !open) return;
 						// Closes the calendar only, not the dialog the field is in.

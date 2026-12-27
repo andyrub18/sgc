@@ -8,45 +8,13 @@ import {
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Permission, permissions } from "#/features/session/permissions";
-import type { CurrentUser } from "#/features/session/queries";
 import { currentUrl, renderApp } from "#/test/app";
 import { json, problem, stubFetch } from "#/test/fetch";
+import { signedIn, unit } from "#/test/org-chart";
 import fr from "../../../messages/fr.json";
 import type { OrgUnit, OrgUnitDetails, UnitPosition } from "./queries";
 
 vi.mock("#/lib/navigate", () => ({ assignLocation: vi.fn() }));
-
-const user: CurrentUser = {
-	id: "0193b0c4-5f1e-7a00-8000-000000000001",
-	displayName: "Marie Joseph",
-	email: null,
-	locale: null,
-	theme: null,
-	tourCompleted: true,
-	tenant: { displayName: "Unibank", accentColor: "#1d4ed8" },
-	permissions: [],
-};
-
-const unit = (
-	id: string,
-	parentId: string | null,
-	name: string,
-	rest: Partial<OrgUnit> = {},
-): OrgUnit => ({
-	id,
-	parentId,
-	code: id.toUpperCase(),
-	name,
-	type: "Direction",
-	status: "active",
-	depth: 0,
-	head: null,
-	positionCount: 0,
-	vacantPositionCount: 0,
-	canManageStructure: false,
-	canManageAssignments: false,
-	...rest,
-});
 
 const bank = [
 	unit("pv", "res", "Agence de Pétion-Ville", {
@@ -118,7 +86,7 @@ function serve({
 }: Served = {}) {
 	return stubFetch(({ path }) => {
 		if (path === "/bff/user") {
-			return json(200, { ...user, permissions: granted });
+			return json(200, signedIn(granted));
 		}
 		if (path === "/api/v1/organization/units") {
 			return json(200, { items: units, canManageTopLevel: false });
@@ -307,7 +275,7 @@ describe("the org chart", () => {
 	it("shows the page's error when the tree can't load, and loads it again", async () => {
 		let down = true;
 		stubFetch(({ path }) => {
-			if (path === "/bff/user") return json(200, user);
+			if (path === "/bff/user") return json(200, signedIn());
 			return down
 				? problem(404, "http.not_found")
 				: json(200, { items: bank, canManageTopLevel: false });
