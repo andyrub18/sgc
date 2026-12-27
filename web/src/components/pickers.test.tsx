@@ -8,7 +8,10 @@ import {
 } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { OrgUnitPicker } from "#/features/organization/OrgUnitPicker";
+import {
+	OrgUnitPicker,
+	topLevelId,
+} from "#/features/organization/OrgUnitPicker";
 import { PositionPicker } from "#/features/organization/PositionPicker";
 import { UserPicker } from "#/features/users/UserPicker";
 import { json, problem, type SentRequest, stubFetch } from "#/test/fetch";
@@ -251,6 +254,48 @@ describe("OrgUnitPicker", () => {
 		// The org chart loads once: the browser searches it.
 		expect(sent).toHaveLength(1);
 	});
+
+	/** The picker of a unit's new parent. */
+	const renderDestinations = (unitIds: string[], topLevel: boolean) =>
+		renderPicker(
+			(props) => (
+				<OrgUnitPicker
+					{...props}
+					destinations={{ unitIds: new Set(unitIds), topLevel }}
+				/>
+			),
+			() => json(200, units),
+		);
+
+	it("offers only the places where a unit can move, the top level first", async () => {
+		const { changed } = renderDestinations(["pv"], true);
+		// The path still names the units it leaves out.
+		const petion =
+			"Agence de Pétion-VilleAG-PV · Direction générale › Réseau d'agences";
+
+		fireEvent.click(field());
+		await waitFor(() =>
+			expect(options()).toEqual([fr.organization_topLevel, petion]),
+		);
+		type("petion");
+		await waitFor(() => expect(options()).toEqual([petion]));
+		type("niveau");
+		await waitFor(() => expect(options()).toEqual([fr.organization_topLevel]));
+		fireEvent.click(screen.getByRole("option"));
+		expect(changed).toHaveBeenLastCalledWith({
+			id: topLevelId,
+			label: fr.organization_topLevel,
+		});
+		expect(field().value).toBe(fr.organization_topLevel);
+	});
+
+	it("offers nothing when a unit can't move", async () => {
+		renderDestinations([], false);
+
+		fireEvent.click(field());
+		await waitFor(() => expect(status()).toBe(fr.picker_empty));
+		expect(options()).toEqual([]);
+	});
 });
 
 describe("Picker", () => {
@@ -372,6 +417,36 @@ describe("Picker", () => {
 		fireEvent.blur(field());
 
 		expect(field().value).toBe("");
+	});
+
+	it("closes only once the click that leaves it is over, or it would move the button away", async () => {
+		await search();
+		act(() => field().focus());
+		const save = screen.getByRole("button", { name: "Save" });
+
+		fireEvent.mouseDown(save);
+		act(() => save.focus());
+		expect(options()).toHaveLength(2);
+		fireEvent.mouseUp(save);
+		fireEvent.click(save);
+		expect(options()).toHaveLength(2);
+
+		await waitFor(() => expect(options()).toEqual([]));
+		expect(field().value).toBe("");
+	});
+
+	it("stays open for a click on its label, which gives it the focus back", async () => {
+		await search();
+		act(() => field().focus());
+		const label = screen.getByText("Choice");
+
+		fireEvent.mouseDown(label);
+		act(() => field().blur());
+		fireEvent.mouseUp(label);
+		act(() => field().focus());
+		await act(() => new Promise((resolve) => setTimeout(resolve)));
+
+		expect(options()).toHaveLength(2);
 	});
 
 	it("stays open while the focus is on its own buttons", async () => {

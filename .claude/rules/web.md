@@ -20,8 +20,9 @@ web/
   src/api/errors.ts          `ApiError`, read from a ProblemDetails response
   src/api/error-messages.ts  error code → message, `errorMessage(error)`. Never on the landing page, which has its own: `features/session/sign-in-errors.ts`
   src/api/server-error-messages.ts  the messages of the API's codes, loaded after the page by `load-error-messages.ts`. Never import it
+  src/api/form-errors.ts     a refused save's errors by field, `fieldErrors(error)`, and the one a field shows, `firstCode(errors)`
   src/test/                  test helpers: `stubFetch`, `json`, `problem`, `withQueryClient`, `renderApp` (the whole app at a path),
-                             `itFollowsTheKeyboard` (the keyboard rules of a dialog)
+                             `itFollowsTheKeyboard` (the keyboard rules of a dialog), `signedIn` and `unit` (a user, an org unit)
   src/lib/                   framework-free utilities; `navigate.ts` has `assignLocation()`, the one full-page navigation;
                              `format.ts` has `formatDateTime()`, `formatDay()`, `formatTime()` and `formatNumber()`; `long-date.ts` writes a date in words;
                              `calendar.ts` counts days and months; `text-search.ts` searches a list the browser has, without case or accents; `use-document-title.ts` names the browser tab
@@ -56,11 +57,15 @@ web/
 - A page that needs a permission has `beforeLoad: requirePermission(permissions.x)` and `errorComponent: PageError`, which shows the "access denied" screen
   (`Forbidden`) for it and for the API's own 403. Its loader then doesn't run. `shell.test.tsx` lists the pages that are guarded, and fails for one that isn't listed.
 - A form loads with its dialog: `const InviteDialog = lazy(() => import("./InviteDialog"))`, inside a `Suspense`. TanStack Form and zod weigh 33 KB,
-  which a page can't afford up front (`docs/UI.md`, Performance Budget). Each new page goes into `pages` in `scripts/check-size.mjs`.
+  which a page can't afford up front (`docs/UI.md`, Performance Budget). The `Suspense` shows the dialog's `Modal` with a `Skeleton` meanwhile. Each new page goes into `pages` in `scripts/check-size.mjs`.
 - Paging, sorting and filtering happen **on the server**. Tables use TanStack Table with `manual*` options.
 - Forms use TanStack Form with a zod schema mirroring the server validator. Show ProblemDetails field errors next to their fields.
   Server errors are codes, not text: a problem's `code`, and in a `validation.failed` problem one code per field in `errors` (`ApiError.fieldErrors`).
   Show the message `messages/*.json` keeps for the code, through `errorMessage(error)` or `messageForCode(code)`, never the problem's `detail`.
+- A form in a `Modal` is a `DialogForm`: it shows why the save was refused and the buttons, and gives the focus to the first field to correct.
+  `onSubmitAsync` saves, and returns `fieldErrors(error, fieldOf)`, where `fieldOf` names the field that a refusal such as "code already taken" is about.
+  Set `canSubmitWhenInvalid`, or a field in error keeps the others from being checked. Give what follows the save to `mutateAsync` as its `onSuccess`,
+  which isn't called for a dialog closed before the answer. `UnitForm` is the example.
 - A code's message key is `err_` and the code with its dots as underscores: `tenancy.branding.concurrent_change` → `err_tenancy_branding_concurrent_change`.
   For a new code, add its message to the three files and its line to the table in `server-error-messages.ts`; a test checks that both list the same codes.
   A code that a form's `schemas.ts` gives itself goes in `error-messages.ts` instead, since it shows with no answer from the API (a test checks).
@@ -95,7 +100,7 @@ web/
 - The organization's accent (`docs/UI.md`): `_main` sets it on `.tenant-accent` from `accentPalette()` (`src/lib/accent-palette.ts`).
   Fill with `bg-accent` and write on it with `text-on-accent`. Text, icons and focus rings in the accent's color use `text-accent-text` and
   `outline-accent-text`, never `text-accent` or `outline-accent`. The landing page, before any organization, uses the `brand-*` tokens.
-- A form's field is a `Field` (label, hint, error) around its control, with `inputClass` (`src/components/input.ts`) on a text input.
+- A form's field is a `Field` (label, hint, error) around its control: a `TextField` for a text, or `inputClass` (`src/components/input.ts`) on another input.
   To choose a user, a position or an org unit: `UserPicker`, `PositionPicker`, `OrgUnitPicker`, built on `Picker`. Their value is an id and the label to show.
 - A date and time is a `DateTimeField`, never `<input type="date">` or `datetime-local`: the browser writes those in its own language,
   not SGC's. Its value is an instant, `null`, or `incompleteDateTime` while it's half typed: the form's schema must refuse that one (`validation.format`),
@@ -109,7 +114,8 @@ web/
 - Mobile-first and responsive (320/768/1024/1920 px). Touch targets ≥ 44 px.
 - A dialog is a `Modal` (title bar, close button), or a `Dialog` when it has its own look, as the tour does. Never write `role="dialog"` elsewhere:
   `Dialog` takes the focus, keeps it, closes on Escape and gives the focus back. A control that uses Escape itself, as a picker's list does,
-  prevents its default. A control that disables itself or disappears moves the focus first. Test each new kind of dialog with `itFollowsTheKeyboard()`.
+  prevents its default. A field that closes its own list when the focus leaves does it with `useLeave` (`src/lib/use-leave.ts`), or a click
+  on a button below would miss it. A control that disables itself or disappears moves the focus first. Test each new kind of dialog with `itFollowsTheKeyboard()`.
 - WCAG 2.2 AA: labelled inputs, visible focus, keyboard navigation, `aria-current` in navigation, sufficient contrast.
 
 ## Tooling

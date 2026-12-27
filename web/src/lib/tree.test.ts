@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ancestors, visibleRows } from "./tree";
+import { ancestors, subtreeIds, visibleRows } from "./tree";
 
 // As the API sends them: sorted by name, whatever their parents.
 const items = [
@@ -67,5 +67,16 @@ describe("ancestors", () => {
 		]);
 		expect(ancestors(items, "head")).toEqual([]);
 		expect(ancestors(items, "unknown")).toEqual([]);
+	});
+});
+
+describe("subtreeIds", () => {
+	it.each([
+		["head", ["head", "audit", "network", "agency", "branch"]],
+		["network", ["network", "agency", "branch"]],
+		["branch", ["branch"]],
+		["unknown", ["unknown"]],
+	])("%s: the item and all those under it, at any depth", (id, expected) => {
+		expect([...subtreeIds(items, id)]).toEqual(expected);
 	});
 });

@@ -1,8 +1,9 @@
 import { useForm } from "@tanstack/react-form";
 import { errorMessage } from "#/api/error-messages";
-import { ApiError } from "#/api/errors";
+import { fieldErrors, firstCode } from "#/api/form-errors";
 import Field from "#/components/Field";
 import { inputClass } from "#/components/input";
+import TextField from "#/components/TextField";
 import { isHexColor } from "#/lib/contrast";
 import { m } from "#/paraglide/messages";
 import type { Branding, useUpdateBranding } from "./queries";
@@ -14,16 +15,6 @@ type BrandingFormProps = {
 	/** The save, for a user who may change the branding. Without it, the form is read-only. */
 	save?: ReturnType<typeof useUpdateBranding>;
 };
-
-// A field's errors are the schema's issues, whose messages are the API's codes, or the API's own codes after a save.
-function firstCode(errors: readonly unknown[]): string | undefined {
-	const [error] = errors;
-	if (typeof error === "string") return error;
-	if (typeof error === "object" && error !== null && "message" in error) {
-		return String(error.message);
-	}
-	return undefined;
-}
 
 export function BrandingForm({ branding, save }: BrandingFormProps) {
 	const readOnly = save === undefined;
@@ -41,10 +32,7 @@ export function BrandingForm({ branding, save }: BrandingFormProps) {
 					await save.mutateAsync(value);
 					return undefined;
 				} catch (error) {
-					return error instanceof ApiError &&
-						Object.keys(error.fieldErrors).length > 0
-						? { fields: { ...error.fieldErrors } }
-						: undefined;
+					return fieldErrors(error);
 				}
 			},
 		},
@@ -64,27 +52,18 @@ export function BrandingForm({ branding, save }: BrandingFormProps) {
 				validators={{ onChange: displayNameSchema }}
 			>
 				{(field) => (
-					<Field
+					<TextField
 						id="branding-displayName"
 						label={m.settings_displayName()}
 						hint={m.settings_displayNameHint()}
 						error={firstCode(field.state.meta.errors)}
-					>
-						{(describedBy, invalid) => (
-							<input
-								id="branding-displayName"
-								name={field.name}
-								value={field.state.value}
-								onChange={(event) => field.handleChange(event.target.value)}
-								onBlur={field.handleBlur}
-								readOnly={readOnly}
-								aria-describedby={describedBy}
-								aria-invalid={invalid}
-								autoComplete="organization"
-								className={inputClass}
-							/>
-						)}
-					</Field>
+						name={field.name}
+						value={field.state.value}
+						onChange={(event) => field.handleChange(event.target.value)}
+						onBlur={field.handleBlur}
+						readOnly={readOnly}
+						autoComplete="organization"
+					/>
 				)}
 			</form.Field>
 
