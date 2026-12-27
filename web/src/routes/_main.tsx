@@ -93,7 +93,8 @@ function AuthenticatedLayout() {
 				open={sideBarOpen}
 				onClose={() => setSideBarOpen(false)}
 			/>
-			<div className="flex flex-col flex-1">
+			{/* `min-w-0`: never wider than the screen, whatever the page's title or its content. */}
+			<div className="flex min-w-0 flex-1 flex-col">
 				<TopBar
 					onMenuOpen={() => setSideBarOpen(true)}
 					onTourOpen={() => setTourOpen(true)}

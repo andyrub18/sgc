@@ -793,6 +793,15 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
   Create, rename, move and archive a unit. On a phone the tree becomes a drill-down.
   - An action shows only where `GET /units` allows it. The empty state leads to the import.
   - **Done when:** steps 3 and 6 of the exit demo work by hand.
+
+  *In two pull requests (project owner, 2026-12-27): the page that reads the chart, then the four actions. The first is done:
+  - **From 1024 px, the tree and the unit side by side,** each scrolling on its own. The tree gives each unit's count of vacant positions, its own only.
+    On a smaller screen, one unit at a time, with links to its sub-units and to the units above it.
+  - **The address keeps the unit** (`/organization?unit=…`): Back returns to the one before, and a link can be shared. The link of an archived unit,
+    which the tree leaves out, still shows it, with a mark.
+  - **An empty chart** leads whoever can import to `/organization/import`, which says that it's coming until E7, and tells the others that an administrator fills it.
+  - **On a phone, the shell was wider than the screen,** by 12 to 33 px at 320: the end of each page was cut off. Fixed here for every page.
+  - The demo bank was imported through the API into a stack made for the check: 12 units, 30 positions, all vacant, then an acting holder and a deactivated one.*
 - [ ] **E6 Positions and assignments.** Create, change and archive a position, choose the position it reports to and the unit's head.
   Assign a user (kind, start, replace the primary assignment) and end an assignment.
   - The assign dialog says that a holder gets the roles assigned to the position.
@@ -903,11 +912,11 @@ Items discovered during Phase 1 that belong to later phases.
   passes `AccentColorRule.IsWellFormed`: `PUT /api/v1/tenant/branding` then fails with a 500 when the 8 characters reach the `varchar(7)` column,
   instead of a 400. The same pattern is in `Tenant`'s slug, `ListAuditEntries`' instant and cursor, `Error.IsValidCode`, the permission names,
   the schema names and the API group names. Anchor them with `\z`, as `OrgTextRules.IsValidCode` does, in a `fix/` branch (found with B2).
-- **Decide: a maximum depth for the org tree.** Nothing limits it, and the GiST index on `org_units.path` fails with `stack depth limit exceeded`
+- **Fix: a maximum depth of 20 levels for the org tree** (project owner, 2026-12-27), in a branch of its own. Nothing limits it today, and the GiST index on `org_units.path` fails with `stack depth limit exceeded`
   from about 55 levels (32-character labels, Postgres 18): creating or moving a unit that deep is a 500. Real org charts are far shallower,
-  but a hand-made chain or B7's import could reach it. Once the owner sets a limit, create and move refuse past it with a 409,
+  but a hand-made chain or B7's import could reach it. Create and move will refuse past the limit with a 409,
   a move checking its subtree's deepest unit under the structure lock (found with B2). The import's dry run reports no error for such a chain,
-  and its commit then fails with a 500: the plan would check the limit too, as a row error (found with B7).
+  and its commit then fails with a 500: the plan will check the limit too, as a row error (found with B7).
 - **Done (2026-12-14): request properties that are required.** A body that left out a nullable property bound it as `null`, so `{}` moved a unit
   to the top or cleared a head. The owner decided that a missing required property is a 400: `.WithRequestValidation()` now gives it
   `validation.required`, with the other fields' errors, for the members the OpenAPI document lists as required (`.claude/rules/backend.md`;
@@ -933,8 +942,8 @@ Items discovered during Phase 1 that belong to later phases.
   which also writes the time in 24 hours. A time typed as "8:30 PM" still works (found with E4).
 - **E7: load the messages before the import's report.** Its codes come in an answer that succeeded, so nothing loads their messages:
   the wizard awaits `loadErrorMessages()` (`.claude/rules/web.md`; found with the item above).
-- **Decide with E5, E8 and E9: the tour's steps for the new pages.** The tour shows the dashboard, the audit log and the settings. A step for the organization,
-  the users and the roles needs their pages, and its messages in three languages (found with E3).
+- **After E9: the tour's steps for the new pages.** The tour shows the dashboard, the audit log and the settings. The organization, the users and the roles
+  get theirs together, once the three pages are there (project owner, 2026-12-27; found with E3).
 - **Decide: tell a screen reader that the page changed.** Each page has its title (E2), but a browser announces a title only when it loads a page,
   and the router changes pages without loading. The focus stays on the link in the nav. Moving it to the new page's `h1`,
   or announcing the title in a live region, would say it (found with E2).

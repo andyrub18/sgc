@@ -17,8 +17,10 @@ type TopBarProps = {
 };
 
 // Each page of the shell: its heading, and the browser tab's title. `page-titles.test.tsx` fails for a route that isn't here.
+// The first that matches wins, and a page's sub-pages match it too: one with its own title comes before it.
 const PAGE_TITLES: Record<string, () => string> = {
 	"/dashboard": m.nav_dashboard,
+	"/organization/import": m.organization_import,
 	"/organization": m.nav_organization,
 	"/users": m.nav_users,
 	"/roles": m.nav_roles,
@@ -42,7 +44,7 @@ export default function TopBar({ onMenuOpen, onTourOpen }: TopBarProps) {
 	const preferences = useUpdatePreferences();
 
 	return (
-		<header className="h-13 shrink-0 border-b border-sb-border bg-sidebar flex items-center px-4 gap-3">
+		<header className="h-13 shrink-0 border-b border-sb-border bg-sidebar flex items-center gap-2 px-3 sm:gap-3 sm:px-4">
 			{/* Mobile menu */}
 			<button
 				type="button"

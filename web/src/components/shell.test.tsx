@@ -221,6 +221,7 @@ describe("a page the user may not open", () => {
 	// Every page of the shell that asks for a permission, and that permission alone.
 	const guarded = {
 		"/audit": "audit.read",
+		"/organization/import": "organization.import",
 		"/roles": "access.roles.read",
 		"/users": "identity.users.read",
 	};

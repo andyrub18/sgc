@@ -8,6 +8,8 @@ export function createAppRouter(queryClient: QueryClient) {
 		routeTree,
 		context: { queryClient },
 		scrollRestoration: true,
+		// What scrolls in the shell: the page, and the organization page's unit, next to a tree that stays where it is.
+		scrollToTopSelectors: ["main", "#org-unit"],
 		defaultPreload: "intent",
 		// TanStack Query decides when data is stale, not the router.
 		defaultPreloadStaleTime: 0,
