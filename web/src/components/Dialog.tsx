@@ -26,6 +26,24 @@ type DialogProps = {
 const FOCUSABLE =
 	'button:not([disabled]), [href], input:not([disabled], [type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+const isRadio = (control: HTMLElement): control is HTMLInputElement =>
+	control instanceof HTMLInputElement && control.type === "radio";
+
+/** The controls that Tab reaches, in order. In a group where it reaches one, that's a calendar's current day, or the radio button chosen. */
+function tabStops(container: HTMLElement): HTMLElement[] {
+	const controls = [
+		...container.querySelectorAll<HTMLElement>(FOCUSABLE),
+	].filter((control) => control.tabIndex >= 0);
+	const radios = controls.filter(isRadio);
+	const chosen = new Set(
+		radios.filter(({ checked }) => checked).map(({ name }) => name),
+	);
+	return controls.filter(
+		(control) =>
+			!isRadio(control) || control.checked || !chosen.has(control.name),
+	);
+}
+
 // The open dialogs, the last one on top. Only that one answers the keyboard: a confirmation opened from a dialog closes alone.
 const openDialogs: HTMLElement[] = [];
 
@@ -57,10 +75,7 @@ export default function Dialog({
 		}
 		if (event.key !== "Tab") return;
 
-		// Those that Tab reaches: a calendar's days are buttons, of which it reaches one.
-		const controls = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-			(control) => control.tabIndex >= 0,
-		);
+		const controls = tabStops(panel);
 		const current = controls.indexOf(document.activeElement as HTMLElement);
 		const end = event.shiftKey ? 0 : controls.length - 1;
 		// The browser moves between the dialog's controls. Past the last one, or when none has the focus, it would leave the dialog.
@@ -73,9 +88,7 @@ export default function Dialog({
 		const start = initialFocus?.current ?? panel;
 		const target = start.matches(FOCUSABLE)
 			? start
-			: (start.querySelector<HTMLElement>(FOCUSABLE) ??
-				panel.querySelector<HTMLElement>(FOCUSABLE) ??
-				panel);
+			: (tabStops(start)[0] ?? tabStops(panel)[0] ?? panel);
 		target.focus();
 	});
 

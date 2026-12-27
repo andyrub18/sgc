@@ -11,11 +11,18 @@ const intlLocale: Record<Locale, string[]> = {
 	en: ["en-GB"],
 };
 
-/** A date and time, in the user's time zone: numeric, so they read the same in every language. */
-export function formatDateTime(iso: string, locale: Locale): string {
+/**
+ * A date and time, in the user's time zone: numeric, so they read the same in every language.
+ * With the seconds, as a log needs them, or with `short`, without: for a date that someone chose.
+ */
+export function formatDateTime(
+	iso: string,
+	locale: Locale,
+	timeStyle: "medium" | "short" = "medium",
+): string {
 	return new Intl.DateTimeFormat(intlLocale[locale], {
 		dateStyle: "short",
-		timeStyle: "medium",
+		timeStyle,
 	}).format(new Date(iso));
 }
 

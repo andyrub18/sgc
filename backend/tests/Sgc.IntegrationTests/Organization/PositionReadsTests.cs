@@ -179,6 +179,37 @@ public sealed class PositionReadsTests(RolesDatabase roles) : IClassFixture<Role
     }
 
     [Fact]
+    public async Task GetPosition_NamesItsReportingLines_WithTheirUnits_AndLeavesTheArchivedReportsOut()
+    {
+        await using var host = await ApiHost.StartAsync(roles);
+        var bank = await UnitAsync(host, "BNK");
+        var delmas = await SubUnitAsync(host, bank, "DEL", "Agence de Delmas");
+        var petion = await SubUnitAsync(host, bank, "PV", "Agence de Pétion-Ville");
+        var general = await TitledPositionAsync(host, bank, "DG", "Directeur général");
+        var director = await TitledPositionAsync(host, petion, "DIR-PV", "Directeur d'agence", reportsTo: general);
+        var other = await TitledPositionAsync(host, delmas, "DIR-DEL", "Directeur d'agence", reportsTo: general);
+        var assistant = await TitledPositionAsync(host, bank, "AST", "Assistante", reportsTo: general);
+        var archived = await TitledPositionAsync(host, bank, "ARC", "Archiviste", reportsTo: general);
+        await SendOkAsync(host, HttpMethod.Post, $"{Positions}/{archived}/archive");
+        await TitledPositionAsync(host, petion, "CAI-PV", "Caissier", reportsTo: director);
+
+        var top = await GetOkAsync(host, $"{Positions}/{general}");
+        var middle = await GetOkAsync(host, $"{Positions}/{director}");
+
+        // By title, then in the order they were created: the ids are in that order.
+        Assert.Equal(
+            [
+                (assistant.Value, "AST", "Assistante", bank.Value, "Unité BNK"),
+                (director.Value, "DIR-PV", "Directeur d'agence", petion.Value, "Agence de Pétion-Ville"),
+                (other.Value, "DIR-DEL", "Directeur d'agence", delmas.Value, "Agence de Delmas"),
+            ],
+            top.GetProperty("reports").EnumerateArray().Select(LineFields));
+        Assert.Equal(JsonValueKind.Null, top.GetProperty("reportsTo").ValueKind);
+        Assert.Equal((general.Value, "DG", "Directeur général", bank.Value, "Unité BNK"), LineFields(middle.GetProperty("reportsTo")));
+        Assert.Equal(["CAI-PV"], middle.GetProperty("reports").EnumerateArray().Select(report => report.GetProperty("code").GetString()));
+    }
+
+    [Fact]
     public async Task AnotherTenantsPositions_NeverAppear_AndOneOfThem_IsNotFound()
     {
         await using var demo = await ApiHost.StartAsync(roles);
@@ -249,6 +280,15 @@ public sealed class PositionReadsTests(RolesDatabase roles) : IClassFixture<Role
 
     private static List<Guid> AssignmentIds(JsonElement position, string group) =>
         [.. position.GetProperty(group).EnumerateArray().Select(holder => holder.GetProperty("assignmentId").GetGuid())];
+
+    private static (Guid Id, string? Code, string? Title, Guid UnitId, string? UnitName) LineFields(JsonElement position) =>
+    (
+        position.GetProperty("id").GetGuid(),
+        position.GetProperty("code").GetString(),
+        position.GetProperty("title").GetString(),
+        position.GetProperty("unit").GetProperty("id").GetGuid(),
+        position.GetProperty("unit").GetProperty("name").GetString()
+    );
 
     private static (Guid Id, string? Code, string? Title, Guid UnitId, string? UnitCode, string? UnitName, bool IsHead, Guid? ReportsTo, string? Status)
         PositionFields(JsonElement position) =>

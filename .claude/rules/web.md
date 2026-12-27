@@ -22,7 +22,7 @@ web/
   src/api/server-error-messages.ts  the messages of the API's codes, loaded after the page by `load-error-messages.ts`. Never import it
   src/api/form-errors.ts     a refused save's errors by field, `fieldErrors(error)`, and the one a field shows, `firstCode(errors)`
   src/test/                  test helpers: `stubFetch`, `json`, `problem`, `withQueryClient`, `renderApp` (the whole app at a path),
-                             `itFollowsTheKeyboard` (the keyboard rules of a dialog), `signedIn` and `unit` (a user, an org unit)
+                             `dialog.ts` (open a dialog, fill in its form, and `itFollowsTheKeyboard`, its keyboard rules), `signedIn` and `unit` (a user, an org unit)
   src/lib/                   framework-free utilities; `navigate.ts` has `assignLocation()`, the one full-page navigation;
                              `format.ts` has `formatDateTime()`, `formatDay()`, `formatTime()` and `formatNumber()`; `long-date.ts` writes a date in words;
                              `calendar.ts` counts days and months; `text-search.ts` searches a list the browser has, without case or accents; `use-document-title.ts` names the browser tab
@@ -102,6 +102,7 @@ web/
   `outline-accent-text`, never `text-accent` or `outline-accent`. The landing page, before any organization, uses the `brand-*` tokens.
 - A form's field is a `Field` (label, hint, error) around its control: a `TextField` for a text, or `inputClass` (`src/components/input.ts`) on another input.
   To choose a user, a position or an org unit: `UserPicker`, `PositionPicker`, `OrgUnitPicker`, built on `Picker`. Their value is an id and the label to show.
+  To choose one of a few options that can all show: `RadioField`.
 - A date and time is a `DateTimeField`, never `<input type="date">` or `datetime-local`: the browser writes those in its own language,
   not SGC's. Its value is an instant, `null`, or `incompleteDateTime` while it's half typed: the form's schema must refuse that one (`validation.format`),
   since the API reads `null` as "now" or "no end".

@@ -256,7 +256,7 @@ Until C7, the Phase 0 resolver still answers, so B's endpoints work under it.
   - `GET /units`: the whole tree in one query, each unit with its depth, its head, and its counts of positions and of vacant positions;
   - `GET /units/{id}`: its positions with their current holders;
   - `GET /positions`: keyset paging, filtered in SQL by unit (with or without sub-units), by *vacant*, and by a search on title and code that ignores accents;
-  - `GET /positions/{id}`: its holders, current, future and past;
+  - `GET /positions/{id}`: its holders, current, future and past; since E6, the position it reports to and the active ones that report to it, with their units;
   - `GET /assignments?userId=`: a user's assignments.
   - Holders' names come from `IIdentityQueries`, in one call per page. Archived units and positions are left out unless asked for (`includeArchived=true`).
   - A position is vacant when it's active and has no current holder: one whose holders all start later, or have all left, is vacant.
@@ -817,6 +817,18 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
   Assign a user (kind, start, replace the primary assignment) and end an assignment.
   - The assign dialog says that a holder gets the roles assigned to the position.
   - **Done when:** each 409 of B3 and B4 shows its own message, and step 7 of the exit demo works by hand.
+
+  *In two pull requests (project owner, 2026-12-27): the positions, then the assignments. The first is done:
+  - **Each position has a page,** in its unit's place: its unit, the position it reports to, its holders with their dates (the past ones on demand),
+    and the active positions that report to it. Archiving is refused while there are some, and until now nothing said which:
+    `GET /positions/{id}` gives them, each with its unit.
+  - **The address keeps the position** (`/organization?unit=…&position=…`), so that Back works and other pages can link to one.
+    The position alone is enough: the page finds its unit, and also corrects a link made before the position moved.
+  - **Add, edit and archive a position, and choose the unit's head** among its positions, or none. Editing moves it to another unit too,
+    among those where the user has the permission. The form says beforehand that a head who leaves its unit stops being its head.
+  - **Each 409 of B3 shows its own message,** next to its field when it's about one.
+  - Checked on a stack made for it: the refusals above, step 6 with the role on Pétion-Ville (its holder adds a position there, sees no action in Cap-Haïtien,
+    and the API answers 403 to the same requests), and a role revoked while a dialog was open.*
 - [ ] **E7 The import wizard.** Three steps: the files, with a template to download for each; the dry run's report, with counts by file and a table of errors
   (file, line, column, message); the result.
   - With a people file, it asks Identity's dry run too (D7), and says how many invitations will go out before the confirmation.

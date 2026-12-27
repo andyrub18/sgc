@@ -5,8 +5,8 @@ import Picker, {
 import { matchesSearch } from "#/lib/text-search";
 import { ancestors } from "#/lib/tree";
 import { m } from "#/paraglide/messages";
+import type { Destinations } from "./actions";
 import { type OrgUnit, unitsQuery } from "./queries";
-import type { Destinations } from "./unit-actions";
 
 const maxUnits = 50;
 
@@ -46,7 +46,7 @@ function findUnits(
 }
 
 type OrgUnitPickerProps = PickerFieldProps & {
-	/** Where a unit can move, to choose among these places only: any unit by default. */
+	/** Where a unit or a position can move, to choose among these places only: any unit by default. */
 	destinations?: Destinations;
 };
 

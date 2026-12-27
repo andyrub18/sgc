@@ -22,6 +22,12 @@ describe("formatDateTime", () => {
 		expect(formatDateTime(instant, locale)).toMatch(/^11\/12\/2026/);
 	});
 
+	it("leaves the seconds out of a short time", () => {
+		const [day, time] = formatDateTime(instant, "fr", "short").split(" ");
+		expect(day).toBe("11/12/2026");
+		expect(time).toMatch(/^\d\d:05$/);
+	});
+
 	it("writes Haitian Creole as Haiti's French when there's no Creole data", () => {
 		const options = { dateStyle: "short", timeStyle: "medium" } as const;
 		expect(formatDateTime(instant, "ht")).toBe(

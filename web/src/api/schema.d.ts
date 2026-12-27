@@ -903,6 +903,12 @@ export interface components {
         };
         /** Format: uuid */
         PositionId: string;
+        PositionInUnit: {
+            id: components["schemas"]["PositionId"];
+            code: string;
+            title: string;
+            unit: components["schemas"]["OrgUnitReference"];
+        };
         PositionListItem: {
             id: components["schemas"]["PositionId"];
             code: string;
@@ -938,11 +944,12 @@ export interface components {
             title: string;
             unit: components["schemas"]["OrgUnitReference"];
             isHead: boolean;
-            reportsTo: null | components["schemas"]["PositionReference"];
+            reportsTo: null | components["schemas"]["PositionInUnit"];
             status: components["schemas"]["PositionStatus"];
             current: components["schemas"]["PositionHolder"][];
             future: components["schemas"]["PositionHolder"][];
             past: components["schemas"]["PositionHolder"][];
+            reports: components["schemas"]["PositionInUnit"][];
         };
         PrincipalReference: {
             type: components["schemas"]["PrincipalType"];

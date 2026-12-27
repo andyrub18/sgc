@@ -1,5 +1,52 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+	act,
+	fireEvent,
+	screen,
+	waitFor,
+	within,
+} from "@testing-library/react";
 import { expect, it } from "vitest";
+import fr from "../../messages/fr.json";
+
+/** Opens the dialog of the button `name`, and waits for its form, which loads the first time. As a click does in a browser, it focuses the button. */
+export async function openDialog(name: string): Promise<HTMLElement> {
+	const [opener] = screen.getAllByRole("button", { name });
+	act(() => opener.focus());
+	fireEvent.click(opener);
+	await screen.findByRole("button", { name: fr.c_cancel }, { timeout: 5000 });
+	return opener;
+}
+
+/** Clicks the dialog's button `name`. */
+export const submit = (name: string) =>
+	fireEvent.click(
+		within(screen.getByRole("dialog")).getByRole("button", { name }),
+	);
+
+export const dialogClosed = () =>
+	waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+export const field = (label: string) =>
+	screen.getByLabelText<HTMLInputElement>(label);
+export const type = (label: string, value: string) =>
+	fireEvent.change(field(label), { target: { value } });
+
+/** The picker `label`. Its open list has the same label, so `field` finds both. */
+export const picker = (label: string) =>
+	screen.getByRole<HTMLInputElement>("combobox", { name: label });
+/** Chooses in the picker `label` the first option whose text starts with `option`. */
+export async function choose(label: string, option: string) {
+	fireEvent.click(picker(label));
+	fireEvent.click(
+		await screen.findByRole("option", { name: new RegExp(`^${option}`) }),
+	);
+}
+
+/** What a screen reader reads after the name of a field or a dialog. */
+export const description = (element: HTMLElement) =>
+	(element.getAttribute("aria-describedby") ?? "")
+		.split(" ")
+		.map((id) => document.getElementById(id)?.textContent);
 
 /**
  * What the keyboard does in every modal dialog (`Dialog`; WCAG 2.2, 2.1.2 and 2.4.3): call it in the `describe` of each one.

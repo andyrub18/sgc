@@ -14,12 +14,19 @@ export type OrgUnitDetails = components["schemas"]["OrgUnitWithPositions"];
 /** What the user writes about a unit. */
 export type OrgUnitFields = components["schemas"]["ChangeUnitRequest"];
 export type UnitPosition = components["schemas"]["UnitPosition"];
+/** A position with its holders, current, future and past, and its reporting lines. */
+export type OrgPosition = components["schemas"]["PositionWithHolders"];
+/** What the user writes about a position. */
+export type PositionFields = components["schemas"]["ChangePositionRequest"];
+export type PositionHolder = components["schemas"]["PositionHolder"];
 
 export const organizationKeys = {
 	all: ["organization"] as const,
 	units: () => [...organizationKeys.all, "units"] as const,
 	unit: (id: string) => [...organizationKeys.all, "unit", id] as const,
 	positions: () => [...organizationKeys.all, "positions"] as const,
+	position: (id: string) =>
+		[...organizationKeys.positions(), "details", id] as const,
 	positionSearch: (text: string) =>
 		[...organizationKeys.positions(), "search", text] as const,
 };
@@ -39,6 +46,20 @@ export const unitQuery = (id: string) =>
 		queryFn: ({ signal }) =>
 			unwrap(
 				api.GET("/api/v1/organization/units/{id}", {
+					params: { path: { id } },
+					signal,
+				}),
+			),
+		staleTime: 10_000,
+	});
+
+/** A position, archived or not (`GET /api/v1/organization/positions/{id}`). */
+export const positionQuery = (id: string) =>
+	queryOptions({
+		queryKey: organizationKeys.position(id),
+		queryFn: ({ signal }) =>
+			unwrap(
+				api.GET("/api/v1/organization/positions/{id}", {
 					params: { path: { id } },
 					signal,
 				}),
@@ -95,7 +116,7 @@ export const useCreateUnit = (parentId: string | null) =>
 		[organizationKeys.units()],
 	);
 
-/** Changes a unit's code, name and type (`PUT /api/v1/organization/units/{id}`). The position picker shows its name. */
+/** Changes a unit's code, name and type (`PUT /api/v1/organization/units/{id}`). Positions show their unit's name. */
 export const useChangeUnit = (id: string) =>
 	useOrgChartChange(
 		(fields: OrgUnitFields) =>
@@ -135,4 +156,52 @@ export const useArchiveUnit = (id: string) =>
 				}),
 			),
 		[organizationKeys.units(), organizationKeys.unit(id)],
+	);
+
+// A position shows in its unit, in the chart's counts, and in the positions at each end of its reporting lines: a change to one makes it all stale.
+
+/** Creates a position (`POST /api/v1/organization/positions`). */
+export const useCreatePosition = () =>
+	useOrgChartChange(
+		(fields: PositionFields) =>
+			unwrap(api.POST("/api/v1/organization/positions", { body: fields })),
+		[organizationKeys.all],
+	);
+
+/** Changes a position's title, code, unit and reporting line (`PUT /api/v1/organization/positions/{id}`). */
+export const useChangePosition = (id: string) =>
+	useOrgChartChange(
+		(fields: PositionFields) =>
+			unwrap(
+				api.PUT("/api/v1/organization/positions/{id}", {
+					params: { path: { id } },
+					body: fields,
+				}),
+			),
+		[organizationKeys.all],
+	);
+
+/** Archives a position that nobody holds, now or later, and that none reports to (`POST /api/v1/organization/positions/{id}/archive`). */
+export const useArchivePosition = (id: string) =>
+	useOrgChartChange(
+		() =>
+			unwrap(
+				api.POST("/api/v1/organization/positions/{id}/archive", {
+					params: { path: { id } },
+				}),
+			),
+		[organizationKeys.all],
+	);
+
+/** Makes one of the unit's positions its head, or leaves it without one with `null` (`PUT /api/v1/organization/units/{id}/head`). */
+export const useSetHead = (unitId: string) =>
+	useOrgChartChange(
+		(positionId: string | null) =>
+			unwrap(
+				api.PUT("/api/v1/organization/units/{id}/head", {
+					params: { path: { id: unitId } },
+					body: { positionId },
+				}),
+			),
+		[organizationKeys.all],
 	);
