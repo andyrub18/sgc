@@ -101,6 +101,10 @@ web/
   not SGC's. Its value is an instant, `null`, or `incompleteDateTime` while it's half typed: the form's schema must refuse that one (`validation.format`),
   since the API reads `null` as "now" or "no end".
 - A tree is a `TreeView`, from a flat list of items with their `parentId`. A row holds text, never a control.
+- What a page shows besides its data: `PageError` for a page that can't load, `ErrorNotice` for a part of it, `EmptyState` when there's nothing yet,
+  and `Badge` for a short mark next to a name.
+- A page scrolls inside `main`. A part of a page that scrolls on its own and starts again at its top for another item goes in `scrollToTopSelectors`
+  (`router.tsx`); the others stay where they are.
 - The small buttons of a toolbar (tour, language, theme) use `toolbarButton` (`src/components/toolbar.ts`).
 - Mobile-first and responsive (320/768/1024/1920 px). Touch targets ≥ 44 px.
 - A dialog is a `Modal` (title bar, close button), or a `Dialog` when it has its own look, as the tour does. Never write `role="dialog"` elsewhere:

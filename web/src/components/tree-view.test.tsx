@@ -187,6 +187,61 @@ describe("TreeView", () => {
 		expect(selected.mock.calls).toEqual([["delmas"]]);
 	});
 
+	describe("brings an item selected from elsewhere into view", () => {
+		/** The rows brought into view, by name. */
+		function trackScrolls() {
+			const scrolled: (string | null)[] = [];
+			vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(
+				function (this: Element) {
+					scrolled.push(this.textContent);
+				},
+			);
+			return scrolled;
+		}
+
+		const tree = (selectedId: string | null, items = units) => (
+			<TreeView
+				label="Org chart"
+				items={items}
+				selectedId={selectedId}
+				onSelect={() => {}}
+			>
+				{(unit) => unit.name}
+			</TreeView>
+		);
+
+		afterEach(() => {
+			vi.restoreAllMocks();
+		});
+
+		it("at first, and when it changes, not each time the tree does", () => {
+			const scrolled = trackScrolls();
+			const { rerender } = render(tree("delmas"));
+			expect(scrolled).toEqual(["Delmas"]);
+
+			rerender(tree("delmas", [...units]));
+			expect(scrolled).toEqual(["Delmas"]);
+			rerender(tree("audit"));
+			rerender(tree(null));
+			expect(scrolled).toEqual(["Delmas", "Audit"]);
+		});
+
+		it("under the items above it, which open", () => {
+			const { rerender } = render(tree("audit"));
+			fireEvent.click(chevron("Network"));
+			fireEvent.click(chevron("Head office"));
+			expect(names()).toEqual(["Head office", "Other"]);
+
+			rerender(tree("delmas"));
+			expect(names()).toContain("Delmas");
+
+			// Closed again, it stays closed until the next selection.
+			fireEvent.click(chevron("Head office"));
+			rerender(tree("delmas", [...units]));
+			expect(names()).toEqual(["Head office", "Other"]);
+		});
+	});
+
 	describe("has one stop for Tab", () => {
 		it("on the first row, when nothing is selected", () => {
 			renderTree();

@@ -96,8 +96,9 @@ describe("the messages of the API's codes", () => {
 			}),
 		);
 		renderApp("/dashboard");
-		await screen.findByRole("navigation", {}, { timeout: 5000 });
+		await screen.findByRole("navigation", {}, { timeout: 15_000 });
 
 		await vi.waitFor(() => expect(loadedErrorMessages()).toBeDefined());
-	});
+		// It compiles the whole app again, after the reset: seconds on a busy computer.
+	}, 20_000);
 });

@@ -15,6 +15,7 @@ const titles = {
 	"/audit": "nav_audit",
 	"/dashboard": "nav_dashboard",
 	"/organization": "nav_organization",
+	"/organization/import": "organization_import",
 	"/roles": "nav_roles",
 	"/settings": "nav_settings",
 	"/users": "nav_users",

@@ -19,6 +19,7 @@ export const pages = {
 	landing: ["src/routes/index.tsx"],
 	dashboard: [shell, "src/routes/_main/dashboard.tsx"],
 	organization: [shell, "src/routes/_main/organization/index.tsx"],
+	import: [shell, "src/routes/_main/organization/import.tsx"],
 	users: [shell, "src/routes/_main/users/index.tsx"],
 	roles: [shell, "src/routes/_main/roles/index.tsx"],
 	audit: [shell, "src/routes/_main/audit.tsx"],

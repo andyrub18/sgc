@@ -7,8 +7,8 @@ import {
 } from "@tanstack/react-table";
 import { ScrollText } from "lucide-react";
 import { useState } from "react";
-import { errorMessage } from "#/api/error-messages";
 import EmptyState from "#/components/EmptyState";
+import ErrorNotice from "#/components/ErrorNotice";
 import Skeleton from "#/components/Skeleton";
 import { formatDateTime, formatNumber } from "#/lib/format";
 import { m } from "#/paraglide/messages";
@@ -100,21 +100,10 @@ export function AuditLog() {
 	return (
 		<div className="grid gap-3">
 			{entries.isError && (
-				<div
-					role="alert"
-					className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-red-light px-4 py-3 text-sm text-red-text"
-				>
-					<p className="min-w-0 flex-1 basis-60">
-						{errorMessage(entries.error)}
-					</p>
-					<button
-						type="button"
-						onClick={() => void entries.refetch()}
-						className={pagerButton}
-					>
-						{m.c_retry()}
-					</button>
-				</div>
+				<ErrorNotice
+					error={entries.error}
+					onRetry={() => void entries.refetch()}
+				/>
 			)}
 
 			{entries.isPending ? (

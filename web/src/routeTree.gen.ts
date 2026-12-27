@@ -15,6 +15,7 @@ import { Route as MainAuditRouteImport } from './routes/_main/audit'
 import { Route as MainDashboardRouteImport } from './routes/_main/dashboard'
 import { Route as MainSettingsRouteImport } from './routes/_main/settings'
 import { Route as MainOrganizationIndexRouteImport } from './routes/_main/organization/index'
+import { Route as MainOrganizationImportRouteImport } from './routes/_main/organization/import'
 import { Route as MainRolesIndexRouteImport } from './routes/_main/roles/index'
 import { Route as MainUsersIndexRouteImport } from './routes/_main/users/index'
 
@@ -47,6 +48,11 @@ const MainOrganizationIndexRoute = MainOrganizationIndexRouteImport.update({
   path: '/organization/',
   getParentRoute: () => MainRoute,
 } as any)
+const MainOrganizationImportRoute = MainOrganizationImportRouteImport.update({
+  id: '/organization/import',
+  path: '/organization/import',
+  getParentRoute: () => MainRoute,
+} as any)
 const MainRolesIndexRoute = MainRolesIndexRouteImport.update({
   id: '/roles/',
   path: '/roles/',
@@ -63,6 +69,7 @@ export interface FileRoutesByFullPath {
   '/audit': typeof MainAuditRoute
   '/dashboard': typeof MainDashboardRoute
   '/settings': typeof MainSettingsRoute
+  '/organization/import': typeof MainOrganizationImportRoute
   '/organization/': typeof MainOrganizationIndexRoute
   '/roles/': typeof MainRolesIndexRoute
   '/users/': typeof MainUsersIndexRoute
@@ -72,6 +79,7 @@ export interface FileRoutesByTo {
   '/audit': typeof MainAuditRoute
   '/dashboard': typeof MainDashboardRoute
   '/settings': typeof MainSettingsRoute
+  '/organization/import': typeof MainOrganizationImportRoute
   '/organization': typeof MainOrganizationIndexRoute
   '/roles': typeof MainRolesIndexRoute
   '/users': typeof MainUsersIndexRoute
@@ -83,6 +91,7 @@ export interface FileRoutesById {
   '/_main/audit': typeof MainAuditRoute
   '/_main/dashboard': typeof MainDashboardRoute
   '/_main/settings': typeof MainSettingsRoute
+  '/_main/organization/import': typeof MainOrganizationImportRoute
   '/_main/organization/': typeof MainOrganizationIndexRoute
   '/_main/roles/': typeof MainRolesIndexRoute
   '/_main/users/': typeof MainUsersIndexRoute
@@ -94,6 +103,7 @@ export interface FileRouteTypes {
     | '/audit'
     | '/dashboard'
     | '/settings'
+    | '/organization/import'
     | '/organization/'
     | '/roles/'
     | '/users/'
@@ -103,6 +113,7 @@ export interface FileRouteTypes {
     | '/audit'
     | '/dashboard'
     | '/settings'
+    | '/organization/import'
     | '/organization'
     | '/roles'
     | '/users'
@@ -113,6 +124,7 @@ export interface FileRouteTypes {
     | '/_main/audit'
     | '/_main/dashboard'
     | '/_main/settings'
+    | '/_main/organization/import'
     | '/_main/organization/'
     | '/_main/roles/'
     | '/_main/users/'
@@ -167,6 +179,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MainOrganizationIndexRouteImport
       parentRoute: typeof MainRoute
     }
+    '/_main/organization/import': {
+      id: '/_main/organization/import'
+      path: '/organization/import'
+      fullPath: '/organization/import'
+      preLoaderRoute: typeof MainOrganizationImportRouteImport
+      parentRoute: typeof MainRoute
+    }
     '/_main/roles/': {
       id: '/_main/roles/'
       path: '/roles'
@@ -188,6 +207,7 @@ interface MainRouteChildren {
   MainAuditRoute: typeof MainAuditRoute
   MainDashboardRoute: typeof MainDashboardRoute
   MainSettingsRoute: typeof MainSettingsRoute
+  MainOrganizationImportRoute: typeof MainOrganizationImportRoute
   MainOrganizationIndexRoute: typeof MainOrganizationIndexRoute
   MainRolesIndexRoute: typeof MainRolesIndexRoute
   MainUsersIndexRoute: typeof MainUsersIndexRoute
@@ -197,6 +217,7 @@ const MainRouteChildren: MainRouteChildren = {
   MainAuditRoute: MainAuditRoute,
   MainDashboardRoute: MainDashboardRoute,
   MainSettingsRoute: MainSettingsRoute,
+  MainOrganizationImportRoute: MainOrganizationImportRoute,
   MainOrganizationIndexRoute: MainOrganizationIndexRoute,
   MainRolesIndexRoute: MainRolesIndexRoute,
   MainUsersIndexRoute: MainUsersIndexRoute,
