@@ -51,6 +51,10 @@ web/
   Not the router's `head` option: it stays in the entry file, so every page's title would load with the landing page.
 - Hide what the user can't do with `can(user, permissions.x)` (`features/session/permissions.ts`), from `/bff/user`'s `permissions`:
   a nav item, a tour step, a button, or a form shown read-only. The API checks again; add a permission there when the SPA first asks about it.
+- A page that needs a permission has `beforeLoad: requirePermission(permissions.x)` and `errorComponent: PageError`, which shows the "access denied" screen
+  (`Forbidden`) for it and for the API's own 403. Its loader then doesn't run. `shell.test.tsx` lists the pages that are guarded, and fails for one that isn't listed.
+- A form loads with its dialog: `const InviteDialog = lazy(() => import("./InviteDialog"))`, inside a `Suspense`. TanStack Form and zod weigh 33 KB,
+  which a page can't afford up front (`docs/UI.md`, Performance Budget). Each new page goes into `pages` in `scripts/check-size.mjs`.
 - Paging, sorting and filtering happen **on the server**. Tables use TanStack Table with `manual*` options.
 - Forms use TanStack Form with a zod schema mirroring the server validator. Show ProblemDetails field errors next to their fields.
   Server errors are codes, not text: a problem's `code`, and in a `validation.failed` problem one code per field in `errors` (`ApiError.fieldErrors`).

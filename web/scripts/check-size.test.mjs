@@ -5,6 +5,7 @@ import {
 	landingMessages,
 	measure,
 	pageFiles,
+	unmeasuredRoutes,
 } from "./check-size.mjs";
 
 // Shaped like Vite's manifest: the landing route imports a shared chunk that the entry imports too,
@@ -152,5 +153,28 @@ describe("foreignMessages", () => {
 			(start) => !Object.keys(fr).some((key) => key.startsWith(start)),
 		);
 		expect(unused).toEqual([]);
+	});
+});
+
+describe("unmeasuredRoutes", () => {
+	const routes = {
+		"index.html": {},
+		"src/routes/index.tsx?tsr-split=component": {},
+		"src/routes/_main.tsx?tsr-split=component": {},
+		"src/routes/_main/users/index.tsx?tsr-split=component": {},
+		"src/routes/_main/users/index.tsx?tsr-split=errorComponent": {},
+		"src/routes/_main/settings.tsx?tsr-split=component": {},
+	};
+	const users = ["src/routes/_main.tsx", "src/routes/_main/users/index.tsx"];
+	const settings = "src/routes/_main/settings.tsx";
+
+	it("accepts the shell's pages that are measured, or known to be over", () => {
+		expect(unmeasuredRoutes(routes, { users }, [settings])).toEqual([]);
+	});
+
+	it("names each page that nobody measures, once", () => {
+		expect(unmeasuredRoutes(routes, {}, [settings])).toEqual([
+			"src/routes/_main/users/index.tsx",
+		]);
 	});
 });

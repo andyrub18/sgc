@@ -14,6 +14,9 @@ import { Route as MainRouteImport } from './routes/_main'
 import { Route as MainAuditRouteImport } from './routes/_main/audit'
 import { Route as MainDashboardRouteImport } from './routes/_main/dashboard'
 import { Route as MainSettingsRouteImport } from './routes/_main/settings'
+import { Route as MainOrganizationIndexRouteImport } from './routes/_main/organization/index'
+import { Route as MainRolesIndexRouteImport } from './routes/_main/roles/index'
+import { Route as MainUsersIndexRouteImport } from './routes/_main/users/index'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -39,18 +42,39 @@ const MainSettingsRoute = MainSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => MainRoute,
 } as any)
+const MainOrganizationIndexRoute = MainOrganizationIndexRouteImport.update({
+  id: '/organization/',
+  path: '/organization/',
+  getParentRoute: () => MainRoute,
+} as any)
+const MainRolesIndexRoute = MainRolesIndexRouteImport.update({
+  id: '/roles/',
+  path: '/roles/',
+  getParentRoute: () => MainRoute,
+} as any)
+const MainUsersIndexRoute = MainUsersIndexRouteImport.update({
+  id: '/users/',
+  path: '/users/',
+  getParentRoute: () => MainRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/audit': typeof MainAuditRoute
   '/dashboard': typeof MainDashboardRoute
   '/settings': typeof MainSettingsRoute
+  '/organization/': typeof MainOrganizationIndexRoute
+  '/roles/': typeof MainRolesIndexRoute
+  '/users/': typeof MainUsersIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/audit': typeof MainAuditRoute
   '/dashboard': typeof MainDashboardRoute
   '/settings': typeof MainSettingsRoute
+  '/organization': typeof MainOrganizationIndexRoute
+  '/roles': typeof MainRolesIndexRoute
+  '/users': typeof MainUsersIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -59,12 +83,29 @@ export interface FileRoutesById {
   '/_main/audit': typeof MainAuditRoute
   '/_main/dashboard': typeof MainDashboardRoute
   '/_main/settings': typeof MainSettingsRoute
+  '/_main/organization/': typeof MainOrganizationIndexRoute
+  '/_main/roles/': typeof MainRolesIndexRoute
+  '/_main/users/': typeof MainUsersIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/audit' | '/dashboard' | '/settings'
+  fullPaths:
+    | '/'
+    | '/audit'
+    | '/dashboard'
+    | '/settings'
+    | '/organization/'
+    | '/roles/'
+    | '/users/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/audit' | '/dashboard' | '/settings'
+  to:
+    | '/'
+    | '/audit'
+    | '/dashboard'
+    | '/settings'
+    | '/organization'
+    | '/roles'
+    | '/users'
   id:
     | '__root__'
     | '/'
@@ -72,6 +113,9 @@ export interface FileRouteTypes {
     | '/_main/audit'
     | '/_main/dashboard'
     | '/_main/settings'
+    | '/_main/organization/'
+    | '/_main/roles/'
+    | '/_main/users/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -116,6 +160,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MainSettingsRouteImport
       parentRoute: typeof MainRoute
     }
+    '/_main/organization/': {
+      id: '/_main/organization/'
+      path: '/organization'
+      fullPath: '/organization/'
+      preLoaderRoute: typeof MainOrganizationIndexRouteImport
+      parentRoute: typeof MainRoute
+    }
+    '/_main/roles/': {
+      id: '/_main/roles/'
+      path: '/roles'
+      fullPath: '/roles/'
+      preLoaderRoute: typeof MainRolesIndexRouteImport
+      parentRoute: typeof MainRoute
+    }
+    '/_main/users/': {
+      id: '/_main/users/'
+      path: '/users'
+      fullPath: '/users/'
+      preLoaderRoute: typeof MainUsersIndexRouteImport
+      parentRoute: typeof MainRoute
+    }
   }
 }
 
@@ -123,12 +188,18 @@ interface MainRouteChildren {
   MainAuditRoute: typeof MainAuditRoute
   MainDashboardRoute: typeof MainDashboardRoute
   MainSettingsRoute: typeof MainSettingsRoute
+  MainOrganizationIndexRoute: typeof MainOrganizationIndexRoute
+  MainRolesIndexRoute: typeof MainRolesIndexRoute
+  MainUsersIndexRoute: typeof MainUsersIndexRoute
 }
 
 const MainRouteChildren: MainRouteChildren = {
   MainAuditRoute: MainAuditRoute,
   MainDashboardRoute: MainDashboardRoute,
   MainSettingsRoute: MainSettingsRoute,
+  MainOrganizationIndexRoute: MainOrganizationIndexRoute,
+  MainRolesIndexRoute: MainRolesIndexRoute,
+  MainUsersIndexRoute: MainUsersIndexRoute,
 }
 
 const MainRouteWithChildren = MainRoute._addFileChildren(MainRouteChildren)

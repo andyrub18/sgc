@@ -42,6 +42,8 @@ export const Route = createFileRoute("/_main")({
 			assignLocation(address);
 			await new Promise<never>(() => {});
 		}
+		// For the pages' own guards (`requirePermission`).
+		return { user };
 	},
 	component: AuthenticatedLayout,
 	errorComponent: SessionError,

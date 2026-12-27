@@ -14,7 +14,10 @@ const titles = {
 	"/": "login_title",
 	"/audit": "nav_audit",
 	"/dashboard": "nav_dashboard",
+	"/organization": "nav_organization",
+	"/roles": "nav_roles",
 	"/settings": "nav_settings",
+	"/users": "nav_users",
 } as const satisfies Record<string, keyof typeof fr>;
 
 const user: CurrentUser = {
@@ -57,9 +60,11 @@ describe("the page titles", () => {
 		const { router } = renderApp("/");
 		await showsTitle(fr.login_title);
 
-		expect(Object.keys(router.routesByPath).sort()).toEqual(
-			Object.keys(titles).sort(),
-		);
+		expect(
+			Object.keys(router.routesByPath)
+				.map((path) => path.replace(/(.)\/$/, "$1"))
+				.sort(),
+		).toEqual(Object.keys(titles).sort());
 	});
 
 	it.each([

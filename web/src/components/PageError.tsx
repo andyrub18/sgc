@@ -1,11 +1,23 @@
 import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
 import { AlertCircle } from "lucide-react";
 import { errorMessage } from "#/api/error-messages";
+import { ApiError } from "#/api/errors";
 import { m } from "#/paraglide/messages";
+import Forbidden from "./Forbidden";
 
-/** A shell page whose data couldn't be loaded: why, and a button that loads it again. The shell stays around it. */
+/**
+ * A shell page that can't show: access is denied (`requirePermission`, or the API), or its data couldn't be loaded, with why
+ * and a button that loads it again. The shell stays around it.
+ */
 export default function PageError({ error }: ErrorComponentProps) {
 	const router = useRouter();
+
+	if (
+		error instanceof ApiError &&
+		error.code === "authorization.permission_missing"
+	) {
+		return <Forbidden />;
+	}
 
 	return (
 		<div className="p-4 sm:p-6 md:p-8">
