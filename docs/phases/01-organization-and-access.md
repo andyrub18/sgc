@@ -754,9 +754,17 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
   The landing page also loaded the message of every error code to show two: it has its own table (`features/session/sign-in-errors.ts`).
   JavaScript, gzip: landing 109.4 KB (was 123.7), dashboard 131.6 KB (was 134.8). `npm run size` fails when the landing page loads another page's message.
   Two findings are in the Follow-ups: the settings page's size, and the shell's error messages.*
-- [ ] **E2 A title per page, and the tour's focus** (Phase 0 follow-ups). Each route sets its title from a message ("Organisation · SGC").
+- [x] **E2 A title per page, and the tour's focus** (Phase 0 follow-ups). Each route sets its title from a message ("Organisation · SGC").
   The product tour is built on `Modal`: the focus moves into it and stays there, and Escape closes it.
   - **Done when:** a test checks each route's title, and the tour passes `Modal`'s keyboard tests.
+
+  *Done: decisions of the project owner (2026-12-27): Escape counts as "skip the tour", so it's saved and the tour doesn't open by itself again;
+  a click outside the tour does nothing, as before, while it closes a `Modal`.
+  The TopBar's table gives a page of the shell both its `h1` and its title. The router's own `head` option wasn't used: it adds 1.6 KB and puts
+  every page's title in the first file, which E1's check refuses.
+  Nothing used `Modal`, which had no tests, so its keyboard tests came with this task. They found that its focus jumped to the close button while a field
+  was being typed in, that it opened on that button, that Tab could leave it, that two open modals had the same name, and that its close button
+  was always in French. `Dialog` now holds what the tour and `Modal` share. The tour opens on "Next", and a screen reader reads each step.*
 - [ ] **E3 Navigation.** `permissions.ts` gets the new names. The sidebar shows Organization to everyone, Users with `identity.users.read`, Roles with `access.roles.read`.
   The new routes load on demand, and `check-size.mjs` holds each to the budget of 150 KB.
   - **Done when:** a user with no role sees Dashboard, Organization and Settings, and a forbidden URL typed by hand shows the 403 page.
@@ -901,6 +909,9 @@ Items discovered during Phase 1 that belong to later phases.
 - **Decide when the dashboard nears its budget: the shell's error messages.** `api/error-messages.ts` holds the message of every error code, about 10 KB
   of the dashboard's 132, and grows with each phase. The landing page no longer loads it (E1). Each module's codes could load with the module's pages
   (found with E1).
+- **Decide: tell a screen reader that the page changed.** Each page has its title (E2), but a browser announces a title only when it loads a page,
+  and the router changes pages without loading. The focus stays on the link in the nav. Moving it to the new page's `h1`,
+  or announcing the title in a live region, would say it (found with E2).
 - **E7: check the files' sizes before sending them.** The server refuses an import over 7 MiB from its `Content-Length`, before reading the body,
   and then closes the connection: a browser still sending the body may report a network error instead of the 413. The wizard checks 2 MiB a file
   and 7 MiB in all before it sends them, and sends `timeZone` (`Intl.DateTimeFormat().resolvedOptions().timeZone`) with the people file. The report lists every error of every row, without a cap: two 5,000-row files full of errors make

@@ -1,11 +1,12 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Activity, CheckCircle, LayoutDashboard, Settings } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { Permission } from "#/features/session/permissions";
 import { formatNumber } from "#/lib/format";
 import { m } from "#/paraglide/messages";
 import { getLocale } from "#/paraglide/runtime";
 import Button from "./Button";
+import Dialog from "./Dialog";
 
 type ProductTourProps = {
 	open: boolean;
@@ -66,6 +67,9 @@ export default function ProductTour({ open, onClose, can }: ProductTourProps) {
 	);
 	const [step, setStep] = useState(0);
 	const navigate = useNavigate();
+	const titleId = useId();
+	const descId = useId();
+	const nextRef = useRef<HTMLButtonElement>(null);
 
 	const s = steps[step];
 
@@ -88,6 +92,8 @@ export default function ProductTour({ open, onClose, can }: ProductTourProps) {
 	}
 
 	function handlePrev() {
+		// The first step disables this button, and a disabled button loses the focus: it would leave the tour.
+		if (step === 1) nextRef.current?.focus();
 		setStep((prev) => Math.max(prev - 1, 0));
 	}
 
@@ -97,48 +103,50 @@ export default function ProductTour({ open, onClose, can }: ProductTourProps) {
 	}
 
 	return (
-		<div className="fixed inset-0 z-2000 bg-black/88 flex items-center justify-center">
-			{/* A modal dialog named by its step's title, for assistive technologies. */}
-			<div
-				role="dialog"
-				aria-modal="true"
-				aria-labelledby="tour-title"
-				className="bg-surf border border-border rounded-[20px] p-[30px_34px] max-w-107.5 w-[90vw] shadow-[0_40px_100px_rgba(0,0,0,.5)]"
-			>
-				{/* Progress dots */}
-				<div className="flex justify-between items-center mb-6">
-					<div className="flex gap-1">
-						{steps.map((tourStep, i) => (
-							<div
-								key={tourStep.id}
-								style={{
-									width: i === step ? 22 : 6,
-									background:
-										i === step
-											? "var(--accentT)"
-											: i < step
-												? "var(--green)"
-												: "var(--border)",
-								}}
-								className="h-1.5 rounded-full transition-[width,background-color] duration-250"
-							/>
-						))}
-					</div>
-					<button
-						type="button"
-						onClick={handleFinishOrSkip}
-						className="text-xs text-subtle bg-transparent border-none cursor-pointer font-sans"
-					>
-						{m.tour_skip()}
-					</button>
+		// Escape skips the tour, as its button does. A click outside does nothing: a stray one would end the tour for good.
+		<Dialog
+			labelledBy={titleId}
+			describedBy={descId}
+			onClose={handleFinishOrSkip}
+			initialFocus={nextRef}
+			backdropClassName="bg-black/88"
+			className="bg-surf border border-border rounded-[20px] p-[30px_34px] max-w-107.5 w-[90vw] overflow-y-auto shadow-[0_40px_100px_rgba(0,0,0,.5)]"
+		>
+			{/* Progress dots */}
+			<div className="flex justify-between items-center mb-6">
+				<div className="flex gap-1">
+					{steps.map((tourStep, i) => (
+						<div
+							key={tourStep.id}
+							style={{
+								width: i === step ? 22 : 6,
+								background:
+									i === step
+										? "var(--accentT)"
+										: i < step
+											? "var(--green)"
+											: "var(--border)",
+							}}
+							className="h-1.5 rounded-full transition-[width,background-color] duration-250"
+						/>
+					))}
 				</div>
+				<button
+					type="button"
+					onClick={handleFinishOrSkip}
+					className="text-xs text-subtle bg-transparent border-none cursor-pointer font-sans"
+				>
+					{m.tour_skip()}
+				</button>
+			</div>
 
-				{/* Icon */}
-				<div className="w-13 h-13 rounded-[14px] bg-accent-light flex items-center justify-center mb-4.5">
-					<span className="text-accent-text">{s.icon}</span>
-				</div>
+			{/* Icon */}
+			<div className="w-13 h-13 rounded-[14px] bg-accent-light flex items-center justify-center mb-4.5">
+				<span className="text-accent-text">{s.icon}</span>
+			</div>
 
-				{/* Step label */}
+			{/* The step. The focus stays on the button that changes it, so a screen reader reads the new step from here. */}
+			<div aria-live="polite" aria-atomic="true">
 				<div className="text-xs font-extrabold text-accent-text tracking-[.09em] mb-1.5">
 					{m.tour_progress({
 						step: formatNumber(step + 1, getLocale()),
@@ -147,27 +155,29 @@ export default function ProductTour({ open, onClose, can }: ProductTourProps) {
 				</div>
 
 				<div
-					id="tour-title"
+					id={titleId}
 					className="text-[19px] font-black text-text-col mb-2.5 tracking-tight"
 				>
 					{s.title()}
 				</div>
-				<div className="text-[13px] text-muted leading-[1.7] mb-6">
+				<div id={descId} className="text-[13px] text-muted leading-[1.7] mb-6">
 					{s.desc()}
 				</div>
-
-				{/* Navigation */}
-				<div className="flex justify-between items-center">
-					<Button v="ghost" sm onClick={handlePrev} disabled={step === 0}>
-						{m.tour_prev()}
-					</Button>
-					{s.last ? (
-						<Button onClick={handleFinishOrSkip}>{m.tour_finish()}</Button>
-					) : (
-						<Button onClick={handleNext}>{m.tour_next()}</Button>
-					)}
-				</div>
 			</div>
-		</div>
+
+			{/* Navigation */}
+			<div className="flex justify-between items-center">
+				<Button v="ghost" sm onClick={handlePrev} disabled={step === 0}>
+					{m.tour_prev()}
+				</Button>
+				{/* One button, whose text changes with the last step: it keeps the focus. */}
+				<Button
+					ref={nextRef}
+					onClick={s.last ? handleFinishOrSkip : handleNext}
+				>
+					{s.last ? m.tour_finish() : m.tour_next()}
+				</Button>
+			</div>
+		</Dialog>
 	);
 }
