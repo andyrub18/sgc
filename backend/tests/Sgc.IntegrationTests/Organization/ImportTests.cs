@@ -168,6 +168,29 @@ public sealed class ImportTests(RolesDatabase roles) : IClassFixture<RolesDataba
     }
 
     [Fact]
+    public async Task ATreePastTheTwentiethLevel_IsReportedByTheDryRun_AndByTheCommit_WhichSavesNothing()
+    {
+        // 60 levels: past about 55, Postgres can't index the path, and this commit was a 500 before the limit.
+        await using var host = await ApiHost.StartAsync(roles);
+        var units = "code,name,type,parent_code\n" + string.Concat(
+            Enumerable.Range(1, 60).Select(level => CultureInvariant($"N{level},Niveau {level},Direction,{(level == 1 ? "" : CultureInvariant($"N{level - 1}"))}\n")));
+
+        foreach (var dryRun in new[] { true, false })
+        {
+            using var response = await host.SendAsync(HttpMethod.Post, Import, TestUser.Admin(), Form(units, null, dryRun));
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var report = await ReadJsonAsync(response);
+            Assert.False(report.GetProperty("saved").GetBoolean());
+            var errors = report.GetProperty("errors").EnumerateArray().ToList();
+            Assert.Equal(Enumerable.Range(22, 40), errors.Select(error => error.GetProperty("line").GetInt32()));
+            Assert.All(errors, error => Assert.Equal("organization.unit.too_deep", error.GetProperty("code").GetString()));
+        }
+
+        Assert.Empty(await StoredUnitsAsync(host));
+    }
+
+    [Fact]
     public async Task AFileThatIsntCsvUtf8_OrLacksAColumn_IsReportedAlone_AndNothingIsPlanned()
     {
         await using var host = await ApiHost.StartAsync(roles);

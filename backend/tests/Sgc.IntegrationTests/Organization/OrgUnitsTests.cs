@@ -112,6 +112,45 @@ public sealed class OrgUnitsTests(RolesDatabase roles) : IClassFixture<RolesData
     }
 
     [Fact]
+    public async Task Create_PastTheTwentiethLevel_Gets409_AndSavesNothing()
+    {
+        await using var host = await ApiHost.StartAsync(roles);
+        var chain = await CreateChainAsync(host, "N", 20);
+
+        using var response = await host.SendAsync(
+            HttpMethod.Post, Units, TestUser.Admin(), new { parentId = chain[^1].Value, code = "TROP", name = "Trop bas", type = "Service" });
+
+        Assert.Equal("organization.unit.too_deep", (await ReadProblemAsync(response, 409)).GetProperty("code").GetString());
+        Assert.Equal(20, (await StoredAsync(host)).Count);
+    }
+
+    [Fact]
+    public async Task Move_ThatTakesASubUnitPastTheTwentiethLevel_Gets409_EvenAnArchivedOne_AndChangesNothing()
+    {
+        await using var host = await ApiHost.StartAsync(roles);
+        var chain = await CreateChainAsync(host, "N", 18);
+        var hr = await CreateAsync(host, null, "RH");
+        var payroll = await CreateAsync(host, hr, "PAIE");
+        var team = await CreateAsync(host, payroll, "PAIE-1");
+        using var archived = await host.SendAsync(HttpMethod.Post, $"{Units}/{team}/archive", TestUser.Admin());
+        Assert.Equal(HttpStatusCode.OK, archived.StatusCode);
+        var before = await StoredAsync(host);
+
+        // RH on the 19th level, PAIE on the 20th, PAIE-1 on the 21st.
+        using var refused = await host.SendAsync(HttpMethod.Post, $"{Units}/{hr}/move", TestUser.Admin(), new { parentId = chain[17].Value });
+
+        Assert.Equal("organization.unit.too_deep", (await ReadProblemAsync(refused, 409)).GetProperty("code").GetString());
+        Assert.Equal(before, await StoredAsync(host));
+
+        // One level up, they fit.
+        using var moved = await host.SendAsync(HttpMethod.Post, $"{Units}/{hr}/move", TestUser.Admin(), new { parentId = chain[16].Value });
+
+        Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
+        Assert.Equal(20, Assert.Single(await StoredAsync(host), unit => unit.Id == team).Path.Split('.').Length);
+        await AssertTreeIsWholeAsync(host);
+    }
+
+    [Fact]
     public async Task Archive_Returns200WithTheArchivedUnit_AndItsCodeIsFreeAgain_WhateverTheCase()
     {
         await using var host = await ApiHost.StartAsync(roles);
@@ -346,6 +385,41 @@ public sealed class OrgUnitsTests(RolesDatabase roles) : IClassFixture<RolesData
     }
 
     [Fact]
+    public async Task AMoveAndACreateAtOnceThatWouldGoPastTheTwentiethLevel_OneGets409()
+    {
+        // Each is fine alone: the move leaves BAS on the 20th level, and the create puts a unit under BAS. The structure lock serializes them.
+        await using var host = await ApiHost.StartAsync(roles);
+        var chain = await CreateChainAsync(host, "N", 18);
+
+        for (var round = 0; round < 5; round++)
+        {
+            var top = await CreateAsync(host, null, $"HAUT{round}");
+            var low = await CreateAsync(host, top, $"BAS{round}");
+
+            var writes = await Task.WhenAll(
+                host.SendAsync(HttpMethod.Post, $"{Units}/{top}/move", TestUser.Admin(), new { parentId = chain[^1].Value }),
+                host.SendAsync(HttpMethod.Post, Units, TestUser.Admin(), new { parentId = low.Value, code = $"SOUS{round}", name = "Sous", type = "Service" }));
+
+            try
+            {
+                Assert.Single(writes, write => write.IsSuccessStatusCode);
+                var refused = Assert.Single(writes, write => write.StatusCode == HttpStatusCode.Conflict);
+                Assert.Equal("organization.unit.too_deep", (await ReadJsonAsync(refused)).GetProperty("code").GetString());
+            }
+            finally
+            {
+                foreach (var write in writes)
+                {
+                    write.Dispose();
+                }
+            }
+        }
+
+        Assert.All(await StoredAsync(host), unit => Assert.InRange(unit.Path.Split('.').Length, 1, 20));
+        await AssertTreeIsWholeAsync(host);
+    }
+
+    [Fact]
     public async Task TwoCreatesAtOnceWithOneCode_OneGets409()
     {
         await using var host = await ApiHost.StartAsync(roles);
@@ -381,6 +455,18 @@ public sealed class OrgUnitsTests(RolesDatabase roles) : IClassFixture<RolesData
         using var response = await host.SendAsync(HttpMethod.Post, Units, TestUser.Admin(), new { parentId = parent?.Value, code, name = $"Unité {code}", type = "Service" });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return IdOf(await ReadJsonAsync(response));
+    }
+
+    // Units each under the one before, from the top.
+    private static async Task<List<OrgUnitId>> CreateChainAsync(ApiHost host, string code, int levels)
+    {
+        var chain = new List<OrgUnitId>();
+        for (var level = 1; level <= levels; level++)
+        {
+            chain.Add(await CreateAsync(host, level == 1 ? null : chain[^1], $"{code}{level}"));
+        }
+
+        return chain;
     }
 
     private static OrgUnitId IdOf(JsonElement unit) => OrgUnitId.From(unit.GetProperty("id").GetGuid());

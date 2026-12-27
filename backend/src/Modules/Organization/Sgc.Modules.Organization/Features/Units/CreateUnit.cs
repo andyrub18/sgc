@@ -88,7 +88,8 @@ internal static class CreateUnit
 /// <param name="Code">1 to 32 letters, digits, <c>-</c> or <c>_</c>, kept as typed. No other active unit of the tenant may have it, whatever the case.</param>
 /// <param name="Name">1 to 150 characters on one line, once the spaces around it are removed. It's stored trimmed.</param>
 /// <param name="Type">A short label the tenant writes (Direction, Agence…): 1 to 50 characters on one line, stored trimmed.</param>
-/// <param name="ParentId">The unit to create it under, or <see langword="null"/> (or left out) for a top-level unit. An archived unit can't be a parent.</param>
+/// <param name="ParentId">The unit to create it under, or <see langword="null"/> (or left out) for a top-level unit.
+/// An archived unit can't be a parent, nor can one on the tree's last level (<see cref="OrgUnit.MaxDepth"/>).</param>
 internal sealed record CreateUnitRequest(string Code, string Name, string Type, OrgUnitId? ParentId = null);
 
 internal sealed class CreateUnitRequestValidator : IRequestValidator<CreateUnitRequest>

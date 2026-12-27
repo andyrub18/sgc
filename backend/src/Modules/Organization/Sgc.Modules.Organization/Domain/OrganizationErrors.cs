@@ -27,6 +27,13 @@ internal static class OrganizationErrors
     public static readonly Error MoveIntoOwnSubtree =
         Error.Conflict("organization.unit.move_into_own_subtree", "An org unit can't move under itself or one of its sub-units.");
 
+    /// <summary>
+    /// The unit, or one of its sub-units, archived ones included, would be past the tree's last level (<see cref="OrgUnit.MaxDepth"/>).
+    /// A create and a move answer it, and the import reports it on a row.
+    /// </summary>
+    public static readonly Error TooDeep =
+        Error.Conflict("organization.unit.too_deep", "An org chart has at most 20 levels: the org unit or one of its sub-units would be past the last.");
+
     /// <summary>A unit with an active sub-unit can't be archived: the sub-unit would be left under an archived unit.</summary>
     public static readonly Error UnitNotEmpty =
         Error.Conflict("organization.unit.not_empty", "The org unit has an active sub-unit. Archive or move it first.");

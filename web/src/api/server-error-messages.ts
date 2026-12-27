@@ -73,6 +73,7 @@ export const serverErrorMessages: ReadonlyMap<string, () => string> = new Map([
 		"organization.unit.move_into_own_subtree",
 		m.err_organization_unit_move_into_own_subtree,
 	],
+	["organization.unit.too_deep", m.err_organization_unit_too_deep],
 	["organization.unit.not_empty", m.err_organization_unit_not_empty],
 	["organization.unit.has_positions", m.err_organization_unit_has_positions],
 	[

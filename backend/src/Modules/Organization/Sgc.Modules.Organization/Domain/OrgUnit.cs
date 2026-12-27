@@ -24,6 +24,13 @@ internal sealed class OrgUnit : AggregateRoot, ITenantOwned
 
     public const int TypeMaxLength = 50;
 
+    /// <summary>
+    /// How many levels a tenant's tree may have, the top one included (project owner, 2026-12-27). Every unit counts, archived ones too:
+    /// a move carries them along. Real org charts are far shallower, and Postgres refuses to index a path of about 55 levels.
+    /// The messages of <see cref="OrganizationErrors.TooDeep"/> name it.
+    /// </summary>
+    public const int MaxDepth = 20;
+
     // For EF Core.
     private OrgUnit()
     {
@@ -76,6 +83,11 @@ internal sealed class OrgUnit : AggregateRoot, ITenantOwned
         if (parent is { Status: OrgUnitStatus.Archived })
         {
             return OrganizationErrors.ParentArchived;
+        }
+
+        if (IsTooDeepUnder(parent, levelsBelow: 0))
+        {
+            return OrganizationErrors.TooDeep;
         }
 
         if (codeTaken)
@@ -141,10 +153,11 @@ internal sealed class OrgUnit : AggregateRoot, ITenantOwned
     /// </summary>
     /// <param name="newParent">The unit to move it under, or <see langword="null"/> to make it a top-level unit.</param>
     /// <param name="currentParent">The unit's current parent, which the event names, or <see langword="null"/> for a top-level unit.</param>
+    /// <param name="levelsBelow">How many levels of sub-units the unit has under it, archived ones included: 0 without any. They move with it.</param>
     /// <param name="movedBy">The user who moves it.</param>
     /// <param name="movedAt">When they move it.</param>
     /// <exception cref="ArgumentException"><paramref name="currentParent"/> isn't the unit's parent.</exception>
-    public Result MoveUnder(OrgUnit? newParent, OrgUnit? currentParent, UserId movedBy, DateTimeOffset movedAt)
+    public Result MoveUnder(OrgUnit? newParent, OrgUnit? currentParent, int levelsBelow, UserId movedBy, DateTimeOffset movedAt)
     {
         if (currentParent?.Id != ParentId)
         {
@@ -169,6 +182,11 @@ internal sealed class OrgUnit : AggregateRoot, ITenantOwned
         if (newParent is { Status: OrgUnitStatus.Archived })
         {
             return OrganizationErrors.ParentArchived;
+        }
+
+        if (IsTooDeepUnder(newParent, levelsBelow))
+        {
+            return OrganizationErrors.TooDeep;
         }
 
         ParentId = newParent?.Id;
@@ -276,6 +294,9 @@ internal sealed class OrgUnit : AggregateRoot, ITenantOwned
 
     /// <summary>The unit as an event names it, with its code and name now.</summary>
     public OrgUnitReference Reference() => new(Id, Code, Name);
+
+    // Whether a unit with that many levels under it would reach past the last level.
+    private static bool IsTooDeepUnder(OrgUnit? parent, int levelsBelow) => (parent?.Path.Depth ?? 0) + 1 + levelsBelow > MaxDepth;
 
     private static OrgUnitDetails ValidDetails(string code, string name, string type) =>
         new(

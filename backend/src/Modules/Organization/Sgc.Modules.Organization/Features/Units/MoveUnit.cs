@@ -82,7 +82,8 @@ internal static class MoveUnit
         }
 
         var from = unit.Path;
-        if (unit.MoveUnder(newParent, currentParent, userId, clock.GetUtcNow()).Error is { } error)
+        var levelsBelow = await db.LevelsBelowAsync(tenant, from, ct);
+        if (unit.MoveUnder(newParent, currentParent, levelsBelow, userId, clock.GetUtcNow()).Error is { } error)
         {
             return error.ToProblem();
         }
@@ -103,6 +104,7 @@ internal static class MoveUnit
 /// <summary>Where to move the org unit.</summary>
 /// <param name="ParentId">
 /// The unit to move it under, or <see langword="null"/> to make it a top-level unit. Not the unit itself or one of its sub-units, and not an archived unit.
+/// The unit and its sub-units must stay within <see cref="OrgUnit.MaxDepth"/> levels.
 /// Required: a body that leaves it out is refused, so that <c>{}</c> never moves a unit to the top.
 /// </param>
 internal sealed record MoveUnitRequest(OrgUnitId? ParentId);
