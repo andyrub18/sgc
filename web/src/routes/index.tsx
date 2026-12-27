@@ -5,6 +5,7 @@ import { LanguageSwitcher } from "#/components/language-switcher";
 import { ModeToggle } from "#/components/mode-toggle";
 import { currentUserQuery } from "#/features/session/queries";
 import { signInErrorMessage } from "#/features/session/sign-in-errors";
+import { useDocumentTitle } from "#/lib/use-document-title";
 import { m } from "#/paraglide/messages";
 import { localizeHref } from "#/paraglide/runtime";
 
@@ -42,6 +43,7 @@ export const Route = createFileRoute("/")({
 
 function Landing() {
 	const { redirect, error } = Route.useSearch();
+	useDocumentTitle(m.login_title());
 
 	const features = [
 		{ icon: <CheckCircle size={15} />, text: m.login_car1() },

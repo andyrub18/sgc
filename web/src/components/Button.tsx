@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import type { ButtonVariant } from "../types";
 
 const VARIANTS = {
@@ -10,7 +10,7 @@ const VARIANTS = {
 	amber: "bg-amber-light text-amber-text border-transparent",
 };
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+type ButtonProps = ComponentProps<"button"> & {
 	v?: ButtonVariant;
 	sm?: boolean;
 	icon?: ReactNode;

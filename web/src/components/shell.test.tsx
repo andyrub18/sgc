@@ -13,6 +13,7 @@ import type {
 import { nearBlack } from "#/lib/contrast";
 import { assignLocation } from "#/lib/navigate";
 import { currentUrl, renderApp } from "#/test/app";
+import { itFollowsTheKeyboard } from "#/test/dialog";
 import { json, problem, stubFetch } from "#/test/fetch";
 import en from "../../messages/en.json";
 import fr from "../../messages/fr.json";
@@ -287,6 +288,87 @@ describe("the product tour", () => {
 		expect(tourTitle()).toBeNull();
 		// Nothing more to save: a PATCH would have been sent by now.
 		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(saved).toEqual([]);
+	});
+
+	itFollowsTheKeyboard(async () => {
+		serve();
+		renderApp("/dashboard");
+		await shell();
+		return screen.getByRole("button", { name: fr.tour_start });
+	});
+
+	const button = (name: string) =>
+		screen.getByRole<HTMLButtonElement>("button", { name });
+
+	it("starts on Next, and keeps the focus there to the last step", async () => {
+		serve({ tourCompleted: false });
+		renderApp("/dashboard");
+		await shell();
+
+		for (const next of [fr.tour_next, fr.tour_next, fr.tour_next]) {
+			expect(document.activeElement).toBe(button(next));
+			fireEvent.click(button(next));
+		}
+		expect(document.activeElement).toBe(button(fr.tour_finish));
+	});
+
+	it("keeps the focus when it's back at the first step, whose Previous is disabled", async () => {
+		serve({ tourCompleted: false });
+		renderApp("/dashboard");
+		await shell();
+		fireEvent.click(button(fr.tour_next));
+
+		button(fr.tour_prev).focus();
+		fireEvent.click(button(fr.tour_prev));
+
+		expect(button(fr.tour_prev).disabled).toBe(true);
+		expect(document.activeElement).toBe(button(fr.tour_next));
+	});
+
+	it("tells a screen reader each step: its text on opening, then its changes", async () => {
+		serve({ tourCompleted: false });
+		renderApp("/dashboard");
+		await shell();
+		const dialog = screen.getByRole("dialog", {
+			name: fr.tour_dashboard_title,
+			description: fr.tour_dashboard_desc,
+		});
+		const live = dialog.querySelector("[aria-live=polite]");
+
+		fireEvent.click(button(fr.tour_next));
+
+		expect(live?.isConnected).toBe(true);
+		expect(live?.textContent).toBe(
+			fr.tour_progress.replace("{step}", "2").replace("{total}", "4") +
+				fr.tour_audit_title +
+				fr.tour_audit_desc,
+		);
+	});
+
+	it("is skipped by Escape, and saved", async () => {
+		const saved = serve({ tourCompleted: false });
+		renderApp("/dashboard");
+		await shell();
+		fireEvent.click(button(fr.tour_next));
+		await waitFor(() => expect(currentUrl()).toBe("/audit"));
+
+		fireEvent.keyDown(button(fr.tour_next), { key: "Escape" });
+
+		expect(screen.queryByRole("dialog")).toBeNull();
+		await waitFor(() => expect(saved).toEqual([{ tourCompleted: true }]));
+		await waitFor(() => expect(currentUrl()).toBe("/dashboard"));
+	});
+
+	it("stays when the click is outside", async () => {
+		const saved = serve({ tourCompleted: false });
+		renderApp("/dashboard");
+		await shell();
+
+		const backdrop = screen.getByRole("dialog").previousElementSibling;
+		fireEvent.click(backdrop as Element);
+
+		expect(tourTitle()).not.toBeNull();
 		expect(saved).toEqual([]);
 	});
 });

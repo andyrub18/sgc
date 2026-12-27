@@ -5,6 +5,7 @@ import {
 	Outlet,
 } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
+import { useDocumentTitle } from "#/lib/use-document-title";
 import { m } from "#/paraglide/messages";
 
 type RouterContext = {
@@ -34,6 +35,8 @@ function RootLayout() {
 
 // A path no route has, signed in or not: the landing page sends a signed-in user on to the dashboard.
 function NotFound() {
+	useDocumentTitle(m.notFound_title());
+
 	return (
 		<main className="min-h-screen flex items-center justify-center p-6 bg-surf2">
 			<div className="w-full max-w-sm rounded-xl border border-border bg-surf p-6 text-center">

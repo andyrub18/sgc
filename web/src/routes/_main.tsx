@@ -24,6 +24,7 @@ import {
 } from "#/features/session/queries";
 import { accentPalette, accentVariables } from "#/lib/accent-palette";
 import { assignLocation } from "#/lib/navigate";
+import { useDocumentTitle } from "#/lib/use-document-title";
 import { m } from "#/paraglide/messages";
 
 // The shell is for signed-in users (ADR-0006). An anonymous visitor goes to the landing page, whose Sign in button
@@ -105,6 +106,7 @@ function AuthenticatedLayout() {
 // The session couldn't be loaded: the server is unreachable or failed, or the organization doesn't exist.
 function SessionError({ error }: ErrorComponentProps) {
 	const router = useRouter();
+	useDocumentTitle(m.session_error_title());
 
 	return (
 		<main className="min-h-screen flex items-center justify-center p-6 bg-surf2">

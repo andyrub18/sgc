@@ -3,6 +3,7 @@ import { BookOpen, Menu } from "lucide-react";
 import { errorMessage } from "#/api/error-messages";
 import { useUpdatePreferences } from "#/features/session/queries";
 import { assignLocation } from "#/lib/navigate";
+import { useDocumentTitle } from "#/lib/use-document-title";
 import { m } from "#/paraglide/messages";
 import { localizeUrl } from "#/paraglide/runtime";
 import { LanguageSwitcher } from "./language-switcher";
@@ -15,6 +16,7 @@ type TopBarProps = {
 	onTourOpen: () => void;
 };
 
+// Each page of the shell: its heading, and the browser tab's title. `page-titles.test.tsx` fails for a route that isn't here.
 const PAGE_TITLES: Record<string, () => string> = {
 	"/dashboard": m.nav_dashboard,
 	"/audit": m.nav_audit,
@@ -31,6 +33,7 @@ function usePageTitle(): string {
 
 export default function TopBar({ onMenuOpen, onTourOpen }: TopBarProps) {
 	const title = usePageTitle();
+	useDocumentTitle(title);
 	// The language and theme the user picks are saved first, so they follow the user to other devices (D3).
 	// A choice that couldn't be saved doesn't apply.
 	const preferences = useUpdatePreferences();

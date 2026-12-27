@@ -19,9 +19,10 @@ web/
   src/api/client.ts          openapi-fetch client `api` (X-CSRF header, 401 → /bff/login) and `unwrap()`
   src/api/errors.ts          `ApiError`, read from a ProblemDetails response
   src/api/error-messages.ts  error code → message, `errorMessage(error)`. Never on the landing page, which has its own: `features/session/sign-in-errors.ts`
-  src/test/                  test helpers: `stubFetch`, `json`, `problem`, `withQueryClient`, `renderApp` (the whole app at a path)
+  src/test/                  test helpers: `stubFetch`, `json`, `problem`, `withQueryClient`, `renderApp` (the whole app at a path),
+                             `itFollowsTheKeyboard` (the keyboard rules of a dialog)
   src/lib/                   framework-free utilities; `navigate.ts` has `assignLocation()`, the one full-page navigation;
-                             `format.ts` has `formatDateTime()` and `formatNumber()`
+                             `format.ts` has `formatDateTime()` and `formatNumber()`; `use-document-title.ts` names the browser tab
 ```
 
 ## Components and TypeScript
@@ -45,6 +46,9 @@ web/
   `vite.config.ts` splits loaders into their own chunks, like components: what a loader imports stays out of the first load.
 - The shell's pages read the signed-in user with `useSignedInUser()` (`features/session/use-signed-in-user.ts`), which `_main`'s guard loaded.
   It has its own module so that the landing page, which imports `queries.ts`, doesn't load TanStack Query's observer.
+- Each page has a title, "Paramètres · SGC" (WCAG 2.2, 2.4.2). A page of the shell gets it from `PAGE_TITLES` in `TopBar.tsx`, with its `h1`;
+  one outside the shell calls `useDocumentTitle()`. `page-titles.test.tsx` lists every route: add the new one there.
+  Not the router's `head` option: it stays in the entry file, so every page's title would load with the landing page.
 - Hide what the user can't do with `can(user, permissions.x)` (`features/session/permissions.ts`), from `/bff/user`'s `permissions`:
   a nav item, a tour step, a button, or a form shown read-only. The API checks again; add a permission there when the SPA first asks about it.
 - Paging, sorting and filtering happen **on the server**. Tables use TanStack Table with `manual*` options.
@@ -83,6 +87,9 @@ web/
   `outline-accent-text`, never `text-accent` or `outline-accent`. The landing page, before any organization, uses the `brand-*` tokens.
 - The small buttons of a toolbar (tour, language, theme) use `toolbarButton` (`src/components/toolbar.ts`).
 - Mobile-first and responsive (320/768/1024/1920 px). Touch targets ≥ 44 px.
+- A dialog is a `Modal` (title bar, close button), or a `Dialog` when it has its own look, as the tour does. Never write `role="dialog"` elsewhere:
+  `Dialog` takes the focus, keeps it, closes on Escape and gives the focus back. A control that disables itself or disappears
+  moves the focus first. Test each new kind of dialog with `itFollowsTheKeyboard()`.
 - WCAG 2.2 AA: labelled inputs, visible focus, keyboard navigation, `aria-current` in navigation, sufficient contrast.
 
 ## Tooling
