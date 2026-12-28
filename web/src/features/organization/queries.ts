@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { api, unwrap } from "#/api/client";
 import type { components } from "#/api/schema";
+import { sessionKeys } from "#/features/session/queries";
 
 /** The org chart: its active units, and whether the user may add one at the top level, or move one there. */
 export type OrgUnitTree = components["schemas"]["OrgUnitTree"];
@@ -19,6 +20,9 @@ export type OrgPosition = components["schemas"]["PositionWithHolders"];
 /** What the user writes about a position. */
 export type PositionFields = components["schemas"]["ChangePositionRequest"];
 export type PositionHolder = components["schemas"]["PositionHolder"];
+export type UserAssignment = components["schemas"]["UserAssignment"];
+/** What the user writes about a new assignment. */
+export type AssignmentFields = components["schemas"]["StartAssignmentRequest"];
 
 export const organizationKeys = {
 	all: ["organization"] as const,
@@ -29,6 +33,8 @@ export const organizationKeys = {
 		[...organizationKeys.positions(), "details", id] as const,
 	positionSearch: (text: string) =>
 		[...organizationKeys.positions(), "search", text] as const,
+	assignments: (userId: string) =>
+		[...organizationKeys.all, "assignments", userId] as const,
 };
 
 /** The org chart's active units (`GET /api/v1/organization/units`), sorted by name. The API gives them all at once: a tree is drawn whole. */
@@ -78,6 +84,20 @@ export const positionSearchQuery = (text: string) =>
 						// The API refuses an empty search.
 						query: { pageSize: 20, search: text || undefined },
 					},
+					signal,
+				}),
+			),
+		staleTime: 10_000,
+	});
+
+/** A user's last 100 assignments, the latest start first (`GET /api/v1/organization/assignments`). Every user may ask. */
+export const userAssignmentsQuery = (userId: string) =>
+	queryOptions({
+		queryKey: organizationKeys.assignments(userId),
+		queryFn: ({ signal }) =>
+			unwrap(
+				api.GET("/api/v1/organization/assignments", {
+					params: { query: { userId, pageSize: 100 } },
 					signal,
 				}),
 			),
@@ -204,4 +224,35 @@ export const useSetHead = (unitId: string) =>
 				}),
 			),
 		[organizationKeys.all],
+	);
+
+// An assignment gives its position's roles: the signed-in user's own permissions may change with it.
+
+/** Gives the position to a user (`POST /api/v1/organization/positions/{id}/assignments`). */
+export const useStartAssignment = (positionId: string) =>
+	useOrgChartChange(
+		(fields: AssignmentFields) =>
+			unwrap(
+				api.POST("/api/v1/organization/positions/{id}/assignments", {
+					params: { path: { id: positionId } },
+					body: fields,
+				}),
+			),
+		[organizationKeys.all, sessionKeys.user()],
+	);
+
+/**
+ * Ends an assignment at an instant, or now with `null` (`POST /api/v1/organization/assignments/{id}/end`).
+ * One that hasn't started yet is withdrawn: the user never held the position.
+ */
+export const useEndAssignment = (id: string) =>
+	useOrgChartChange(
+		(endsAt: string | null) =>
+			unwrap(
+				api.POST("/api/v1/organization/assignments/{id}/end", {
+					params: { path: { id } },
+					body: { endsAt },
+				}),
+			),
+		[organizationKeys.all, sessionKeys.user()],
 	);

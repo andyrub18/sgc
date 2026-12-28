@@ -2,6 +2,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Network, Plus } from "lucide-react";
 import { lazy, Suspense, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import Button from "#/components/Button";
 import EmptyState from "#/components/EmptyState";
 import Modal from "#/components/Modal";
@@ -42,8 +43,10 @@ export function OrgChart({ place }: { place: Place }) {
 	// A link of the page, or a button, goes away with what it was on, and the focus with it: it moves to the title of what shows instead,
 	// which a screen reader then reads. The tree's row, which stays, keeps it. A position has its title once it's loaded.
 	// The router scrolls: to the top, or with Back to where the page was.
+	const titleRef = useRef<HTMLHeadingElement | null>(null);
 	const focusedMove = useRef(0);
 	const heading = (title: HTMLHeadingElement | null) => {
+		titleRef.current = title;
 		if (title === null || focusedMove.current === view.move) return;
 		focusedMove.current = view.move;
 		if (document.activeElement === document.body) {
@@ -53,7 +56,18 @@ export function OrgChart({ place }: { place: Place }) {
 
 	const show = (next: Place) =>
 		void navigate({ to: "/organization", search: next });
-	const close = () => setAction(null);
+	const focusTitle = () => titleRef.current?.focus({ preventScroll: true });
+	const close = () => {
+		// The dialog gives the focus back to the button that opened it, unless it's gone: someone else has just ended that assignment, say.
+		flushSync(() => setAction(null));
+		if (document.activeElement === document.body) focusTitle();
+	};
+	const done = (next?: Place) => {
+		close();
+		if (next) show(next);
+		// The button goes away with the assignment it was on, now or once the page has loaded again.
+		else if (action && "holder" in action) focusTitle();
+	};
 	const addTopLevel = canManageTopLevel
 		? () => setAction({ kind: "createUnit", parent: null })
 		: undefined;
@@ -134,10 +148,7 @@ export function OrgChart({ place }: { place: Place }) {
 						action={action}
 						tree={tree}
 						onClose={close}
-						onDone={(next) => {
-							close();
-							if (next) show(next);
-						}}
+						onDone={done}
 					/>
 				</Suspense>
 			)}

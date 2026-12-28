@@ -66,6 +66,7 @@ web/
   `onSubmitAsync` saves, and returns `fieldErrors(error, fieldOf)`, where `fieldOf` names the field that a refusal such as "code already taken" is about.
   Set `canSubmitWhenInvalid`, or a field in error keeps the others from being checked. Give what follows the save to `mutateAsync` as its `onSuccess`,
   which isn't called for a dialog closed before the answer. `UnitForm` is the example.
+  To confirm what can't be undone, with nothing to fill in: `ConfirmDialog`.
 - A code's message key is `err_` and the code with its dots as underscores: `tenancy.branding.concurrent_change` → `err_tenancy_branding_concurrent_change`.
   For a new code, add its message to the three files and its line to the table in `server-error-messages.ts`; a test checks that both list the same codes.
   A code that a form's `schemas.ts` gives itself goes in `error-messages.ts` instead, since it shows with no answer from the API (a test checks).

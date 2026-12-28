@@ -1,3 +1,4 @@
+import { Assign, EndAssignment, WithdrawAssignment } from "./AssignmentDialogs";
 import { actionTitle, type DialogProps, type OrgAction } from "./actions";
 import {
 	ArchivePosition,
@@ -30,5 +31,11 @@ export default function OrgDialog({
 			return <EditPosition position={action.position} {...props} />;
 		case "archivePosition":
 			return <ArchivePosition position={action.position} {...props} />;
+		case "assign":
+			return <Assign position={action.position} {...props} />;
+		case "endAssignment":
+			return <EndAssignment holder={action.holder} {...props} />;
+		case "withdrawAssignment":
+			return <WithdrawAssignment holder={action.holder} {...props} />;
 	}
 }

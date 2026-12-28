@@ -1,9 +1,9 @@
 import Avatar from "#/components/Avatar";
 import Badge from "#/components/Badge";
-import { formatDateTime } from "#/lib/format";
+import Button from "#/components/Button";
 import { initials } from "#/lib/initials";
 import { m } from "#/paraglide/messages";
-import { getLocale } from "#/paraglide/runtime";
+import { assignmentDates } from "./assignments";
 import type { PositionHolder } from "./queries";
 
 type HolderProps = {
@@ -40,27 +40,42 @@ type HoldersProps = {
 	holders: readonly PositionHolder[];
 	/** They don't hold it yet. */
 	upcoming?: boolean;
+	/** Ends one's assignment, or withdraws it when it's upcoming, for whoever may. */
+	onEnd?: (holder: PositionHolder) => void;
 };
 
 /** Holders of a position, each with the dates. */
-export function Holders({ holders, upcoming = false }: HoldersProps) {
-	const at = (iso: string) => formatDateTime(iso, getLocale(), "short");
+export function Holders({ holders, upcoming = false, onEnd }: HoldersProps) {
 	return (
 		<ul className="list-none divide-y divide-border rounded-xl border border-border bg-surf">
 			{holders.map((holder) => {
-				const start = at(holder.startsAt);
+				const name = holder.user.displayName;
 				return (
-					<li key={holder.assignmentId} className="px-4 py-3">
-						<Holder
-							holder={holder}
-							dates={
-								holder.endsAt !== null
-									? m.organization_period({ start, end: at(holder.endsAt) })
-									: upcoming
-										? m.organization_from({ start })
-										: m.organization_since({ start })
-							}
-						/>
+					<li
+						key={holder.assignmentId}
+						className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3"
+					>
+						<div className="min-w-0 flex-1 basis-52">
+							<Holder
+								holder={holder}
+								dates={assignmentDates(holder, upcoming)}
+							/>
+						</div>
+						{onEnd && (
+							<Button
+								v="outline"
+								className="min-h-11"
+								// It starts with the button's text, for whoever says it aloud (WCAG 2.2, 2.5.3).
+								aria-label={
+									upcoming
+										? m.organization_withdrawOf({ name })
+										: m.organization_endOf({ name })
+								}
+								onClick={() => onEnd(holder)}
+							>
+								{upcoming ? m.organization_withdraw() : m.organization_end()}
+							</Button>
+						)}
 					</li>
 				);
 			})}

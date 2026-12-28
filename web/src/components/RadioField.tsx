@@ -1,27 +1,27 @@
-export type RadioOption = {
-	value: string;
+export type RadioOption<T extends string = string> = {
+	value: T;
 	label: string;
 	/** What tells two of the same label apart. */
 	detail?: string;
 };
 
-type RadioFieldProps = {
+type RadioFieldProps<T extends string> = {
 	/** The name that the group's buttons share, and no other group of the page. */
 	name: string;
 	label: string;
-	options: readonly RadioOption[];
-	value: string;
-	onChange: (value: string) => void;
+	options: readonly RadioOption<T>[];
+	value: T;
+	onChange: (value: T) => void;
 };
 
 /** A form's field to choose one of a few options, which all show. With many, or some that the browser doesn't have, use a `Picker`. */
-export default function RadioField({
+export default function RadioField<T extends string>({
 	name,
 	label,
 	options,
 	value,
 	onChange,
-}: RadioFieldProps) {
+}: RadioFieldProps<T>) {
 	return (
 		<fieldset className="min-w-0">
 			<legend className="mb-1.5 text-sm font-bold text-text-col">

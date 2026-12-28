@@ -111,6 +111,18 @@ export function itFollowsTheKeyboard(render: () => Promise<HTMLElement>) {
 		expect(document.activeElement).toBe(last);
 	});
 
+	it("isn't answered by an Enter held since it opened", async () => {
+		await open();
+		const enter = (repeat: boolean) =>
+			fireEvent.keyDown(document.activeElement ?? document.body, {
+				key: "Enter",
+				repeat,
+			});
+
+		expect(enter(true)).toBe(false);
+		expect(enter(false)).toBe(true);
+	});
+
 	it("closes with Escape, and gives the focus back to what opened it", async () => {
 		const { opener } = await open();
 

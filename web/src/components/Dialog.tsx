@@ -73,6 +73,8 @@ export default function Dialog({
 			if (!event.defaultPrevented) onClose();
 			return;
 		}
+		// Enter, held on the button that opened the dialog, mustn't answer it too.
+		if (event.key === "Enter" && event.repeat) event.preventDefault();
 		if (event.key !== "Tab") return;
 
 		const controls = tabStops(panel);

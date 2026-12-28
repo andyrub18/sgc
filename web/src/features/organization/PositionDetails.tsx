@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate } from "@tanstack/react-router";
-import { Archive, ChevronRight, Pencil } from "lucide-react";
+import { Archive, ChevronRight, Pencil, UserPlus } from "lucide-react";
 import type { RefCallback } from "react";
 import Badge from "#/components/Badge";
 import Button from "#/components/Button";
@@ -91,7 +91,12 @@ export function PositionDetails({
 					</div>
 				)}
 			</div>
-			{position && <PositionHolders position={position} />}
+			{position && (
+				<PositionHolders
+					position={position}
+					onAction={unit?.canManageAssignments ? onAction : undefined}
+				/>
+			)}
 			{position && position.reports.length > 0 && (
 				<Reports reports={position.reports} />
 			)}
@@ -160,18 +165,42 @@ function Summary({ position, heading }: SummaryProps) {
 
 const sectionTitle = "mb-2 text-sm font-bold text-text-col";
 
-function PositionHolders({ position }: { position: OrgPosition }) {
+type PositionHoldersProps = {
+	position: OrgPosition;
+	/** Assigns someone, or ends an assignment, for whoever may. */
+	onAction: ((action: OrgAction) => void) | undefined;
+};
+
+function PositionHolders({ position, onAction }: PositionHoldersProps) {
 	const { current, future, past } = position;
 	return (
 		<>
 			{/* Nobody can hold an archived position. */}
 			{position.status === "active" && (
 				<section aria-labelledby="org-holders">
-					<h3 id="org-holders" className={sectionTitle}>
-						{m.organization_holders()}
-					</h3>
+					<div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+						<h3 id="org-holders" className="text-sm font-bold text-text-col">
+							{m.organization_holders()}
+						</h3>
+						{onAction && (
+							<Button
+								v="outline"
+								className="min-h-11"
+								icon={<UserPlus size={16} aria-hidden="true" />}
+								onClick={() => onAction({ kind: "assign", position })}
+							>
+								{m.organization_assign()}
+							</Button>
+						)}
+					</div>
 					{current.length > 0 ? (
-						<Holders holders={current} />
+						<Holders
+							holders={current}
+							onEnd={
+								onAction &&
+								((holder) => onAction({ kind: "endAssignment", holder }))
+							}
+						/>
 					) : (
 						<Badge tone="amber">{m.organization_vacant()}</Badge>
 					)}
@@ -182,7 +211,14 @@ function PositionHolders({ position }: { position: OrgPosition }) {
 					<h3 id="org-upcoming" className={sectionTitle}>
 						{m.organization_upcoming()}
 					</h3>
-					<Holders holders={future} upcoming />
+					<Holders
+						holders={future}
+						upcoming
+						onEnd={
+							onAction &&
+							((holder) => onAction({ kind: "withdrawAssignment", holder }))
+						}
+					/>
 				</section>
 			)}
 			{past.length > 0 && (
