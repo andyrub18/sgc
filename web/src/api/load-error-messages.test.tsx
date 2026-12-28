@@ -50,6 +50,28 @@ describe("the messages of the API's codes", () => {
 		expect(shown).toBe(fr.err_access_role_name_taken);
 	});
 
+	it("are there with an import's report, whose codes come in an answer that succeeded", async () => {
+		const { messageForCode } = await load();
+		const { checkFiles } = await import("#/features/import/queries");
+		stubFetch(() =>
+			json(200, {
+				saved: false,
+				units: null,
+				positions: null,
+				people: null,
+				errors: [
+					{ file: "units", line: null, column: null, code: "csv.empty" },
+				],
+			}),
+		);
+
+		const { report } = await checkFiles({ units: new File([], "u.csv") }, true);
+
+		expect(report.errors.map(({ code }) => messageForCode(code))).toEqual([
+			fr.err_csv_empty,
+		]);
+	});
+
 	it("aren't loaded for a visitor who isn't signed in", async () => {
 		const { api, loadedErrorMessages, unwrap } = await load();
 		stubFetch(() => problem(401, "http.unauthorized"));

@@ -4,5 +4,6 @@ import { loadErrorMessages } from "#/api/load-error-messages";
 // the second that `findBy` waits: a test that shows an error would fail now and then. `load-error-messages.test.tsx` starts without them.
 await loadErrorMessages();
 
-// jsdom has no layout, so it leaves this one out.
+// jsdom has no layout, so it leaves these out.
 Element.prototype.scrollIntoView = () => {};
+Element.prototype.scrollTo = () => {};

@@ -21,7 +21,7 @@ web/
   src/api/error-messages.ts  error code → message, `errorMessage(error)`. Never on the landing page, which has its own: `features/session/sign-in-errors.ts`
   src/api/server-error-messages.ts  the messages of the API's codes, loaded after the page by `load-error-messages.ts`. Never import it
   src/api/form-errors.ts     a refused save's errors by field, `fieldErrors(error)`, and the one a field shows, `firstCode(errors)`
-  src/test/                  test helpers: `stubFetch`, `json`, `problem`, `withQueryClient`, `renderApp` (the whole app at a path),
+  src/test/                  test helpers: `stubFetch`, `json`, `problem`, `recordForms` (the multipart forms sent), `withQueryClient`, `renderApp` (the whole app at a path),
                              `dialog.ts` (open a dialog, fill in its form, and `itFollowsTheKeyboard`, its keyboard rules), `signedIn` and `unit` (a user, an org unit)
   src/lib/                   framework-free utilities; `navigate.ts` has `assignLocation()`, the one full-page navigation;
                              `format.ts` has `formatDateTime()`, `formatDay()`, `formatTime()` and `formatNumber()`; `long-date.ts` writes a date in words;
@@ -42,6 +42,8 @@ web/
   `unwrap()` returns the data, or throws an `ApiError` (`status`, `code`, `fieldErrors`), with the code `network.unreachable` when no response came.
   Pass TanStack Query's `signal`, so a cancelled query aborts its request.
 - `createQueryClient()` retries a query only after a network error or a 5xx, twice. It never retries a mutation: a change sent twice could apply twice.
+- A call that sends files builds a multipart form with a `bodySerializer` (`features/import/queries.ts`). Check their sizes first: past its limit, the server
+  closes the connection, which looks like a network error.
 - Define query-key factories in `features/<f>/queries.ts`. Mutations invalidate precise keys.
 - A page's data starts loading with its route: the route's `loader` calls `ensureQueryData` (a page that reads it with `useSuspenseQuery`)
   or `prefetchQuery` (one that reads it with `useQuery`, such as a paged list). Give such a `useQuery` a `staleTime` of a few seconds,
@@ -107,6 +109,7 @@ web/
 - A date and time is a `DateTimeField`, never `<input type="date">` or `datetime-local`: the browser writes those in its own language,
   not SGC's. Its value is an instant, `null`, or `incompleteDateTime` while it's half typed: the form's schema must refuse that one (`validation.format`),
   since the API reads `null` as "now" or "no end".
+- A file is chosen with a `Button` that opens a hidden `<input type="file">`: the browser writes that control in its own language too.
 - A tree is a `TreeView`, from a flat list of items with their `parentId`. A row holds text, never a control.
 - What a page shows besides its data: `PageError` for a page that can't load, `ErrorNotice` for a part of it, `EmptyState` when there's nothing yet,
   and `Badge` for a short mark next to a name.

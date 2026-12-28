@@ -59,6 +59,10 @@ export function itFollowsTheKeyboard(render: () => Promise<HTMLElement>) {
 		opener.focus();
 		fireEvent.click(opener);
 		const dialog = await screen.findByRole("dialog");
+		// One that opens after the click, once the router has asked whether to leave, takes the focus just after it shows.
+		await waitFor(() =>
+			expect(dialog.contains(document.activeElement)).toBe(true),
+		);
 		const controls = [
 			...dialog.querySelectorAll<HTMLElement>(
 				"button:not([disabled]), input:not([disabled])",

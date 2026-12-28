@@ -354,6 +354,31 @@ describe("the org chart of a small screen", () => {
 	});
 });
 
+describe("the import", () => {
+	const links = () =>
+		screen.queryAllByRole("link", { name: fr.organization_import });
+
+	it("is a link next to the chart, for whoever can import", async () => {
+		serve({ permissions: [permissions.organizationImport] });
+		renderApp("/organization");
+		await tree();
+
+		// With the tree, and with the small screen's list of units: the browser shows one of them.
+		expect(links()).toHaveLength(2);
+		fireEvent.click(links()[0]);
+
+		await waitFor(() => expect(currentUrl()).toBe("/organization/import"));
+	});
+
+	it("isn't there for the others", async () => {
+		serve({ permissions: [permissions.structureManage] });
+		renderApp("/organization");
+		await tree();
+
+		expect(links()).toEqual([]);
+	});
+});
+
 describe("an empty org chart", () => {
 	it("leads whoever can import to the import", async () => {
 		serve({ units: [], permissions: [permissions.organizationImport] });

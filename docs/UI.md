@@ -67,9 +67,9 @@ The shell computes its other colors from it (`web/src/lib/accent-palette.ts`) an
 
 Some users are on slow or mobile connections, so the first visit stays small (the project owner's decision, 2026-12-07; numbers set 2026-12-10).
 
-| Each page | Limit (gzip) | Measured 2026-12-27 |
+| Each page | Limit (gzip) | Measured 2026-12-28 |
 | --- | --- | --- |
-| JavaScript | 150 KB | 111 KB (landing), 126 KB (dashboard), 128 KB (import, users, roles), 143 KB (organization), 146 KB (audit log) |
+| JavaScript | 150 KB | 111 KB (landing), 127 KB (dashboard), 129 KB (users, roles), 144 KB (organization), 146 KB (audit log), 147 KB (import) |
 | CSS | 20 KB | 7 KB |
 
 - **What counts:** everything a first visit to the page loads: the entry file, the chunks of the page's routes, and everything they import, each file once.

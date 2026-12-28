@@ -167,6 +167,23 @@
     border-radius: 4px;
   }
 
+  /* ── Progress bars ───────────────────────────────────────────────────── */
+  /* Each browser paints them in its own colors otherwise, and names their parts its own way: two rules, since it drops one with a name it doesn't know.
+     The accent's text color stands out on every surface, in both themes. */
+  progress {
+    appearance: none;
+    background-color: var(--surf);
+  }
+  progress::-webkit-progress-bar {
+    background-color: transparent;
+  }
+  progress::-webkit-progress-value {
+    background-color: var(--accentT);
+  }
+  progress::-moz-progress-bar {
+    background-color: var(--accentT);
+  }
+
   /* ── Focus visibility ────────────────────────────────────────────────── */
   /* The accent's text color: a light accent itself wouldn't reach 3:1 on the surfaces (WCAG 2.2, 1.4.11). */
   :focus-visible {
