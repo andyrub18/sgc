@@ -23,7 +23,8 @@ web/
   src/api/server-error-messages.ts  the messages of the API's codes, loaded after the page by `load-error-messages.ts`. Never import it
   src/api/form-errors.ts     a refused save's errors by field, `fieldErrors(error)`, and the one a field shows, `firstCode(errors)`
   src/test/                  test helpers: `stubFetch`, `json`, `problem`, `recordForms` (the multipart forms sent), `withQueryClient`, `renderApp` (the whole app at a path),
-                             `dialog.ts` (open a dialog, fill in its form, and `itFollowsTheKeyboard`, its keyboard rules), `signedIn` and `unit` (a user, an org unit)
+                             `dialog.ts` (open a dialog, fill in its form, and `itFollowsTheKeyboard`, its keyboard rules), `signedIn` and `unit` (a user, an org unit),
+                             `roles.ts` (the permission catalog, a role)
   src/lib/                   framework-free utilities; `navigate.ts` has `assignLocation()`, the one full-page navigation;
                              `format.ts` has `formatDateTime()`, `formatDay()`, `formatTime()` and `formatNumber()`; `long-date.ts` writes a date in words;
                              `calendar.ts` counts days and months; `text-search.ts` searches a list the browser has, without case or accents; `use-document-title.ts` names the browser tab
@@ -120,6 +121,9 @@ web/
 - A tree is a `TreeView`, from a flat list of items with their `parentId`. A row holds text, never a control.
 - What a page shows besides its data: `PageError` for a page that can't load, `ErrorNotice` for a part of it, `EmptyState` when there's nothing yet,
   `Badge` for a short mark next to a name, and `Disclosure` for what shows on demand, such as what is over.
+- A list whose rows each open a page (`UserList`, `RoleList`): the row is `relative`, and its link takes `rowLink` (`src/components/row-link.ts`), which covers it.
+  The page it opens starts with a `BackLink` to the list and an `ItemTitle`, its `h2`, which takes the focus when the user comes from SGC.
+- A permission shows by its label, never its name: `permissionGroups()` (`features/roles/permission-labels.ts`) gives a list of them by module, in one order everywhere.
 - A page scrolls inside `main`. A part of a page that scrolls on its own and starts again at its top for another item goes in `scrollToTopSelectors`
   (`router.tsx`); the others stay where they are.
 - The small buttons of a toolbar (tour, language, theme) use `toolbarButton` (`src/components/toolbar.ts`).

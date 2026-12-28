@@ -24,6 +24,7 @@ const PAGE_TITLES: Record<string, () => string> = {
 	"/organization": m.nav_organization,
 	"/users/$userId": m.users_user,
 	"/users": m.nav_users,
+	"/roles/$roleId": m.roles_role,
 	"/roles": m.nav_roles,
 	"/audit": m.nav_audit,
 	"/settings": m.nav_settings,

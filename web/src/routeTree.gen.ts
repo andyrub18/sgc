@@ -17,6 +17,7 @@ import { Route as MainSettingsRouteImport } from './routes/_main/settings'
 import { Route as MainOrganizationIndexRouteImport } from './routes/_main/organization/index'
 import { Route as MainOrganizationImportRouteImport } from './routes/_main/organization/import'
 import { Route as MainRolesIndexRouteImport } from './routes/_main/roles/index'
+import { Route as MainRolesRoleIdRouteImport } from './routes/_main/roles/$roleId'
 import { Route as MainUsersIndexRouteImport } from './routes/_main/users/index'
 import { Route as MainUsersUserIdRouteImport } from './routes/_main/users/$userId'
 
@@ -59,6 +60,11 @@ const MainRolesIndexRoute = MainRolesIndexRouteImport.update({
   path: '/roles/',
   getParentRoute: () => MainRoute,
 } as any)
+const MainRolesRoleIdRoute = MainRolesRoleIdRouteImport.update({
+  id: '/roles/$roleId',
+  path: '/roles/$roleId',
+  getParentRoute: () => MainRoute,
+} as any)
 const MainUsersIndexRoute = MainUsersIndexRouteImport.update({
   id: '/users/',
   path: '/users/',
@@ -76,6 +82,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof MainDashboardRoute
   '/settings': typeof MainSettingsRoute
   '/organization/import': typeof MainOrganizationImportRoute
+  '/roles/$roleId': typeof MainRolesRoleIdRoute
   '/users/$userId': typeof MainUsersUserIdRoute
   '/organization/': typeof MainOrganizationIndexRoute
   '/roles/': typeof MainRolesIndexRoute
@@ -87,6 +94,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof MainDashboardRoute
   '/settings': typeof MainSettingsRoute
   '/organization/import': typeof MainOrganizationImportRoute
+  '/roles/$roleId': typeof MainRolesRoleIdRoute
   '/users/$userId': typeof MainUsersUserIdRoute
   '/organization': typeof MainOrganizationIndexRoute
   '/roles': typeof MainRolesIndexRoute
@@ -100,6 +108,7 @@ export interface FileRoutesById {
   '/_main/dashboard': typeof MainDashboardRoute
   '/_main/settings': typeof MainSettingsRoute
   '/_main/organization/import': typeof MainOrganizationImportRoute
+  '/_main/roles/$roleId': typeof MainRolesRoleIdRoute
   '/_main/users/$userId': typeof MainUsersUserIdRoute
   '/_main/organization/': typeof MainOrganizationIndexRoute
   '/_main/roles/': typeof MainRolesIndexRoute
@@ -113,6 +122,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/settings'
     | '/organization/import'
+    | '/roles/$roleId'
     | '/users/$userId'
     | '/organization/'
     | '/roles/'
@@ -124,6 +134,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/settings'
     | '/organization/import'
+    | '/roles/$roleId'
     | '/users/$userId'
     | '/organization'
     | '/roles'
@@ -136,6 +147,7 @@ export interface FileRouteTypes {
     | '/_main/dashboard'
     | '/_main/settings'
     | '/_main/organization/import'
+    | '/_main/roles/$roleId'
     | '/_main/users/$userId'
     | '/_main/organization/'
     | '/_main/roles/'
@@ -205,6 +217,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MainRolesIndexRouteImport
       parentRoute: typeof MainRoute
     }
+    '/_main/roles/$roleId': {
+      id: '/_main/roles/$roleId'
+      path: '/roles/$roleId'
+      fullPath: '/roles/$roleId'
+      preLoaderRoute: typeof MainRolesRoleIdRouteImport
+      parentRoute: typeof MainRoute
+    }
     '/_main/users/': {
       id: '/_main/users/'
       path: '/users'
@@ -227,6 +246,7 @@ interface MainRouteChildren {
   MainDashboardRoute: typeof MainDashboardRoute
   MainSettingsRoute: typeof MainSettingsRoute
   MainOrganizationImportRoute: typeof MainOrganizationImportRoute
+  MainRolesRoleIdRoute: typeof MainRolesRoleIdRoute
   MainUsersUserIdRoute: typeof MainUsersUserIdRoute
   MainOrganizationIndexRoute: typeof MainOrganizationIndexRoute
   MainRolesIndexRoute: typeof MainRolesIndexRoute
@@ -238,6 +258,7 @@ const MainRouteChildren: MainRouteChildren = {
   MainDashboardRoute: MainDashboardRoute,
   MainSettingsRoute: MainSettingsRoute,
   MainOrganizationImportRoute: MainOrganizationImportRoute,
+  MainRolesRoleIdRoute: MainRolesRoleIdRoute,
   MainUsersUserIdRoute: MainUsersUserIdRoute,
   MainOrganizationIndexRoute: MainOrganizationIndexRoute,
   MainRolesIndexRoute: MainRolesIndexRoute,

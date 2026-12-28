@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Text.Json;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using Sgc.Shared.Infrastructure.Http;
@@ -74,7 +73,7 @@ public sealed class ErrorMessagesTests
     [MemberData(nameof(Locales))]
     public void EveryCode_HasAMessage(string locale)
     {
-        var messages = Messages(locale);
+        var messages = WebMessages.Of(locale);
 
         var missing = _codes.Value
             .Where(code => !messages.TryGetValue(MessageKey(code), out var message) || string.IsNullOrWhiteSpace(message))
@@ -93,7 +92,7 @@ public sealed class ErrorMessagesTests
     {
         var keys = _codes.Value.Concat(_clientCodes).Select(MessageKey).Append(UnknownKey).ToHashSet();
 
-        var orphans = Messages(locale).Keys.Where(key => key.StartsWith("err_", StringComparison.Ordinal) && !keys.Contains(key));
+        var orphans = WebMessages.Of(locale).Keys.Where(key => key.StartsWith("err_", StringComparison.Ordinal) && !keys.Contains(key));
 
         Assert.Empty(orphans);
     }
@@ -158,29 +157,6 @@ public sealed class ErrorMessagesTests
         var statusCodes = _frameworkStatuses.Select(ErrorHandlingExtensions.DefaultCode);
 
         return [.. errors.Concat(validationCodes).Concat(statusCodes).Distinct().Order(StringComparer.Ordinal)];
-    }
-
-    private static Dictionary<string, string> Messages(string locale)
-    {
-        using var file = JsonDocument.Parse(File.ReadAllText(Path.Combine(MessagesDirectory(), $"{locale}.json")));
-        return file.RootElement.EnumerateObject()
-            .Where(member => member.Name != "$schema")
-            .ToDictionary(member => member.Name, member => member.Value.GetString() ?? "");
-    }
-
-    // web/messages, found from the test's output folder up to the repository's root.
-    private static string MessagesDirectory()
-    {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-        {
-            var messages = Path.Combine(directory.FullName, "web", "messages");
-            if (Directory.Exists(messages))
-            {
-                return messages;
-            }
-        }
-
-        throw new DirectoryNotFoundException($"No web/messages above {AppContext.BaseDirectory}.");
     }
 
     private static List<Call> Calls() =>

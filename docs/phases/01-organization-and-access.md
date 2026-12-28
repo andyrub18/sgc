@@ -905,6 +905,22 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
   EveryUser permissions aren't offered. Tenant Admin is read-only, with a sentence that says why.
   - A permission's label and description are web messages, keyed by its name (§1).
   - **Done when:** a permission without a label in the three languages fails `typecheck` or a test, and not a user.
+
+  *In two pull requests (project owner, 2026-12-28): the pages that read, then the actions. The first:
+  - **The list** gives each role's description and how many permissions it gives. The administrator role gives all of them, so it says that instead of a number.
+  - **A role's page** (`/roles/{id}`) shows its permissions by module, each with its label, a line of description, and "By unit" or "The whole organization",
+    which a sentence explains. A role that gives nothing says so, as four of the default roles do until Phase 2. E10 adds who holds the role.
+    The roles on a user's page lead there.
+  - **The labels** are web messages, checked by two tests. `PermissionMessagesTests` compares the message files with the modules' real catalog, both ways,
+    and a web test compares the page's table with the message files. A permission that an open page doesn't know yet, after an update, shows under its own name.
+  - **Managing roles and assigning them** each say that they amount to being an administrator (§6).
+  - Checked on a stack made for it: the default roles and one of the bank's, read by an administrator in French and by an Auditor in Creole, against what the API answers.
+
+  Decided for the second (project owner, 2026-12-28):
+  - **A role is created and changed in a dialog,** opened from the list and from its page: a page of its own would load the form up front and pass the 150 KB.
+  - **A permission that needs another to be of use** (managing users without seeing them) gets a note under it in the editor. Nothing is blocked nor ticked for the administrator.
+  - **The administrator role** keeps its permissions, and its name and description can still be changed, as the API allows (C2).
+  - **Two administrators who change the same role:** the API refuses the second save and asks to reload the role, instead of losing the first one's change.*
 - [ ] **E10 Role assignments.** On a role, a user and a position: the assign dialog and revoke.
   The dialog takes a user or a position, the tenant or a unit with or without its sub-units, and the dates.
   - On a unit scope, it names the role's Tenant-reach permissions that will give nothing there (C4).
@@ -1025,6 +1041,9 @@ Items discovered during Phase 1 that belong to later phases.
 - **Three forms send nothing when tried again as they are, after the API refused a field.** TanStack Form keeps that refusal until the field changes:
   moving a unit (its parent), a position's superior, and the organization's settings. If the cause was elsewhere (a tree too deep, until a colleague
   moves another unit), the button does nothing. The invite dialog clears the refusal first (E8), and they could too (found with E8).
+- **Decide: run the message checks for a change to the messages alone.** `ErrorMessagesTests` and `PermissionMessagesTests` are .NET tests, and CI skips those
+  for a pull request that touches only `web/`. One that removes an error's or a permission's texts there would pass, and fail on the next backend change.
+  Adding `web/messages/` to the backend job's paths closes it, at the cost of that job for each pull request that changes a text (found with E9).
 - **Decide: tell a screen reader that the page changed.** Each page has its title (E2), but a browser announces a title only when it loads a page,
   and the router changes pages without loading. The focus stays on the link in the nav. Moving it to the new page's `h1`,
   or announcing the title in a live region, would say it (found with E2).

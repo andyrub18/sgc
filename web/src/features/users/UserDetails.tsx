@@ -1,9 +1,10 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { Link, useCanGoBack } from "@tanstack/react-router";
-import { ChevronLeft, UserCheck, UserX } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { UserCheck, UserX } from "lucide-react";
+import { useState } from "react";
 import Avatar from "#/components/Avatar";
+import { BackLink } from "#/components/BackLink";
 import Button from "#/components/Button";
+import { ItemTitle } from "#/components/ItemTitle";
 import { can, permissions } from "#/features/session/permissions";
 import { useSignedInUser } from "#/features/session/use-signed-in-user";
 import { formatDateTime } from "#/lib/format";
@@ -24,13 +25,7 @@ export function UserDetails({ userId }: { userId: string }) {
 	return (
 		<div className="grid max-w-4xl gap-6 p-4 sm:p-6 md:p-8">
 			<div>
-				<Link
-					to="/users"
-					className="-ms-1 mb-2 inline-flex min-h-11 items-center gap-1 rounded-lg pe-2 text-sm font-semibold text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-accent-text"
-				>
-					<ChevronLeft size={16} aria-hidden="true" />
-					{m.users_all()}
-				</Link>
+				<BackLink to="/users">{m.users_all()}</BackLink>
 				<Summary user={user} />
 				{can(signedIn, permissions.usersManage) && <Actions user={user} />}
 			</div>
@@ -44,15 +39,6 @@ function Summary({ user }: { user: User }) {
 	const { displayName, email, status, lastSignedInAt, invitation } = user;
 	const sentence = invitation && invitationSentence(invitation);
 
-	// The link or the dialog that led here is gone, and the focus with it: a screen reader reads the name instead.
-	const title = useRef<HTMLHeadingElement>(null);
-	const fromSgc = useCanGoBack();
-	useEffect(() => {
-		if (fromSgc && document.activeElement === document.body) {
-			title.current?.focus({ preventScroll: true });
-		}
-	}, [fromSgc]);
-
 	return (
 		<>
 			<div className="flex items-center gap-3">
@@ -62,13 +48,7 @@ function Summary({ user }: { user: User }) {
 				</span>
 				<div className="min-w-0">
 					<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-						<h2
-							ref={title}
-							tabIndex={-1}
-							className="min-w-0 wrap-anywhere text-xl font-black tracking-tight text-text-col outline-none"
-						>
-							{displayName}
-						</h2>
+						<ItemTitle>{displayName}</ItemTitle>
 						<UserStatus user={user} />
 					</div>
 					{email !== null && email !== displayName && (

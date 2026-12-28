@@ -65,8 +65,8 @@ const role = (
 	principal: "user" | "position",
 	rest: Partial<RoleAssignment> = {},
 ): RoleAssignment => ({
-	id: name,
-	role: { id: name, name },
+	id: `assignment-${name}`,
+	role: { id: `role-${name}`, name },
 	principal: { type: principal, id: "x", name: "x", code: null },
 	unit: null,
 	includeSubUnits: false,
@@ -642,6 +642,23 @@ describe("a user's roles", () => {
 		expect(roles().getByText("Ancien rôle").closest("details")?.open).toBe(
 			false,
 		);
+	});
+
+	it("each lead to the role's page", async () => {
+		serve({ roles: (of) => list(byPrincipal[of] ?? []) });
+		await open();
+		await roles().findByText("Responsable d'agence");
+
+		expect(
+			roles()
+				.getAllByRole("link")
+				.map((link) => decodeURI(link.getAttribute("href") ?? "")),
+		).toEqual([
+			"/roles/role-Auditeur",
+			"/roles/role-Responsable d'agence",
+			"/roles/role-Lecteur",
+			"/roles/role-Ancien rôle",
+		]);
 	});
 
 	it("say when there's none", async () => {

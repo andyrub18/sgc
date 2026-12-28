@@ -4,6 +4,7 @@ import type { CurrentUser } from "#/features/session/queries";
 import type { User } from "#/features/users/queries";
 import { renderApp } from "#/test/app";
 import { json, problem, stubFetch } from "#/test/fetch";
+import { role } from "#/test/roles";
 import en from "../../messages/en.json";
 import fr from "../../messages/fr.json";
 import ht from "../../messages/ht.json";
@@ -18,6 +19,7 @@ const titles = {
 	"/organization": "nav_organization",
 	"/organization/import": "organization_import",
 	"/roles": "nav_roles",
+	"/roles/$roleId": "roles_role",
 	"/settings": "nav_settings",
 	"/users": "nav_users",
 	"/users/$userId": "users_user",
@@ -36,6 +38,7 @@ const user: CurrentUser = {
 		"tenancy.branding.read",
 		"audit.read",
 		"identity.users.read",
+		"access.roles.read",
 	],
 };
 
@@ -49,6 +52,8 @@ const paul: User = {
 	positions: [],
 };
 
+const auditor = role("Auditeur");
+
 /** The API for a signed-in user, or for a visitor. `branding` answers the settings page. */
 const serve = (signedIn: boolean, branding = () => json(200, user.tenant)) =>
 	stubFetch(({ path }) => {
@@ -57,6 +62,9 @@ const serve = (signedIn: boolean, branding = () => json(200, user.tenant)) =>
 		}
 		if (path === "/api/v1/tenant/branding") return branding();
 		if (path === `/api/v1/users/${paul.id}`) return json(200, paul);
+		if (path === `/api/v1/access/roles/${auditor.id}`) {
+			return json(200, auditor);
+		}
 		return json(200, { items: [], nextCursor: null });
 	});
 
@@ -97,7 +105,7 @@ describe("the page titles", () => {
 
 	it.each(Object.entries(titles))("name %s", async (route, key) => {
 		serve(route !== "/");
-		renderApp(route.replace("$userId", paul.id));
+		renderApp(route.replace("$userId", paul.id).replace("$roleId", auditor.id));
 
 		await showsTitle(fr[key]);
 	});
