@@ -11,6 +11,13 @@ import { type RoleAssignment, roleKeys } from "#/features/roles/queries";
 import type { Permission } from "#/features/session/permissions";
 import { formatDateTime } from "#/lib/format";
 import { renderApp } from "#/test/app";
+import {
+	description,
+	dialogClosed,
+	itFollowsTheKeyboard,
+	openDialog,
+	submit,
+} from "#/test/dialog";
 import { json, problem, type SentRequest, stubFetch } from "#/test/fetch";
 import { signedIn } from "#/test/org-chart";
 import fr from "../../../messages/fr.json";
@@ -75,6 +82,8 @@ type Api = {
 	assignments?: () => Response;
 	/** The roles of the user (`user marie`) and of each position (`position pv-dir`). */
 	roles?: (of: string) => Response | Promise<Response>;
+	/** Answers a change to the user: `deactivate`, `reactivate` or `resend`. */
+	change?: (what: string) => Response;
 	permissions?: Permission[];
 };
 
@@ -84,10 +93,12 @@ function serve({
 	user = () => json(200, marie),
 	assignments = () => list([]),
 	roles = () => list([]),
+	change = () => new Response(null, { status: 204 }),
 	permissions = ["identity.users.read", "access.roles.read"],
 }: Api = {}): SentRequest[] {
-	return stubFetch(({ path }) => {
+	return stubFetch(({ method, path }) => {
 		const { pathname, searchParams } = new URL(path, "http://sgc.test");
+		if (method === "POST") return change(pathname.split("/").at(-1) ?? "");
 		switch (pathname) {
 			case "/bff/user":
 				return json(200, signedIn(permissions));
@@ -246,6 +257,249 @@ describe("the invitation of someone who hasn't signed in", () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+});
+
+describe("what an administrator does to a user", () => {
+	const admin: Permission[] = ["identity.users.read", "identity.users.manage"];
+	const invitation: User["invitation"] = {
+		state: "notSent",
+		requestedAt: start,
+		emailSentAt: null,
+	};
+	/** The API with a user that it changes, as SGC does. `refuse` is the code of a change it refuses. */
+	function serveUser(user: User, refuse?: string) {
+		let now = user;
+		const changed: string[] = [];
+		serve({
+			permissions: admin,
+			user: () => json(200, now),
+			change: (what) => {
+				changed.push(what);
+				if (refuse) return problem(409, refuse);
+				if (what === "deactivate") {
+					now = { ...now, status: "deactivated", invitation: null };
+				} else if (what === "reactivate") {
+					now = { ...user, status: user.lastSignedInAt ? "active" : "invited" };
+				} else {
+					now = {
+						...now,
+						invitation: {
+							state: "sending",
+							requestedAt: later,
+							emailSentAt: null,
+						},
+					};
+				}
+				return new Response(null, { status: 204 });
+			},
+		});
+		return changed;
+	}
+	const button = (name: string) => screen.getByRole("button", { name });
+	const text = () => description(screen.getByRole("dialog")).join("");
+	const title = (message: string) => message.replace("{name}", "Marie Joseph");
+
+	it("isn't offered to whoever only reads", async () => {
+		serve({
+			user: () => json(200, { ...marie, status: "invited", invitation }),
+		});
+		await open();
+		// The page was opened by its address: the reading starts at its top, as everywhere.
+		expect(document.activeElement).toBe(document.body);
+
+		expect(screen.queryByRole("button", { name: fr.users_resend })).toBeNull();
+		expect(
+			screen.queryByRole("button", { name: fr.users_deactivate }),
+		).toBeNull();
+	});
+
+	it("deactivates, once the positions they keep have shown", async () => {
+		const changed = serveUser({
+			...marie,
+			positions: [
+				...marie.positions,
+				{ assignmentId: "a2", position: cashier, unit: pv, kind: "acting" },
+			],
+		});
+		await open();
+		expect(screen.queryByRole("button", { name: fr.users_resend })).toBeNull();
+		await openDialog(fr.users_deactivate);
+
+		screen.getByRole("dialog", { name: title(fr.users_deactivateTitle) });
+		expect(text()).toBe(
+			[
+				fr.users_deactivateText,
+				fr.users_deactivateKeeps,
+				director.title,
+				pv.name,
+				cashier.title,
+				fr.organization_acting,
+				pv.name,
+			].join(""),
+		);
+		expect(changed).toEqual([]);
+		submit(fr.users_deactivate);
+
+		await dialogClosed();
+		expect(changed).toEqual(["deactivate"]);
+		screen.getByText(fr.organization_deactivated);
+		screen.getByText(fr.users_deactivatedNote);
+		// The same button, which now does the opposite.
+		expect(document.activeElement).toBe(button(fr.users_reactivate));
+	});
+
+	it("withdraws the invitation of someone who never signed in", async () => {
+		serveUser({
+			...marie,
+			status: "invited",
+			lastSignedInAt: null,
+			invitation,
+			positions: [],
+		});
+		await open();
+		await openDialog(fr.users_deactivate);
+
+		expect(text()).toBe(fr.users_deactivateInvited);
+		submit(fr.users_deactivate);
+		await dialogClosed();
+		expect(screen.queryByRole("button", { name: fr.users_resend })).toBeNull();
+	});
+
+	it.each([
+		["identity.user.self_deactivation", fr.err_identity_user_self_deactivation],
+		["identity.user.last_tenant_admin", fr.err_identity_user_last_tenant_admin],
+	])("says why someone can't be deactivated (%s)", async (code, message) => {
+		serveUser(marie, code);
+		await open();
+		await openDialog(fr.users_deactivate);
+		expect(text()).toContain(fr.users_deactivateKeeps + director.title);
+		submit(fr.users_deactivate);
+
+		expect((await screen.findByRole("alert")).textContent).toBe(message);
+		screen.getByRole("dialog");
+		screen.getByText(fr.users_active);
+	});
+
+	it.each([
+		{
+			code: "identity.user.already_deactivated",
+			message: fr.err_identity_user_already_deactivated,
+			before: "active",
+			after: "deactivated",
+			action: fr.users_deactivate,
+			heading: fr.users_deactivateTitle,
+			shown: fr.organization_deactivated,
+		},
+		{
+			code: "identity.user.not_deactivated",
+			message: fr.err_identity_user_not_deactivated,
+			before: "deactivated",
+			after: "active",
+			action: fr.users_reactivate,
+			heading: fr.users_reactivateTitle,
+			shown: fr.users_active,
+		},
+	] as const)("says that someone else did it first, and shows it behind ($code)", async ({
+		code,
+		message,
+		before,
+		after,
+		action,
+		heading,
+		shown,
+	}) => {
+		let status: User["status"] = before;
+		serve({
+			permissions: admin,
+			user: () => json(200, { ...marie, status }),
+			change: () => {
+				status = after;
+				return problem(409, code);
+			},
+		});
+		await open();
+		await openDialog(action);
+		submit(action);
+
+		expect((await screen.findByRole("alert")).textContent).toBe(message);
+		await screen.findByText(shown);
+		// Still the same dialog, not the opposite one.
+		screen.getByRole("dialog", { name: title(heading) });
+	});
+
+	it.each([
+		["2026-12-28T14:05:00Z", fr.users_reactivateText, fr.users_active],
+		[null, fr.users_reactivateInvited, fr.users_invited],
+	])("reactivates (last sign-in: %s)", async (lastSignedInAt, expected, status) => {
+		const changed = serveUser({
+			...marie,
+			status: "deactivated",
+			lastSignedInAt,
+		});
+		await open();
+		await openDialog(fr.users_reactivate);
+
+		screen.getByRole("dialog", { name: title(fr.users_reactivateTitle) });
+		// Their positions show in the page: nothing happens to them.
+		expect(text()).toBe(expected);
+		submit(fr.users_reactivate);
+
+		await dialogClosed();
+		expect(changed).toEqual(["reactivate"]);
+		screen.getByText(status);
+		expect(document.activeElement).toBe(button(fr.users_deactivate));
+	});
+
+	it("sends the invitation again, once", async () => {
+		const changed = serveUser({
+			...marie,
+			status: "invited",
+			lastSignedInAt: null,
+			invitation,
+		});
+		await open();
+		expect(button(fr.users_resend).getAttribute("aria-disabled")).toBe("false");
+
+		button(fr.users_resend).focus();
+		fireEvent.click(button(fr.users_resend));
+
+		await waitFor(() =>
+			expect(screen.getByRole("status").textContent).toBe(
+				fr.users_sendingSince.replace("{date}", at(later)),
+			),
+		);
+		// Not while that one is on its way. The button stays, and the focus with it.
+		await waitFor(() =>
+			expect(button(fr.users_resend).getAttribute("aria-disabled")).toBe(
+				"true",
+			),
+		);
+		fireEvent.click(button(fr.users_resend));
+		expect(document.activeElement).toBe(button(fr.users_resend));
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(changed).toEqual(["resend"]);
+	});
+
+	it("says why the invitation can't be sent again", async () => {
+		serveUser(
+			{ ...marie, status: "invited", lastSignedInAt: null, invitation },
+			"identity.invitation.not_pending",
+		);
+		await open();
+		fireEvent.click(button(fr.users_resend));
+
+		expect((await screen.findByRole("alert")).textContent).toBe(
+			fr.err_identity_invitation_not_pending,
+		);
+	});
+
+	describe("the confirmation", () => {
+		itFollowsTheKeyboard(async () => {
+			serveUser(marie);
+			await open();
+			return button(fr.users_deactivate);
+		});
 	});
 });
 

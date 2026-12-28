@@ -6,16 +6,14 @@ import Modal from "#/components/Modal";
 import RadioField from "#/components/RadioField";
 import { m } from "#/paraglide/messages";
 import { type DialogProps, positionDestinations } from "./actions";
-import { PositionForm } from "./PositionForm";
 import {
-	type OrgPosition,
-	type OrgUnit,
-	unitQuery,
 	useArchivePosition,
 	useChangePosition,
 	useCreatePosition,
 	useSetHead,
-} from "./queries";
+} from "./changes";
+import { PositionForm } from "./PositionForm";
+import { type OrgPosition, type OrgUnit, unitQuery } from "./queries";
 
 type InUnitProps = DialogProps & { unit: OrgUnit };
 type PositionDialogProps = DialogProps & { position: OrgPosition };

@@ -6,14 +6,14 @@ import Modal from "#/components/Modal";
 import type { PickerOption } from "#/components/Picker";
 import { m } from "#/paraglide/messages";
 import { type DialogProps, destinations } from "./actions";
-import { OrgUnitPicker, topLevelId } from "./OrgUnitPicker";
 import {
-	type OrgUnit,
 	useArchiveUnit,
 	useChangeUnit,
 	useCreateUnit,
 	useMoveUnit,
-} from "./queries";
+} from "./changes";
+import { OrgUnitPicker, topLevelId } from "./OrgUnitPicker";
+import type { OrgUnit } from "./queries";
 import { UnitForm } from "./UnitForm";
 
 type UnitDialogProps = DialogProps & { unit: OrgUnit };

@@ -11,6 +11,8 @@ type DialogFormProps = {
 	/** Why the save was refused, unless a field says it. */
 	error: Error | null;
 	submitLabel: string;
+	/** "Cancel" by default. */
+	cancelLabel?: string;
 	/** What it does can't be undone. */
 	danger?: boolean;
 	onCancel: OnClose;
@@ -22,6 +24,7 @@ export default function DialogForm({
 	onSubmit,
 	error,
 	submitLabel,
+	cancelLabel = m.c_cancel(),
 	danger = false,
 	onCancel,
 	children,
@@ -56,7 +59,7 @@ export default function DialogForm({
 					className="min-h-11"
 					onClick={onCancel}
 				>
-					{m.c_cancel()}
+					{cancelLabel}
 				</Button>
 				<Button
 					type="submit"

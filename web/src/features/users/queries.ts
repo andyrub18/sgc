@@ -17,7 +17,16 @@ export const userKeys = {
 	lookup: (text: string) => [...userKeys.all, "lookup", text] as const,
 };
 
-/** The users, by name, 50 at a time (`GET /api/v1/users`). The server pages, searches and filters (D6). */
+/** How long a page that shows an invitation on its way waits before it asks again, in milliseconds. */
+export const sendingInterval = 5_000;
+
+const isSending = ({ invitation }: Pick<UserListItem, "invitation">) =>
+	invitation?.state === "sending";
+
+/**
+ * The users, by name, 50 at a time (`GET /api/v1/users`). The server pages, searches and filters (D6). While the list shows an invitation
+ * whose email is on its way, it's asked again until the email has left, or hasn't.
+ */
 export const usersQuery = (shown: UsersShown) =>
 	infiniteQueryOptions({
 		queryKey: userKeys.list(shown),
@@ -37,10 +46,10 @@ export const usersQuery = (shown: UsersShown) =>
 		initialPageParam: undefined as string | undefined,
 		getNextPageParam: ({ nextCursor }) => nextCursor ?? undefined,
 		staleTime: 10_000,
+		refetchInterval: ({ state }) =>
+			(state.data?.pages.some(({ items }) => items.some(isSending)) ?? false) &&
+			sendingInterval,
 	});
-
-/** How long the page of a user whose invitation is on its way waits before it asks again, in milliseconds. */
-export const sendingInterval = 5_000;
 
 /** A user (`GET /api/v1/users/{id}`). While their invitation's email is on its way, it's asked again until the email has left, or hasn't. */
 export const userQuery = (id: string) =>
@@ -52,7 +61,7 @@ export const userQuery = (id: string) =>
 			),
 		staleTime: 10_000,
 		refetchInterval: ({ state }) =>
-			state.data?.invitation?.state === "sending" && sendingInterval,
+			state.data !== undefined && isSending(state.data) && sendingInterval,
 	});
 
 /** The lookup's shortest text, and the most users it gives (D6): when it gives that many, there may be others. */
