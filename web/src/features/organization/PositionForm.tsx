@@ -5,9 +5,9 @@ import type { PickerOption } from "#/components/Picker";
 import TextField from "#/components/TextField";
 import { m } from "#/paraglide/messages";
 import type { Destinations } from "./actions";
+import type { useCreatePosition } from "./changes";
 import { OrgUnitPicker } from "./OrgUnitPicker";
 import { PositionPicker } from "./PositionPicker";
-import type { useCreatePosition } from "./queries";
 import { codeSchema, positionTitleSchema } from "./schemas";
 
 type PositionValues = {

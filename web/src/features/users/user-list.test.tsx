@@ -7,6 +7,7 @@ import {
 	within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Permission } from "#/features/session/permissions";
 import { currentUrl, renderApp } from "#/test/app";
 import {
 	json,
@@ -17,7 +18,7 @@ import {
 } from "#/test/fetch";
 import { signedIn } from "#/test/org-chart";
 import fr from "../../../messages/fr.json";
-import type { UserListItem } from "./queries";
+import { sendingInterval, type UserListItem } from "./queries";
 import { UserSearch } from "./UserSearch";
 
 vi.mock("#/lib/navigate", () => ({ assignLocation: vi.fn() }));
@@ -72,16 +73,24 @@ function serve(
 	users: UserListItem[] = bank,
 	{
 		pageSize = 50,
+		permissions = ["identity.users.read"],
+		resend = () => new Response(null, { status: 202 }),
 		refuse = () => undefined,
 	}: {
 		pageSize?: number;
+		permissions?: Permission[];
+		/** Answers `POST /users/{id}/invitation/resend`. */
+		resend?: (id: string) => Response;
 		refuse?: (query: URLSearchParams) => Response | undefined;
 	} = {},
 ): SentRequest[] {
-	return stubFetch(({ path }) => {
+	return stubFetch(({ method, path }) => {
 		const url = new URL(path, "http://sgc.test");
+		if (method === "POST") {
+			return later(resend(decodeURIComponent(url.pathname.split("/")[4])));
+		}
 		if (url.pathname === "/bff/user") {
-			return json(200, signedIn(["identity.users.read"]));
+			return json(200, signedIn(permissions));
 		}
 		if (url.pathname === "/api/v1/users") {
 			const query = url.searchParams;
@@ -325,6 +334,196 @@ describe("the users list", () => {
 		await waitFor(() => expect(status()).toBe(""));
 		await waitFor(() => expect(names()).toHaveLength(6));
 		expect(currentUrl()).toBe("/users");
+	});
+});
+
+describe("an invitation whose email didn't leave", () => {
+	const permissions: Permission[] = [
+		"identity.users.read",
+		"identity.users.manage",
+	];
+	const resendTo = (name: string) =>
+		screen.queryByRole("button", {
+			name: fr.users_resendTo.replace("{name}", name),
+		});
+
+	it("can be sent again from the list, by whoever may", async () => {
+		const asked: string[] = [];
+		const users = structuredClone(bank);
+		serve(users, {
+			permissions,
+			resend: (id) => {
+				asked.push(id);
+				const jean = users.find((candidate) => candidate.id === id);
+				if (jean) jean.invitation = invitation("sending");
+				return new Response(null, { status: 202 });
+			},
+		});
+		renderApp("/users");
+		await opened("Jean Pierre");
+		// Only there: the other emails left, or are on their way, or nobody knows.
+		expect(
+			main()
+				.getAllByRole("button", { name: /^Renvoyer/ })
+				.map((button) => button.getAttribute("aria-label")),
+		).toEqual([fr.users_resendTo.replace("{name}", "Jean Pierre")]);
+
+		const button = resendTo("Jean Pierre") as HTMLElement;
+		const jean = within(row("Jean Pierre"));
+		expect(jean.getByRole("status").textContent).toBe("");
+		button.focus();
+		fireEvent.click(button);
+		fireEvent.click(button);
+
+		await waitFor(() =>
+			expect(jean.getByRole("status").textContent).toBe(fr.users_sending),
+		);
+		expect(jean.queryByText(fr.users_notSent)).toBeNull();
+		// It stays where it is, for the focus, and does nothing while the email is on its way.
+		expect(document.activeElement).toBe(button);
+		expect(button.getAttribute("aria-disabled")).toBe("true");
+		fireEvent.click(button);
+		await new Promise((resolve) => setTimeout(resolve, 30));
+		expect(asked).toEqual(["u-Jean Pierre"]);
+		expect(currentUrl()).toBe("/users");
+	});
+
+	it.each([
+		["among all", "Paul Denis", "/users", "Paul Denis", 6],
+		[
+			"among the emails that didn't leave",
+			"Paul Denis",
+			"/users?show=notSent",
+			"Yves Noël",
+			2,
+		],
+		[
+			"the last of those",
+			"Paul Denis",
+			"/users?show=notSent&search=a",
+			"Jean Pierre",
+			1,
+		],
+		["the only one", "Jean Pierre", "/users?show=notSent&search=jean", null, 0],
+	])("follows the email until it leaves, and keeps the focus in the list: %s", async (_, name, path, next, left) => {
+		const users = structuredClone(bank);
+		const sent = serve(users, {
+			permissions,
+			resend: () => {
+				invited.invitation = invitation("sending");
+				return new Response(null, { status: 202 });
+			},
+		});
+		// On its way for as long as the test lasts, it would have the list asked again too.
+		users[3].invitation = invitation("notSent");
+		const invited = users.find((user) => user.displayName === name) ?? users[0];
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			renderApp(path);
+			await opened(name);
+			const before = asked(sent).length;
+			await vi.advanceTimersByTimeAsync(sendingInterval * 2);
+			expect(asked(sent)).toHaveLength(before);
+
+			const button = resendTo(name) as HTMLElement;
+			button.focus();
+			fireEvent.click(button);
+			await waitFor(() =>
+				expect(within(row(name)).getByRole("status").textContent).toBe(
+					fr.users_sending,
+				),
+			);
+			await vi.advanceTimersByTimeAsync(sendingInterval);
+			expect(document.activeElement).toBe(button);
+
+			invited.invitation = invitation("sent");
+			await vi.advanceTimersByTimeAsync(sendingInterval);
+			await waitFor(() => expect(resendTo(name)).toBeNull());
+			expect(main().queryAllByRole("link")).toHaveLength(left);
+			if (next === null) {
+				expect(document.activeElement?.textContent).toBe(fr.users_none);
+			} else {
+				expect(document.activeElement?.textContent).toBe(next);
+			}
+			const last = asked(sent).length;
+			await vi.advanceTimersByTimeAsync(sendingInterval * 3);
+			expect(asked(sent)).toHaveLength(last);
+
+			// Only once: the focus is the user's again.
+			(document.activeElement as HTMLElement).blur();
+			fireEvent.change(filterField(), { target: { value: "invited" } });
+			await waitFor(() => expect(currentUrl()).toContain("show=invited"));
+			await opened(name);
+			expect(document.activeElement).toBe(document.body);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("is followed on the next pages too", async () => {
+		const sent = serve(bank, { pageSize: 3 });
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		try {
+			renderApp("/users");
+			await opened("Jean Pierre");
+			await vi.advanceTimersByTimeAsync(sendingInterval);
+			expect(asked(sent)).toHaveLength(1);
+
+			fireEvent.click(screen.getByRole("button", { name: fr.users_more }));
+			await opened("Paul Denis");
+			expect(asked(sent)).toHaveLength(2);
+			await vi.advanceTimersByTimeAsync(sendingInterval);
+			await waitFor(() => expect(asked(sent)).toHaveLength(4));
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("leaves the focus where the user put it, once out of the list", async () => {
+		const users = structuredClone(bank);
+		const jean = users[1];
+		serve(users, {
+			permissions,
+			resend: () => {
+				jean.invitation = invitation("sent");
+				return new Response(null, { status: 202 });
+			},
+		});
+		renderApp("/users");
+		await opened("Jean Pierre");
+		const button = resendTo("Jean Pierre") as HTMLElement;
+		button.focus();
+		button.blur();
+		fireEvent.click(button);
+		await waitFor(() => expect(resendTo("Jean Pierre")).toBeNull());
+
+		expect(document.activeElement).toBe(document.body);
+	});
+
+	it("says in its row why it can't", async () => {
+		serve(bank, {
+			permissions,
+			resend: () => problem(409, "identity.invitation.not_pending"),
+		});
+		renderApp("/users");
+		await opened("Jean Pierre");
+		fireEvent.click(resendTo("Jean Pierre") as HTMLElement);
+
+		const alert = await within(row("Jean Pierre")).findByRole("alert");
+		expect(alert.textContent).toBe(fr.err_identity_invitation_not_pending);
+		await waitFor(() =>
+			expect(resendTo("Jean Pierre")?.getAttribute("aria-disabled")).toBe(
+				"false",
+			),
+		);
+	});
+
+	it("has no button for whoever only reads", async () => {
+		serve();
+		renderApp("/users");
+		await opened("Jean Pierre");
+
+		expect(resendTo("Jean Pierre")).toBeNull();
 	});
 });
 

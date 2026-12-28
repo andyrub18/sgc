@@ -135,6 +135,7 @@ export function itFollowsTheKeyboard(render: () => Promise<HTMLElement>) {
 		});
 
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-		expect(document.activeElement).toBe(opener);
+		// Given back just after the dialog is gone, when the router closes it.
+		await waitFor(() => expect(document.activeElement).toBe(opener));
 	});
 }

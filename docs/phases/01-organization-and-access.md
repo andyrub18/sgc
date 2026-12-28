@@ -56,7 +56,8 @@ The demo files are in `deploy/demo/bank/` (task B8): a fictional bank with 12 or
    Jean can add a position in Pétion-Ville. Marie's next save there gets 403.
 8. Organization → Import: choose `people.csv`. The dry run reports 6 people to invite and 6 assignments. Confirm.
    Mailpit receives 6 invitations, and the tree shows the holders.
-9. Users → Marie → Deactivate. In Marie's open tab, the next action sends her back to the landing page, and signing in again is refused with a message.
+9. Users → Marie → Deactivate. In Marie's open tab, the next action leads to Keycloak's sign-in page (ADR-0006), a reload to the landing page,
+   and signing in again is refused with a message.
    `outsider@demo.test`, an account that exists in Keycloak and was never invited, is refused too, with its own message.
 10. As the administrator, revoke your own Tenant Admin assignment, then deactivate yourself. Both are refused, with a message that says why.
 11. Audit log: the import, the role, the role assignment, the invitations, the assignments and the deactivation are listed with readable labels. **Verify chain** reports ✅.
@@ -866,7 +867,7 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
   - **The organization page has a link to the import,** next to the chart too: step 8 needs one once the chart is no longer empty.
   - Checked on a stack made for it: steps 2, 3 and 8 as written, with 6 emails in Mailpit; an answer lost on the way, without a second email to anyone;
     130 people in two groups, with Keycloak stopped during the first; errors that both dry runs find; the same files again, which change nothing.*
-- [ ] **E8 Users.** The list (status, search, and the invitations whose email hasn't left: D9). The invite dialog, with an optional position:
+- [x] **E8 Users.** The list (status, search, and the invitations whose email hasn't left: D9). The invite dialog, with an optional position:
   it then starts the assignment, and says so if that second step fails.
   A user's page: status, positions, role assignments, send the invitation again, deactivate and reactivate.
   - The deactivation's confirmation lists the positions the user holds.
@@ -875,7 +876,7 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
     SGC doesn't know, and the page says neither.
   - **Done when:** steps 5 and 9 of the exit demo work by hand, and so does the deactivation of step 10. Its revoke is E10's (project owner, 2026-12-28).
 
-  *In two pull requests (project owner, 2026-12-28): the pages that read, then the actions. The first:
+  *Done in two pull requests (project owner, 2026-12-28): the pages that read, then the actions. The first:
   - **The list** gives each user's status and current positions, 50 at a time, with a search and one filter: active, invited, deactivated,
     or the invitations whose email hasn't left. It's a list of rows rather than a table, so nothing scrolls sideways on a phone.
     The address keeps the search and the filter (`/users?search=…&show=…`): Back, from a user's page, returns to the same list at the same place.
@@ -886,7 +887,20 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
   - **The API says where an invitation's email stands:** `invitation.state` is `sent`, `sending`, `notSent` or `unknown`, by the server's clock,
     since a browser's may be wrong (project owner, 2026-12-28). The page asks again every 5 seconds while an email is on its way.
   - Checked on a stack made for it: the demo's 6 people imported, one with a role through their position; an invitation asked for with the mail server stopped,
-    which the page followed until its email left; one past the 10 minutes; 140 users in three pages; and an Auditor, who reads both pages.*
+    which the page followed until its email left; one past the 10 minutes; 140 users in three pages; and an Auditor, who reads both pages.
+
+  The second:
+  - **The invite dialog** asks for the address, the names and the language, the organization's unless another is chosen. Someone who may assign positions
+    can give one too, held from now on as the primary assignment. Their page opens afterwards, and shows where the email stands.
+  - **The position is checked before the email goes out.** One that was archived, or that the administrator can't assign, is refused and nobody is invited.
+    When the invitation goes out and the position still fails, the dialog says so and keeps the position alone, to try again or to choose another.
+  - **Send again** is on the user's page, and on each row of the list whose email didn't leave. Several at once wait for the pilot (Follow-ups).
+    It does nothing while an email is on its way, or the person would get two. The list now follows such an email too, every 5 seconds.
+  - **Deactivate** lists the positions that the person keeps. For someone who never signed in, it says that their invitation is withdrawn.
+    One's own page has the button too: the API refuses, and its message says why.
+  - Checked on a stack made for it: steps 5 and 9, whose text now says where an ended session leads, and the deactivation of step 10. Also a position archived while the dialog was open,
+    one that failed after the invitation and was given at the second try, with a single email; an invitation withdrawn, whose link stops working,
+    then reactivated, whose same link works; and an email sent again from the list after the mail server was down.*
 - [ ] **E9 Roles.** The list and the editor. Permissions are grouped by module, each with a label, one line of description and its reach.
   EveryUser permissions aren't offered. Tenant Admin is read-only, with a sentence that says why.
   - A permission's label and description are web messages, keyed by its name (§1).
@@ -1008,6 +1022,9 @@ Items discovered during Phase 1 that belong to later phases.
   which also writes the time in 24 hours. A time typed as "8:30 PM" still works (found with E4).
 - **After E9: the tour's steps for the new pages.** The tour shows the dashboard, the audit log and the settings. The organization, the users and the roles
   get theirs together, once the three pages are there (project owner, 2026-12-27; found with E3).
+- **Three forms send nothing when tried again as they are, after the API refused a field.** TanStack Form keeps that refusal until the field changes:
+  moving a unit (its parent), a position's superior, and the organization's settings. If the cause was elsewhere (a tree too deep, until a colleague
+  moves another unit), the button does nothing. The invite dialog clears the refusal first (E8), and they could too (found with E8).
 - **Decide: tell a screen reader that the page changed.** Each page has its title (E2), but a browser announces a title only when it loads a page,
   and the router changes pages without loading. The focus stays on the link in the nav. Moving it to the new page's `h1`,
   or announcing the title in a live region, would say it (found with E2).

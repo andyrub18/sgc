@@ -4,7 +4,8 @@ import DialogForm from "#/components/DialogForm";
 import TextField from "#/components/TextField";
 import { m } from "#/paraglide/messages";
 import { getLocale } from "#/paraglide/runtime";
-import type { OrgUnit, OrgUnitFields, useCreateUnit } from "./queries";
+import type { useCreateUnit } from "./changes";
+import type { OrgUnit, OrgUnitFields } from "./queries";
 import { codeSchema, unitNameSchema, unitTypeSchema } from "./schemas";
 
 type UnitFormProps = {

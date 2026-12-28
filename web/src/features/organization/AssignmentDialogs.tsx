@@ -17,14 +17,13 @@ import { m } from "#/paraglide/messages";
 import { getLocale } from "#/paraglide/runtime";
 import type { DialogProps } from "./actions";
 import { assignmentDates, primariesDuring } from "./assignments";
+import { useEndAssignment, useStartAssignment } from "./changes";
 import {
 	type AssignmentFields,
 	type OrgPosition,
 	type OrgUnitTree,
 	type PositionHolder,
-	useEndAssignment,
 	userAssignmentsQuery,
-	useStartAssignment,
 } from "./queries";
 import { instantSchema } from "./schemas";
 

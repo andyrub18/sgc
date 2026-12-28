@@ -1,7 +1,7 @@
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Users } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { UserPlus, Users } from "lucide-react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import Avatar from "#/components/Avatar";
 import Badge from "#/components/Badge";
 import Button from "#/components/Button";
@@ -9,15 +9,21 @@ import EmptyState from "#/components/EmptyState";
 import ErrorNotice from "#/components/ErrorNotice";
 import Field from "#/components/Field";
 import { selectClass } from "#/components/input";
+import Modal from "#/components/Modal";
 import Skeleton from "#/components/Skeleton";
+import { can, permissions } from "#/features/session/permissions";
+import { useSignedInUser } from "#/features/session/use-signed-in-user";
 import { formatNumber } from "#/lib/format";
 import { initials } from "#/lib/initials";
 import { m } from "#/paraglide/messages";
 import { getLocale } from "#/paraglide/runtime";
 import { type UserListItem, usersQuery } from "./queries";
+import { ResendInvitation } from "./ResendInvitation";
 import { isUserFilter, type UserFilter, type UsersShown } from "./shown";
 import { UserSearch } from "./UserSearch";
 import { UserStatus } from "./UserStatus";
+
+const InviteDialog = lazy(() => import("./InviteDialog"));
 
 const filterLabels: Record<UserFilter, () => string> = {
 	active: m.users_showActive,
@@ -32,6 +38,8 @@ const filterLabels: Record<UserFilter, () => string> = {
  */
 export function UserList({ shown }: { shown: UsersShown }) {
 	const navigate = useNavigate();
+	const canManage = can(useSignedInUser(), permissions.usersManage);
+	const [inviting, setInviting] = useState(false);
 	const users = useInfiniteQuery({
 		...usersQuery(shown),
 		// The list stays while the next one loads.
@@ -64,12 +72,38 @@ export function UserList({ shown }: { shown: UsersShown }) {
 		}
 	}, [items.length]);
 
+	// What has the focus goes away once an email has left: the button that sends it again, or its whole row when only those emails show.
+	const count = useRef<HTMLDivElement>(null);
+	const focused = useRef<{ row: Element; index: number } | null>(null);
+	useEffect(() => {
+		if (focused.current === null || document.activeElement !== document.body) {
+			return;
+		}
+		const { row, index } = focused.current;
+		focused.current = null;
+		const rows = [...(list.current?.children ?? [])];
+		const next = row.isConnected ? row : (rows[index] ?? rows.at(-1));
+		(next?.querySelector("a") ?? count.current)?.focus();
+	});
+
 	// With nothing to show meanwhile.
 	const loading =
 		users.isPending || (users.isPlaceholderData && items.length === 0);
-	const count = formatNumber(items.length, getLocale());
+	const total = formatNumber(items.length, getLocale());
 	return (
 		<div className="grid gap-4 p-4 sm:p-6 md:p-8">
+			{canManage && (
+				<div>
+					<Button
+						type="button"
+						className="min-h-11"
+						icon={<UserPlus size={16} aria-hidden="true" />}
+						onClick={() => setInviting(true)}
+					>
+						{m.users_invite()}
+					</Button>
+				</div>
+			)}
 			<search className="grid max-w-3xl gap-4 sm:grid-cols-2">
 				<UserSearch
 					search={shown.search ?? ""}
@@ -97,12 +131,17 @@ export function UserList({ shown }: { shown: UsersShown }) {
 			</search>
 
 			{/* Always there, or a screen reader wouldn't read its first text. */}
-			<div role="status" className="text-sm text-muted">
+			<div
+				ref={count}
+				role="status"
+				tabIndex={-1}
+				className="text-sm text-muted outline-none"
+			>
 				{items.length > 0 ? (
 					<p>
 						{users.hasNextPage
-							? m.users_countFirst({ count })
-							: m.users_count({ count })}
+							? m.users_countFirst({ count: total })
+							: m.users_count({ count: total })}
 					</p>
 				) : (
 					users.data &&
@@ -112,11 +151,20 @@ export function UserList({ shown }: { shown: UsersShown }) {
 			{items.length > 0 && (
 				<ul
 					ref={list}
+					onFocus={({ currentTarget, target }) => {
+						const index = [...currentTarget.children].findIndex((row) =>
+							row.contains(target),
+						);
+						focused.current = { row: currentTarget.children[index], index };
+					}}
+					onBlur={() => {
+						focused.current = null;
+					}}
 					aria-busy={users.isPlaceholderData}
 					className={`list-none divide-y divide-border rounded-xl border border-border bg-surf ${users.isPlaceholderData ? "opacity-60" : ""}`}
 				>
 					{items.map((user) => (
-						<UserRow key={user.id} user={user} />
+						<UserRow key={user.id} user={user} canManage={canManage} />
 					))}
 				</ul>
 			)}
@@ -156,11 +204,31 @@ export function UserList({ shown }: { shown: UsersShown }) {
 					</Button>
 				</div>
 			)}
+			{inviting && (
+				<Suspense
+					fallback={
+						<Modal title={m.users_invite()} onClose={() => setInviting(false)}>
+							<Skeleton className="h-96" />
+						</Modal>
+					}
+				>
+					<InviteDialog
+						onClose={() => setInviting(false)}
+						// Their page shows where the email stands, and Back comes back to the list.
+						onDone={(userId) => {
+							setInviting(false);
+							void navigate({ to: "/users/$userId", params: { userId } });
+						}}
+					/>
+				</Suspense>
+			)}
 		</div>
 	);
 }
 
-function UserRow({ user }: { user: UserListItem }) {
+type UserRowProps = { user: UserListItem; canManage: boolean };
+
+function UserRow({ user, canManage }: UserRowProps) {
 	const { id, displayName, email, positions } = user;
 	return (
 		<li className="relative grid gap-x-4 gap-y-2 px-4 py-3 md:grid-cols-[3fr_2fr_3fr] md:items-center">
@@ -184,7 +252,10 @@ function UserRow({ user }: { user: UserListItem }) {
 					)}
 				</div>
 			</div>
-			<UserStatus user={user} />
+			<div className="grid justify-items-start gap-2">
+				<UserStatus user={user} />
+				{canManage && <ResendInvitation user={user} inList />}
+			</div>
 			{positions.length === 0 ? (
 				<p className="text-xs text-muted">{m.users_noPosition()}</p>
 			) : (
