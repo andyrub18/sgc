@@ -8,12 +8,20 @@ import {
 import { expect, it } from "vitest";
 import fr from "../../messages/fr.json";
 
-/** Opens the dialog of the button `name`, and waits for its form, which loads the first time. As a click does in a browser, it focuses the button. */
+/**
+ * Opens the dialog of the button `name`, and waits for its form, which loads the first time, and for the dialog to take the focus:
+ * it does so just after it shows, which a slow machine lets a test see. As a click does in a browser, it focuses the button.
+ */
 export async function openDialog(name: string): Promise<HTMLElement> {
 	const [opener] = screen.getAllByRole("button", { name });
 	act(() => opener.focus());
 	fireEvent.click(opener);
 	await screen.findByRole("button", { name: fr.c_cancel }, { timeout: 5000 });
+	await waitFor(() =>
+		expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(
+			true,
+		),
+	);
 	return opener;
 }
 
