@@ -10,6 +10,7 @@ import ErrorNotice from "#/components/ErrorNotice";
 import Field from "#/components/Field";
 import { selectClass } from "#/components/input";
 import Modal from "#/components/Modal";
+import { rowLink } from "#/components/row-link";
 import Skeleton from "#/components/Skeleton";
 import { can, permissions } from "#/features/session/permissions";
 import { useSignedInUser } from "#/features/session/use-signed-in-user";
@@ -238,12 +239,7 @@ function UserRow({ user, canManage }: UserRowProps) {
 					<Avatar av={initials(displayName)} sz={32} />
 				</span>
 				<div className="min-w-0">
-					{/* The link covers the row: a target large enough for a finger. */}
-					<Link
-						to="/users/$userId"
-						params={{ userId: id }}
-						className="wrap-anywhere text-sm font-semibold text-accent-text outline-none after:absolute after:inset-0 after:rounded-xl hover:underline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent-text"
-					>
+					<Link to="/users/$userId" params={{ userId: id }} className={rowLink}>
 						{displayName}
 					</Link>
 					{/* The name of someone the identity provider gives none for is their address. */}

@@ -69,7 +69,7 @@ Some users are on slow or mobile connections, so the first visit stays small (th
 
 | Each page | Limit (gzip) | Measured 2026-12-28 |
 | --- | --- | --- |
-| JavaScript | 150 KB | 111 KB (landing), 128 KB (dashboard), 129 KB (roles), 142 KB (users), 145 KB (organization), 147 KB (a user), 147 KB (audit log), 149 KB (import) |
+| JavaScript | 150 KB | 112 KB (landing), 128 KB (dashboard), 132 KB (roles), 135 KB (a role), 142 KB (users), 146 KB (organization), 147 KB (audit log), 148 KB (a user), 149 KB (import) |
 | CSS | 20 KB | 8 KB |
 
 - **What counts:** everything a first visit to the page loads: the entry file, the chunks of the page's routes, and everything they import, each file once.

@@ -23,6 +23,7 @@ export const pages = {
 	users: [shell, "src/routes/_main/users/index.tsx"],
 	user: [shell, "src/routes/_main/users/$userId.tsx"],
 	roles: [shell, "src/routes/_main/roles/index.tsx"],
+	role: [shell, "src/routes/_main/roles/$roleId.tsx"],
 	audit: [shell, "src/routes/_main/audit.tsx"],
 };
 

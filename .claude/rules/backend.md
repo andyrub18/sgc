@@ -129,6 +129,9 @@ Modules/<Name>/Sgc.Modules.<Name>.Contracts/   references only the Kernel and ot
     The catalog serves each permission's name, module and reach (`PermissionCatalog.Permissions`, `Find`).
     A name registered twice throws, whatever its reach. The Host's build refuses an endpoint whose permission isn't in the catalog (`TryWriteApiDocumentAsync`).
     `GET /bff/user` lists the catalog's permissions that the user holds, so the SPA can hide what they can't do.
+  - A permission that a role can give (any reach but `EveryUser`) needs its texts in the web app (E9): `permission_<name, dots as underscores>` and the same
+    with `_desc` in the three message files, `permissionModule_<module>` for a module's first one, and its lines in `web/src/features/roles/permission-labels.ts`.
+    `PermissionMessagesTests` fails without them. The description says what the permission allows, for an administrator who composes a role.
   - `IPermissionResolver` decides, in the request's scope. `AddPermissionAuthorization<TResolver>()` registers the only one, which the Access module
     registers (Phase 1, C7): `TResolver` once per request, with `IPermissionResolver` forwarded to it, so the endpoint's check and a handler's resource check
     share one read. A second registration throws. Nothing reads an identity provider's roles: what a user holds comes from their role assignments in SGC.

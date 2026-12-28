@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import Badge from "#/components/Badge";
 import Disclosure from "#/components/Disclosure";
 import ErrorNotice from "#/components/ErrorNotice";
+import { rowLink } from "#/components/row-link";
 import Skeleton from "#/components/Skeleton";
 import { assignmentDates } from "#/features/organization/assignments";
 import {
@@ -69,7 +70,7 @@ function Assignments({
 							<Link
 								to="/organization"
 								search={{ unit: unit.id, position: position.id }}
-								className="min-w-0 wrap-anywhere text-sm font-semibold text-accent-text outline-none after:absolute after:inset-0 after:rounded-xl hover:underline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent-text"
+								className={rowLink}
 							>
 								{position.title}
 							</Link>

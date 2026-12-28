@@ -223,10 +223,12 @@ describe("a page the user may not open", () => {
 		"/audit": "audit.read",
 		"/organization/import": "organization.import",
 		"/roles": "access.roles.read",
+		"/roles/$roleId": "access.roles.read",
 		"/users": "identity.users.read",
 		"/users/$userId": "identity.users.read",
 	};
-	const addressOf = (route: string) => route.replace("$userId", user.id);
+	const addressOf = (route: string) =>
+		route.replace("$userId", user.id).replace("$roleId", user.id);
 	const denied = () =>
 		screen.findByText(fr.forbidden_title, {}, { timeout: 5000 });
 

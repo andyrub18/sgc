@@ -1,7 +1,9 @@
 import { useQueries } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import Badge from "#/components/Badge";
 import Disclosure from "#/components/Disclosure";
 import ErrorNotice from "#/components/ErrorNotice";
+import { rowLink } from "#/components/row-link";
 import Skeleton from "#/components/Skeleton";
 import { assignmentDates } from "#/features/organization/assignments";
 import {
@@ -81,11 +83,15 @@ function Roles({ roles }: { roles: readonly HeldRole[] }) {
 				const { id, role, state, validFrom, validTo } = assignment;
 				const upcoming = state === "future";
 				return (
-					<li key={id} className="px-4 py-3 text-sm text-text-col">
+					<li key={id} className="relative px-4 py-3 text-sm text-text-col">
 						<div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-							<span className="min-w-0 wrap-anywhere font-semibold">
+							<Link
+								to="/roles/$roleId"
+								params={{ roleId: role.id }}
+								className={rowLink}
+							>
 								{role.name}
-							</span>
+							</Link>
 							{upcoming && <Badge>{m.organization_upcoming()}</Badge>}
 						</div>
 						<p className="wrap-anywhere">{roleScope(assignment)}</p>
