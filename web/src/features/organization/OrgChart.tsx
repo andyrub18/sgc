@@ -1,6 +1,6 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Network, Plus } from "lucide-react";
+import { Network, Plus, Upload } from "lucide-react";
 import { lazy, Suspense, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import Button from "#/components/Button";
@@ -79,7 +79,7 @@ export function OrgChart({ place }: { place: Place }) {
 			) : (
 				<div className="lg:grid lg:h-full lg:grid-cols-[minmax(20rem,2fr)_3fr]">
 					<div className="hidden overflow-auto border-e border-border bg-surf p-3 lg:block">
-						{addTopLevel && <AddTopLevel onClick={addTopLevel} />}
+						<ChartActions onCreate={addTopLevel} />
 						<TreeView
 							label={m.organization_chart()}
 							items={units}
@@ -117,7 +117,7 @@ export function OrgChart({ place }: { place: Place }) {
 									{m.organization_chart()}
 								</h2>
 								<div className="lg:hidden">
-									{addTopLevel && <AddTopLevel onClick={addTopLevel} />}
+									<ChartActions onCreate={addTopLevel} />
 									<UnitLinks units={units} parentId={null} />
 								</div>
 								<div className="hidden lg:block">
@@ -156,16 +156,32 @@ export function OrgChart({ place }: { place: Place }) {
 	);
 }
 
-function AddTopLevel({ onClick }: { onClick: () => void }) {
+/** What changes the whole chart: a new top-level unit, and the import, for whoever may. */
+function ChartActions({ onCreate }: { onCreate: (() => void) | undefined }) {
+	const canImport = can(useSignedInUser(), permissions.organizationImport);
+	if (!onCreate && !canImport) return null;
 	return (
-		<Button
-			v="outline"
-			className="mb-3 min-h-11"
-			icon={<Plus size={16} aria-hidden="true" />}
-			onClick={onClick}
-		>
-			{m.organization_addTopLevel()}
-		</Button>
+		<div className="mb-3 flex flex-wrap gap-2">
+			{onCreate && (
+				<Button
+					v="outline"
+					className="min-h-11"
+					icon={<Plus size={16} aria-hidden="true" />}
+					onClick={onCreate}
+				>
+					{m.organization_addTopLevel()}
+				</Button>
+			)}
+			{canImport && (
+				<Link
+					to="/organization/import"
+					className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-border px-3.5 text-[13px] font-semibold text-text-col"
+				>
+					<Upload size={16} aria-hidden="true" />
+					{m.organization_import()}
+				</Link>
+			)}
+		</div>
 	);
 }
 

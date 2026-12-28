@@ -842,13 +842,30 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
   - Checked on a stack made for it: step 7 as written, with Marie and Jean invited by email (through the API: E8 has the screen). Jean, assigned to the position,
     adds one in Pétion-Ville; Marie's next save there gets 403; the role assignment hasn't changed. Also the refusals of B4 that the page can meet, a primary assignment replaced,
     one that someone else must end, and a planned end.*
-- [ ] **E7 The import wizard.** Three steps: the files, with a template to download for each; the dry run's report, with counts by file and a table of errors
+- [x] **E7 The import wizard.** Three steps: the files, with a template to download for each; the dry run's report, with counts by file and a table of errors
   (file, line, column, message); the result.
   - With a people file, it asks Identity's dry run too (D7), and says how many invitations will go out before the confirmation.
     On confirmation it invites first, then commits the org chart (B8). A commit invites at most 100 people: the wizard sends the file again
     while `toInvite` and `invited` aren't 0, and shows the progress. An answer that never came (a proxy's timeout) is a commit to send again too.
     Both dry runs check the addresses: the wizard shows such an error once.
   - **Done when:** each import error code has a message in fr, ht and en, and steps 2, 3 and 8 of the exit demo work by hand.
+
+  *Done:
+  - **The files.** Each has a button in SGC's language, the browser's own control being in the browser's, and what each of its columns holds.
+    Its template is the header line alone: an example line could be imported by mistake, or send an invitation. It has a semicolon where the browser's
+    language writes decimals with a comma, as Excel expects there, and a comma elsewhere. A file over 2 MiB is refused before anything is sent.
+  - **The check** copies the files, and the import sends those copies: a file saved again in between changes nothing.
+    One that changed between its choice and the check has to be chosen again.
+  - **The report** counts by file, or not at all when a file can't be read, since no line is checked then. It shows the errors by file, line and column, 100 at a time:
+    a report with 15,000 shows in about a tenth of a second, so the server needs no cap. A cell in the wrong format says what to write there (a date, a kind, a yes or no),
+    and `primary_exists` no longer offers to replace anything.
+  - **The import** shows how many invitations have gone out. A group whose answer is lost is sent again, three times at most. When someone can't be invited,
+    or when an answer never comes, it stops and says so. Checking the files again then shows what is left to do, or that everything was saved.
+    Leaving the page meanwhile asks first, and stops it before its next request.
+  - **Someone who may import but not invite** can import people who all have an account. Otherwise the report says how many have none, and offers no import.
+  - **The organization page has a link to the import,** next to the chart too: step 8 needs one once the chart is no longer empty.
+  - Checked on a stack made for it: steps 2, 3 and 8 as written, with 6 emails in Mailpit; an answer lost on the way, without a second email to anyone;
+    130 people in two groups, with Keycloak stopped during the first; errors that both dry runs find; the same files again, which change nothing.*
 - [ ] **E8 Users.** The list (status, search, and the invitations whose email hasn't left: D9). The invite dialog, with an optional position:
   it then starts the assignment, and says so if that second step fails.
   A user's page: status, positions, role assignments, send the invitation again, deactivate and reactivate.
@@ -976,24 +993,16 @@ Items discovered during Phase 1 that belong to later phases.
 - **Done (2026-12-27): English dates.** The project owner decided that English puts the day first too, so that the same numbers are the same date for everyone
   in an organization: 12/01/2027 is January 12 in the three languages, in the date field and in the audit log. `lib/format.ts` uses British English (`en-GB`),
   which also writes the time in 24 hours. A time typed as "8:30 PM" still works (found with E4).
-- **E7: load the messages before the import's report.** Its codes come in an answer that succeeded, so nothing loads their messages:
-  the wizard awaits `loadErrorMessages()` (`.claude/rules/web.md`; found with the item above).
 - **After E9: the tour's steps for the new pages.** The tour shows the dashboard, the audit log and the settings. The organization, the users and the roles
   get theirs together, once the three pages are there (project owner, 2026-12-27; found with E3).
 - **Decide: tell a screen reader that the page changed.** Each page has its title (E2), but a browser announces a title only when it loads a page,
   and the router changes pages without loading. The focus stays on the link in the nav. Moving it to the new page's `h1`,
   or announcing the title in a live region, would say it (found with E2).
-- **E7: check the files' sizes before sending them.** The server refuses an import over 7 MiB from its `Content-Length`, before reading the body,
-  and then closes the connection: a browser still sending the body may report a network error instead of the 413. The wizard checks 2 MiB a file
-  and 7 MiB in all before it sends them, and sends `timeZone` (`Intl.DateTimeFormat().resolvedOptions().timeZone`) with the people file. The report lists every error of every row, without a cap: two 5,000-row files full of errors make
-  several MB of JSON. If the wizard can't show that many, cap the list on the server, with a flag saying more errors were left out (found with B7).
 - **Measure: the audit log catching up after a large import.** A commit of two 5,000-row files raises thousands of facts at once (§6).
   B7 doesn't measure how long the audit log takes to append them; do it with the demo files (B8), and if it lags, an ADR decides on a batched fact (found with B7).
 - **Decide: an import that moves people.** B8's import never ends or replaces an assignment: a primary line for a user who holds another primary
   is `primary_exists`, and the administrator ends the old one by hand first. A turnover by file would need a `replace_primary` column, or an end
   date, and the rules of what a line ends (found with B8).
-- **E7: B4's `primary_exists` message on an import line.** The message offers to replace the primary, which a form can and a file line can't.
-  The wizard words it for a line, or the import gets a code of its own (found with B8).
 - **Decide: the image's ICU.** The `-chiseled-extra` image (B8) adds about 57 MB, mostly ICU, which .NET doesn't load while globalization stays
   invariant; the time zones' data is about 4 MB. If its size matters before a feature formats for a language, copy only `/usr/share/zoneinfo`
   from the build stage into the plain chiseled image, and keep the startup check (found with B8).
