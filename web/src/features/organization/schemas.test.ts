@@ -1,14 +1,19 @@
 import { describe, expect, it } from "vitest";
 import type { z } from "zod";
+import { incompleteDateTime } from "#/lib/date-time-input";
 import {
 	codeSchema,
+	instantSchema,
 	positionTitleSchema,
 	unitNameSchema,
 	unitTypeSchema,
 } from "./schemas";
 
 /** The first code a value gets, as the field shows it, or undefined when it's valid. */
-function firstCode(schema: z.ZodType, value: string): string | undefined {
+function firstCode(
+	schema: z.ZodType,
+	value: string | null,
+): string | undefined {
 	const result = schema.safeParse(value);
 	return result.success ? undefined : result.error.issues[0].message;
 }
@@ -49,5 +54,16 @@ describe.each([
 		["Réseau\u0000", "validation.format"],
 	])("%j → %s", (value, code) => {
 		expect(firstCode(schema, value)).toBe(code);
+	});
+});
+
+describe("instantSchema", () => {
+	it.each([
+		["an instant", "2027-01-12T13:00:00.000Z", undefined],
+		["nothing, which means now or no end", null, undefined],
+		["half a date", incompleteDateTime, "validation.format"],
+		["an empty text", "", "validation.format"],
+	])("%s", (_, value, code) => {
+		expect(firstCode(instantSchema, value)).toBe(code);
 	});
 });

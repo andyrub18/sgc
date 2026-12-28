@@ -1,10 +1,10 @@
 import { useForm } from "@tanstack/react-form";
 import { fieldErrors, firstCode } from "#/api/form-errors";
+import ConfirmDialog from "#/components/ConfirmDialog";
 import DialogForm from "#/components/DialogForm";
 import Modal from "#/components/Modal";
 import type { PickerOption } from "#/components/Picker";
 import { m } from "#/paraglide/messages";
-import { ArchiveDialog } from "./ArchiveDialog";
 import { type DialogProps, destinations } from "./actions";
 import { OrgUnitPicker, topLevelId } from "./OrgUnitPicker";
 import {
@@ -127,10 +127,11 @@ export function MoveUnit({
 export function ArchiveUnit({ title, unit, onClose, onDone }: UnitDialogProps) {
 	const archive = useArchiveUnit(unit.id);
 	return (
-		<ArchiveDialog
+		<ConfirmDialog
 			title={title}
 			text={m.organization_archiveFinal()}
-			archive={() =>
+			submitLabel={m.c_archive()}
+			onConfirm={() =>
 				archive.mutateAsync(undefined, {
 					onSuccess: () => onDone({ unit: unit.parentId ?? undefined }),
 				})

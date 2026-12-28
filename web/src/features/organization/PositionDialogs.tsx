@@ -1,10 +1,10 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import ConfirmDialog from "#/components/ConfirmDialog";
 import DialogForm from "#/components/DialogForm";
 import Modal from "#/components/Modal";
 import RadioField from "#/components/RadioField";
 import { m } from "#/paraglide/messages";
-import { ArchiveDialog } from "./ArchiveDialog";
 import { type DialogProps, positionDestinations } from "./actions";
 import { PositionForm } from "./PositionForm";
 import {
@@ -86,10 +86,11 @@ export function ArchivePosition({
 }: PositionDialogProps) {
 	const archive = useArchivePosition(position.id);
 	return (
-		<ArchiveDialog
+		<ConfirmDialog
 			title={title}
 			text={m.organization_positionArchiveFinal()}
-			archive={() =>
+			submitLabel={m.c_archive()}
+			onConfirm={() =>
 				archive.mutateAsync(undefined, {
 					onSuccess: () => onDone({ unit: position.unit.id }),
 				})

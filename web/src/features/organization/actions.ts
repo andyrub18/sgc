@@ -1,6 +1,11 @@
 import { ancestors, subtreeIds } from "#/lib/tree";
 import { m } from "#/paraglide/messages";
-import type { OrgPosition, OrgUnit, OrgUnitTree } from "./queries";
+import type {
+	OrgPosition,
+	OrgUnit,
+	OrgUnitTree,
+	PositionHolder,
+} from "./queries";
 
 /** What shows next to the tree: a position, or a unit, or neither. It's also the page's address. A position goes with its unit. */
 export type Place = {
@@ -15,7 +20,14 @@ export type OrgAction =
 	| { kind: "createUnit"; parent: OrgUnit | null }
 	| { kind: "editUnit" | "moveUnit" | "archiveUnit"; unit: OrgUnit }
 	| { kind: "createPosition" | "chooseHead"; unit: OrgUnit }
-	| { kind: "editPosition" | "archivePosition"; position: OrgPosition };
+	| {
+			kind: "editPosition" | "archivePosition" | "assign";
+			position: OrgPosition;
+	  }
+	| {
+			kind: "endAssignment" | "withdrawAssignment";
+			holder: PositionHolder;
+	  };
 
 /** What the dialog of an action takes. */
 export type DialogProps = {
@@ -47,6 +59,14 @@ export function actionTitle(action: OrgAction): string {
 			return m.organization_editTitle({ name: action.position.title });
 		case "archivePosition":
 			return m.organization_archiveTitle({ name: action.position.title });
+		case "assign":
+			return m.organization_assignTo({ position: action.position.title });
+		case "endAssignment":
+			return m.organization_endOf({ name: action.holder.user.displayName });
+		case "withdrawAssignment":
+			return m.organization_withdrawOf({
+				name: action.holder.user.displayName,
+			});
 	}
 }
 

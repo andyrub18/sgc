@@ -813,12 +813,12 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
   - Checked on a stack made for it, with the demo's role on the position "Directrice d'agence, Pétion-Ville" (step 4): its holder can change Pétion-Ville
     and its sub-units, sees no action in Cap-Haïtien, and the API answers 403 to the same requests. Two parts of the demo's steps come later:
     the import's screen (step 3, E7) and adding a position (step 6, E6).*
-- [ ] **E6 Positions and assignments.** Create, change and archive a position, choose the position it reports to and the unit's head.
+- [x] **E6 Positions and assignments.** Create, change and archive a position, choose the position it reports to and the unit's head.
   Assign a user (kind, start, replace the primary assignment) and end an assignment.
   - The assign dialog says that a holder gets the roles assigned to the position.
   - **Done when:** each 409 of B3 and B4 shows its own message, and step 7 of the exit demo works by hand.
 
-  *In two pull requests (project owner, 2026-12-27): the positions, then the assignments. The first is done:
+  *In two pull requests (project owner, 2026-12-27): the positions, then the assignments. The first:
   - **Each position has a page,** in its unit's place: its unit, the position it reports to, its holders with their dates (the past ones on demand),
     and the active positions that report to it. Archiving is refused while there are some, and until now nothing said which:
     `GET /positions/{id}` gives them, each with its unit.
@@ -828,7 +828,20 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
     among those where the user has the permission. The form says beforehand that a head who leaves its unit stops being its head.
   - **Each 409 of B3 shows its own message,** next to its field when it's about one.
   - Checked on a stack made for it: the refusals above, step 6 with the role on Pétion-Ville (its holder adds a position there, sees no action in Cap-Haïtien,
-    and the API answers 403 to the same requests), and a role revoked while a dialog was open.*
+    and the API answers 403 to the same requests), and a role revoked while a dialog was open.
+
+  The second:
+  - **Assign someone to a position:** the person, primary or acting, a start (now when it's left empty) and, if it's known, an end.
+    The dialog says that they get the position's roles, and names those roles to whoever may read them.
+  - **A person who already has a primary assignment:** the dialog names it, with its dates, and offers to end it when the new one starts.
+    The user has to agree, and agrees to end that one: with another person or other dates, the dialog asks again if it's another. Where the user may not end it,
+    or where no replacement is possible, the dialog says what to do instead. The API says which assignments are current: the browser's clock may be wrong.
+  - **End an assignment,** now or on a date, which can only be moved earlier. One that hasn't started yet is withdrawn.
+  - **Each 409 of B4 shows its own message,** next to its field when it's about one. After a refusal the position loads again.
+  - **Changing assignments loads the signed-in user's permissions again:** they may be the one who gets the position's roles, or loses them.
+  - Checked on a stack made for it: step 7 as written, with Marie and Jean invited by email (through the API: E8 has the screen). Jean, assigned to the position,
+    adds one in Pétion-Ville; Marie's next save there gets 403; the role assignment hasn't changed. Also the refusals of B4 that the page can meet, a primary assignment replaced,
+    one that someone else must end, and a planned end.*
 - [ ] **E7 The import wizard.** Three steps: the files, with a template to download for each; the dry run's report, with counts by file and a table of errors
   (file, line, column, message); the result.
   - With a people file, it asks Identity's dry run too (D7), and says how many invitations will go out before the confirmation.
