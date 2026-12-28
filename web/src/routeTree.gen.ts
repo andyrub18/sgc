@@ -18,6 +18,7 @@ import { Route as MainOrganizationIndexRouteImport } from './routes/_main/organi
 import { Route as MainOrganizationImportRouteImport } from './routes/_main/organization/import'
 import { Route as MainRolesIndexRouteImport } from './routes/_main/roles/index'
 import { Route as MainUsersIndexRouteImport } from './routes/_main/users/index'
+import { Route as MainUsersUserIdRouteImport } from './routes/_main/users/$userId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -63,6 +64,11 @@ const MainUsersIndexRoute = MainUsersIndexRouteImport.update({
   path: '/users/',
   getParentRoute: () => MainRoute,
 } as any)
+const MainUsersUserIdRoute = MainUsersUserIdRouteImport.update({
+  id: '/users/$userId',
+  path: '/users/$userId',
+  getParentRoute: () => MainRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -70,6 +76,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof MainDashboardRoute
   '/settings': typeof MainSettingsRoute
   '/organization/import': typeof MainOrganizationImportRoute
+  '/users/$userId': typeof MainUsersUserIdRoute
   '/organization/': typeof MainOrganizationIndexRoute
   '/roles/': typeof MainRolesIndexRoute
   '/users/': typeof MainUsersIndexRoute
@@ -80,6 +87,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof MainDashboardRoute
   '/settings': typeof MainSettingsRoute
   '/organization/import': typeof MainOrganizationImportRoute
+  '/users/$userId': typeof MainUsersUserIdRoute
   '/organization': typeof MainOrganizationIndexRoute
   '/roles': typeof MainRolesIndexRoute
   '/users': typeof MainUsersIndexRoute
@@ -92,6 +100,7 @@ export interface FileRoutesById {
   '/_main/dashboard': typeof MainDashboardRoute
   '/_main/settings': typeof MainSettingsRoute
   '/_main/organization/import': typeof MainOrganizationImportRoute
+  '/_main/users/$userId': typeof MainUsersUserIdRoute
   '/_main/organization/': typeof MainOrganizationIndexRoute
   '/_main/roles/': typeof MainRolesIndexRoute
   '/_main/users/': typeof MainUsersIndexRoute
@@ -104,6 +113,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/settings'
     | '/organization/import'
+    | '/users/$userId'
     | '/organization/'
     | '/roles/'
     | '/users/'
@@ -114,6 +124,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/settings'
     | '/organization/import'
+    | '/users/$userId'
     | '/organization'
     | '/roles'
     | '/users'
@@ -125,6 +136,7 @@ export interface FileRouteTypes {
     | '/_main/dashboard'
     | '/_main/settings'
     | '/_main/organization/import'
+    | '/_main/users/$userId'
     | '/_main/organization/'
     | '/_main/roles/'
     | '/_main/users/'
@@ -200,6 +212,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MainUsersIndexRouteImport
       parentRoute: typeof MainRoute
     }
+    '/_main/users/$userId': {
+      id: '/_main/users/$userId'
+      path: '/users/$userId'
+      fullPath: '/users/$userId'
+      preLoaderRoute: typeof MainUsersUserIdRouteImport
+      parentRoute: typeof MainRoute
+    }
   }
 }
 
@@ -208,6 +227,7 @@ interface MainRouteChildren {
   MainDashboardRoute: typeof MainDashboardRoute
   MainSettingsRoute: typeof MainSettingsRoute
   MainOrganizationImportRoute: typeof MainOrganizationImportRoute
+  MainUsersUserIdRoute: typeof MainUsersUserIdRoute
   MainOrganizationIndexRoute: typeof MainOrganizationIndexRoute
   MainRolesIndexRoute: typeof MainRolesIndexRoute
   MainUsersIndexRoute: typeof MainUsersIndexRoute
@@ -218,6 +238,7 @@ const MainRouteChildren: MainRouteChildren = {
   MainDashboardRoute: MainDashboardRoute,
   MainSettingsRoute: MainSettingsRoute,
   MainOrganizationImportRoute: MainOrganizationImportRoute,
+  MainUsersUserIdRoute: MainUsersUserIdRoute,
   MainOrganizationIndexRoute: MainOrganizationIndexRoute,
   MainRolesIndexRoute: MainRolesIndexRoute,
   MainUsersIndexRoute: MainUsersIndexRoute,

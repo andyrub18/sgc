@@ -4,6 +4,7 @@ import { Archive, ChevronRight, Pencil, UserPlus } from "lucide-react";
 import type { RefCallback } from "react";
 import Badge from "#/components/Badge";
 import Button from "#/components/Button";
+import Disclosure from "#/components/Disclosure";
 import ErrorNotice from "#/components/ErrorNotice";
 import Skeleton from "#/components/Skeleton";
 import { formatNumber } from "#/lib/format";
@@ -222,19 +223,13 @@ function PositionHolders({ position, onAction }: PositionHoldersProps) {
 				</section>
 			)}
 			{past.length > 0 && (
-				<details className="group">
-					<summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-1 rounded-lg text-sm font-bold text-text-col focus-visible:outline-2 focus-visible:outline-accent-text [&::-webkit-details-marker]:hidden">
-						<ChevronRight
-							size={16}
-							aria-hidden="true"
-							className="group-open:rotate-90"
-						/>
-						{m.organization_past({
-							count: formatNumber(past.length, getLocale()),
-						})}
-					</summary>
+				<Disclosure
+					summary={m.organization_past({
+						count: formatNumber(past.length, getLocale()),
+					})}
+				>
 					<Holders holders={past} />
-				</details>
+				</Disclosure>
 			)}
 		</>
 	);

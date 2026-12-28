@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CurrentUser } from "#/features/session/queries";
+import type { User } from "#/features/users/queries";
 import { renderApp } from "#/test/app";
 import { json, problem, stubFetch } from "#/test/fetch";
 import en from "../../messages/en.json";
@@ -19,6 +20,7 @@ const titles = {
 	"/roles": "nav_roles",
 	"/settings": "nav_settings",
 	"/users": "nav_users",
+	"/users/$userId": "users_user",
 } as const satisfies Record<string, keyof typeof fr>;
 
 const user: CurrentUser = {
@@ -29,7 +31,22 @@ const user: CurrentUser = {
 	theme: null,
 	tourCompleted: true,
 	tenant: { displayName: "Unibank", accentColor: "#1d4ed8" },
-	permissions: ["identity.me.manage", "tenancy.branding.read", "audit.read"],
+	permissions: [
+		"identity.me.manage",
+		"tenancy.branding.read",
+		"audit.read",
+		"identity.users.read",
+	],
+};
+
+const paul: User = {
+	id: "0193b0c4-5f1e-7a00-8000-000000000002",
+	displayName: "Paul Denis",
+	email: null,
+	status: "active",
+	lastSignedInAt: null,
+	invitation: null,
+	positions: [],
 };
 
 /** The API for a signed-in user, or for a visitor. `branding` answers the settings page. */
@@ -39,6 +56,7 @@ const serve = (signedIn: boolean, branding = () => json(200, user.tenant)) =>
 			return signedIn ? json(200, user) : problem(401, "http.unauthorized");
 		}
 		if (path === "/api/v1/tenant/branding") return branding();
+		if (path === `/api/v1/users/${paul.id}`) return json(200, paul);
 		return json(200, { items: [], nextCursor: null });
 	});
 
@@ -77,9 +95,9 @@ describe("the page titles", () => {
 		expect(new Set(names.map((key) => messages[key])).size).toBe(names.length);
 	});
 
-	it.each(Object.entries(titles))("name %s", async (path, key) => {
-		serve(path !== "/");
-		renderApp(path);
+	it.each(Object.entries(titles))("name %s", async (route, key) => {
+		serve(route !== "/");
+		renderApp(route.replace("$userId", paul.id));
 
 		await showsTitle(fr[key]);
 	});

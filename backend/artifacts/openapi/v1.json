@@ -4461,6 +4461,14 @@
           }
         }
       },
+      "InvitationState": {
+        "enum": [
+          "sent",
+          "sending",
+          "notSent",
+          "unknown"
+        ]
+      },
       "InvitedUserResponse": {
         "required": [
           "id"
@@ -4757,11 +4765,15 @@
       },
       "PendingInvitation": {
         "required": [
+          "state",
           "requestedAt",
           "emailSentAt"
         ],
         "type": "object",
         "properties": {
+          "state": {
+            "$ref": "#/components/schemas/InvitationState"
+          },
           "requestedAt": {
             "type": [
               "null",

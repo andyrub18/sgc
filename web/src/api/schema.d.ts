@@ -788,6 +788,8 @@ export interface components {
             invited: number;
             errors: components["schemas"]["InvitationImportError"][];
         };
+        /** @enum {unknown} */
+        InvitationState: "sent" | "sending" | "notSent" | "unknown";
         InvitedUserResponse: {
             id: components["schemas"]["UserId"];
         };
@@ -857,6 +859,7 @@ export interface components {
             positions: components["schemas"]["UnitPosition"][];
         };
         PendingInvitation: {
+            state: components["schemas"]["InvitationState"];
             /** Format: date-time */
             requestedAt: null | string;
             /** Format: date-time */

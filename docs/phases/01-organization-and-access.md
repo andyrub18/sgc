@@ -873,7 +873,20 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
   - An invited user shows their invitation's state (D9): "sent" with its date, never "received"; without that date, "on its way" for the 10 minutes that follow
     the request, then "the email didn't leave", next to the button that sends it again. Without the request's date (invited before D9),
     SGC doesn't know, and the page says neither.
-  - **Done when:** steps 5, 9 and 10 of the exit demo work by hand.
+  - **Done when:** steps 5 and 9 of the exit demo work by hand, and so does the deactivation of step 10. Its revoke is E10's (project owner, 2026-12-28).
+
+  *In two pull requests (project owner, 2026-12-28): the pages that read, then the actions. The first:
+  - **The list** gives each user's status and current positions, 50 at a time, with a search and one filter: active, invited, deactivated,
+    or the invitations whose email hasn't left. It's a list of rows rather than a table, so nothing scrolls sideways on a phone.
+    The address keeps the search and the filter (`/users?search=…&show=…`): Back, from a user's page, returns to the same list at the same place.
+  - **A user's page** (`/users/{id}`): their last sign-in, their invitation, their positions with the dates (the past ones on demand), each linked to the org chart,
+    and their roles for whoever may read them.
+  - **The roles their positions give show too,** each with what gives it, a position or the user's own assignment, and where it counts (project owner, 2026-12-28).
+    With the user's own alone, the page would say that a branch manager has no role.
+  - **The API says where an invitation's email stands:** `invitation.state` is `sent`, `sending`, `notSent` or `unknown`, by the server's clock,
+    since a browser's may be wrong (project owner, 2026-12-28). The page asks again every 5 seconds while an email is on its way.
+  - Checked on a stack made for it: the demo's 6 people imported, one with a role through their position; an invitation asked for with the mail server stopped,
+    which the page followed until its email left; one past the 10 minutes; 140 users in three pages; and an Auditor, who reads both pages.*
 - [ ] **E9 Roles.** The list and the editor. Permissions are grouped by module, each with a label, one line of description and its reach.
   EveryUser permissions aren't offered. Tenant Admin is read-only, with a sentence that says why.
   - A permission's label and description are web messages, keyed by its name (§1).
@@ -881,7 +894,7 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
 - [ ] **E10 Role assignments.** On a role, a user and a position: the assign dialog and revoke.
   The dialog takes a user or a position, the tenant or a unit with or without its sub-units, and the dates.
   - On a unit scope, it names the role's Tenant-reach permissions that will give nothing there (C4).
-  - **Done when:** the last-admin refusal shows its message, and step 4 of the exit demo works by hand.
+  - **Done when:** the last-admin refusal shows its message, and step 4 of the exit demo works by hand, and so does the revoke of step 10.
 - [ ] **E11 The audit log names the new actions.** `actionLabels` covers §3's actions, and the detail view shows their before and after.
   - **Done when:** no action raised by this phase shows as a code.
 - [ ] **E12 (stretch) The explainer.** From a user's page: choose a permission and a unit, and read which role assignments give it (C8).
@@ -1034,9 +1047,10 @@ Items discovered during Phase 1 that belong to later phases.
 - **Decide: a limit on sending an invitation again.** Nothing limits how often an administrator resends an invitation (D3), and each sends
   an email through the realm's SMTP server. A cooldown per user, or a rate limit (a 429, whose messages `ErrorMessagesTests` would then require),
   would bound it (found with D3).
-- **Decide with E8: sending several invitations again at once.** After an outage of the mail server, `GET /users?invitationSent=false` lists whom it concerns
+- **Before the pilot: sending several invitations again at once.** After an outage of the mail server, `GET /users?invitationSent=false` lists whom it concerns
   (D9), but each invitation is sent again on its own. The page could send one request per person listed, or an endpoint takes them all.
-  It meets the limit above: each one sends an email (found with D9).
+  The project owner left it out of E8 (2026-12-28), to decide with the pace of the customer's mail server (below): hundreds of emails at once
+  could meet the limit that stopped them the first time. It meets the limit above too: each one sends an email (found with D9).
 - **Decide: an account that stays disabled after a reactivation.** When Keycloak refuses to enable it, or stays unreachable past Wolverine's retries,
   the message goes to the dead letters and the administrator sees nothing: the user is active in SGC and can't sign in, until someone deactivates
   and reactivates them again. D9 shows the same failure for the invitations' emails; this one could follow, or the operators get an alert (found with D5).
