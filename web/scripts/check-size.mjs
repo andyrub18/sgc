@@ -21,6 +21,7 @@ export const pages = {
 	organization: [shell, "src/routes/_main/organization/index.tsx"],
 	import: [shell, "src/routes/_main/organization/import.tsx"],
 	users: [shell, "src/routes/_main/users/index.tsx"],
+	user: [shell, "src/routes/_main/users/$userId.tsx"],
 	roles: [shell, "src/routes/_main/roles/index.tsx"],
 	audit: [shell, "src/routes/_main/audit.tsx"],
 };

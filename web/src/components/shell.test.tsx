@@ -224,13 +224,16 @@ describe("a page the user may not open", () => {
 		"/organization/import": "organization.import",
 		"/roles": "access.roles.read",
 		"/users": "identity.users.read",
+		"/users/$userId": "identity.users.read",
 	};
+	const addressOf = (route: string) => route.replace("$userId", user.id);
 	const denied = () =>
 		screen.findByText(fr.forbidden_title, {}, { timeout: 5000 });
 
 	it.each(
 		Object.keys(guarded),
-	)("says that access is denied, inside the shell (%s)", async (path) => {
+	)("says that access is denied, inside the shell (%s)", async (route) => {
+		const path = addressOf(route);
 		const sent = stubFetch(() => json(200, { ...user, permissions: [] }));
 		renderApp(path);
 
@@ -248,7 +251,8 @@ describe("a page the user may not open", () => {
 
 	it.each(
 		Object.entries(guarded),
-	)("opens with its permission alone (%s, %s)", async (path, permission) => {
+	)("opens with its permission alone (%s, %s)", async (route, permission) => {
+		const path = addressOf(route);
 		serve({ permissions: [permission] });
 		renderApp(path);
 		await shell();

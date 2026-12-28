@@ -314,7 +314,8 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
   - The user keeps when the invitation was last asked for and when its email left (D9, `InvitationRequestedAt`, `InvitationEmailSentAt`): the handler
     records the second once the provider has taken the email (`RecordInvitationEmailAsync`), and sending the invitation again clears it. The handler skips a user who has it,
     so a message handled twice sends one email (owner's decision, 2026-12-26). `GET /users` and `GET /users/{id}` give both as `invitation`, for an `Invited` user only
-    (`PendingInvitation.Of`), and `GET /users?invitationSent=false` finds the ones whose email hasn't left. "Left" isn't "arrived": never say so on screen.
+    (`PendingInvitation.Of`), with a `state` by the server's clock (`sent`, `sending` for 10 minutes, `notSent`, or `unknown` without the first date; E8):
+    the web app shows that one and never compares the dates itself. `GET /users?invitationSent=false` finds the ones whose email hasn't left. "Left" isn't "arrived": never say so on screen.
     The date is recorded only for the invitation the handler read, so one sent again during the provider's call still sends its own email.
   - The email's text (D8) is the realm's, in `fr`, `ht` and `en`: `localizationTexts` in `deploy/keycloak/sgc-dev-realm.json`, neither `web/messages` nor
     a resource of the backend. `deploy/keycloak/README.md` says how it's written. `DevRealmTests` checks the texts, and `IdentityProviderAdminTests`

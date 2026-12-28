@@ -65,6 +65,27 @@ public sealed class UsersTests
         Assert.All(["Active", "1", "", " active", null], text => Assert.False(ListUsers.TryParseStatus(text, out _), text));
     }
 
+    [Theory]
+    [InlineData(null, false, InvitationState.Unknown)]
+    [InlineData(null, true, InvitationState.Sent)]
+    [InlineData(0, false, InvitationState.Sending)]
+    [InlineData(599, false, InvitationState.Sending)]
+    [InlineData(600, false, InvitationState.NotSent)]
+    [InlineData(5, true, InvitationState.Sent)]
+    [InlineData(600, true, InvitationState.Sent)]
+    public void AnInvitationsEmail_MayStillLeave_ForTenMinutes(int? secondsSinceTheRequest, bool sent, object state)
+    {
+        var now = new DateTimeOffset(2026, 12, 28, 15, 0, 0, TimeSpan.Zero);
+        DateTimeOffset? requestedAt = secondsSinceTheRequest is { } seconds ? now.AddSeconds(-seconds) : null;
+        DateTimeOffset? emailSentAt = sent ? now : null;
+
+        var invitation = PendingInvitation.Of(UserStatus.Invited, requestedAt, emailSentAt, now);
+
+        Assert.Equal(new PendingInvitation((InvitationState)state, requestedAt, emailSentAt), invitation);
+        Assert.Null(PendingInvitation.Of(UserStatus.Active, requestedAt, emailSentAt, now));
+        Assert.Null(PendingInvitation.Of(UserStatus.Deactivated, requestedAt, emailSentAt, now));
+    }
+
     [Fact]
     public void ASearchsWords_AreEachOnce_InTheOrderTyped() =>
         Assert.Equal(["Joseph", "marie", "jean-p"], UserSearch.Words("  Joseph marie\u00a0 JOSEPH  jean-p "));

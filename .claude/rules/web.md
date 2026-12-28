@@ -46,12 +46,13 @@ web/
   closes the connection, which looks like a network error.
 - Define query-key factories in `features/<f>/queries.ts`. Mutations invalidate precise keys.
 - A page's data starts loading with its route: the route's `loader` calls `ensureQueryData` (a page that reads it with `useSuspenseQuery`)
-  or `prefetchQuery` (one that reads it with `useQuery`, such as a paged list). Give such a `useQuery` a `staleTime` of a few seconds,
+  `prefetchQuery` (one that reads it with `useQuery`, such as a paged list), or `prefetchInfiniteQuery` (a list that grows, `UserList`). Give such a `useQuery` a `staleTime` of a few seconds,
   or the page fetches again what the loader just fetched. A route whose loader can fail sets `errorComponent: PageError`.
   `vite.config.ts` splits loaders into their own chunks, like components: what a loader imports stays out of the first load.
+  What `validateSearch` imports doesn't: it goes in a module of its own, without the queries (`features/users/shown.ts`).
 - The shell's pages read the signed-in user with `useSignedInUser()` (`features/session/use-signed-in-user.ts`), which `_main`'s guard loaded.
   It has its own module so that the landing page, which imports `queries.ts`, doesn't load TanStack Query's observer.
-- Each page has a title, "Paramètres · SGC" (WCAG 2.2, 2.4.2). A page of the shell gets it from `PAGE_TITLES` in `TopBar.tsx`, with its `h1`;
+- Each page has a title, "Paramètres · SGC" (WCAG 2.2, 2.4.2). A page of the shell gets it from `PAGE_TITLES` in `TopBar.tsx`, by its route (a page with sub-pages comes after them), with its `h1`;
   one outside the shell calls `useDocumentTitle()`. `page-titles.test.tsx` lists every route: add the new one there.
   Not the router's `head` option: it stays in the entry file, so every page's title would load with the landing page.
 - Hide what the user can't do with `can(user, permissions.x)` (`features/session/permissions.ts`), from `/bff/user`'s `permissions`:
@@ -105,14 +106,14 @@ web/
   `outline-accent-text`, never `text-accent` or `outline-accent`. The landing page, before any organization, uses the `brand-*` tokens.
 - A form's field is a `Field` (label, hint, error) around its control: a `TextField` for a text, or `inputClass` (`src/components/input.ts`) on another input.
   To choose a user, a position or an org unit: `UserPicker`, `PositionPicker`, `OrgUnitPicker`, built on `Picker`. Their value is an id and the label to show.
-  To choose one of a few options that can all show: `RadioField`.
+  To choose one of a few options that can all show: `RadioField`. A `<select>` takes `selectClass`: the browser counts it as read-only, whose look `inputClass` has.
 - A date and time is a `DateTimeField`, never `<input type="date">` or `datetime-local`: the browser writes those in its own language,
   not SGC's. Its value is an instant, `null`, or `incompleteDateTime` while it's half typed: the form's schema must refuse that one (`validation.format`),
   since the API reads `null` as "now" or "no end".
 - A file is chosen with a `Button` that opens a hidden `<input type="file">`: the browser writes that control in its own language too.
 - A tree is a `TreeView`, from a flat list of items with their `parentId`. A row holds text, never a control.
 - What a page shows besides its data: `PageError` for a page that can't load, `ErrorNotice` for a part of it, `EmptyState` when there's nothing yet,
-  and `Badge` for a short mark next to a name.
+  `Badge` for a short mark next to a name, and `Disclosure` for what shows on demand, such as what is over.
 - A page scrolls inside `main`. A part of a page that scrolls on its own and starts again at its top for another item goes in `scrollToTopSelectors`
   (`router.tsx`); the others stay where they are.
 - The small buttons of a toolbar (tour, language, theme) use `toolbarButton` (`src/components/toolbar.ts`).

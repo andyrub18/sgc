@@ -79,7 +79,7 @@ internal static class ListUsers
     }
 
     private static async Task<Ok<UserPage>> HandleAsync(
-        [AsParameters] ListUsersRequest request, IOrganizationQueries organization, IdentityDbContext db, CancellationToken ct)
+        [AsParameters] ListUsersRequest request, IOrganizationQueries organization, TimeProvider clock, IdentityDbContext db, CancellationToken ct)
     {
         // The validator accepted the request, so every value it holds reads.
         var pageSize = request.PageSize ?? DefaultPageSize;
@@ -120,6 +120,7 @@ internal static class ListUsers
 
         var page = rows.Take(pageSize).ToList();
         var positions = await organization.FindCurrentPositionsAsync([.. page.Select(user => user.Id)], ct);
+        var now = clock.GetUtcNow();
         var nextCursor = rows.Count > pageSize ? Cursor(page[^1].Id, page[^1].DisplayName) : null;
         return TypedResults.Ok(new UserPage(
             [.. page.Select(user => new UserListItem(
@@ -127,7 +128,7 @@ internal static class ListUsers
                 user.DisplayName,
                 user.Email,
                 user.Status,
-                PendingInvitation.Of(user.Status, user.InvitationRequestedAt, user.InvitationEmailSentAt),
+                PendingInvitation.Of(user.Status, user.InvitationRequestedAt, user.InvitationEmailSentAt, now),
                 positions.GetValueOrDefault(user.Id, [])))],
             nextCursor));
     }

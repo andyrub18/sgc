@@ -16,22 +16,24 @@ type TopBarProps = {
 	onTourOpen: () => void;
 };
 
-// Each page of the shell: its heading, and the browser tab's title. `page-titles.test.tsx` fails for a route that isn't here.
+// Each page of the shell, by its route: its heading, and the browser tab's title. `page-titles.test.tsx` fails for a route that isn't here.
 // The first that matches wins, and a page's sub-pages match it too: one with its own title comes before it.
 const PAGE_TITLES: Record<string, () => string> = {
 	"/dashboard": m.nav_dashboard,
 	"/organization/import": m.organization_import,
 	"/organization": m.nav_organization,
+	"/users/$userId": m.users_user,
 	"/users": m.nav_users,
 	"/roles": m.nav_roles,
 	"/audit": m.nav_audit,
 	"/settings": m.nav_settings,
 };
 
+/** By the address, not the page shown: the title changes at once, before the next page has loaded. On a phone, it's what says that a tap worked. */
 function usePageTitle(): string {
 	const pathname = useLocation({ select: (location) => location.pathname });
-	const match = Object.keys(PAGE_TITLES).find(
-		(key) => pathname === key || pathname.startsWith(`${key}/`),
+	const match = Object.keys(PAGE_TITLES).find((route) =>
+		new RegExp(`^${route.replace(/\$\w+/, "[^/]+")}(/|$)`).test(pathname),
 	);
 	return match ? PAGE_TITLES[match]() : "";
 }

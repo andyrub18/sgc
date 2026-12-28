@@ -1,8 +1,10 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Sgc.IntegrationTests.Persistence;
 using Sgc.Modules.Identity.Contracts;
 using Sgc.Modules.Identity.Domain;
+using Sgc.Modules.Identity.Features.Users;
 using Sgc.Shared.Kernel;
 using static Sgc.IntegrationTests.Access.RoleAssignmentsTests;
 using static Sgc.IntegrationTests.Access.RolesTests;
@@ -115,6 +117,27 @@ public sealed class UsersTests(RolesDatabase roles) : IClassFixture<RolesDatabas
         // The administrator sends Jean's again, and the email leaves.
         await DeactivationTests.SendOkAsync(host, ResendPath(jean));
         Assert.Equal(JsonValueKind.String, (await GetOkAsAdminAsync(host, $"{Users}/{jean}")).GetProperty("invitation").GetProperty("emailSentAt").ValueKind);
+    }
+
+    [Fact]
+    public async Task AnInvitation_SaysWhereItsEmailStands_ByTheServersClock()
+    {
+        // Task E8: a browser's clock may be wrong, so the page doesn't compare the dates itself.
+        var clock = new TestClock();
+        await using var host = await ApiHost.StartAsync(roles, new ApiHostOptions { ConfigureServices = services => services.AddSingleton<TimeProvider>(clock) });
+        await InviteAsync(host, "ada@example.test");
+        var jean = await InviteUnsentAsync(host, "jean@example.test", "Jean", "Pierre");
+        var rose = await InviteUnsentAsync(host, "rose@example.test", "Rose", "Michel");
+        await PostgresFixture.ExecuteAsync(host.Database.Superuser, $"UPDATE identity.users SET invitation_requested_at = NULL WHERE id = '{rose}'", Ct);
+        Assert.Equal(["Ada Lovelace: sent", "Jean Pierre: sending", "Rose Michel: unknown"], await StatesAsync(host));
+
+        clock.Advance(PendingInvitation.SendingTime);
+        Assert.Equal(["Ada Lovelace: sent", "Jean Pierre: notSent", "Rose Michel: unknown"], await StatesAsync(host));
+        Assert.Equal("notSent", (await GetOkAsAdminAsync(host, $"{Users}/{jean}")).GetProperty("invitation").GetProperty("state").GetString());
+
+        static async Task<List<string>> StatesAsync(ApiHost host) =>
+            [.. Items(await GetOkAsAdminAsync(host, $"{Users}?status=invited"))
+                .Select(user => $"{user.GetProperty("displayName").GetString()}: {user.GetProperty("invitation").GetProperty("state").GetString()}")];
     }
 
     [Fact]

@@ -33,7 +33,7 @@ internal static class GetUser
     }
 
     private static async Task<Results<Ok<UserResponse>, ProblemHttpResult>> HandleAsync(
-        UserId id, IOrganizationQueries organization, IdentityDbContext db, CancellationToken ct)
+        UserId id, IOrganizationQueries organization, TimeProvider clock, IdentityDbContext db, CancellationToken ct)
     {
         // The query filter keeps it to the tenant's users: another tenant's is as unknown as one that never existed (ADR-0005).
         var user = await db.Users.AsNoTracking()
@@ -61,7 +61,7 @@ internal static class GetUser
             user.Email,
             user.Status,
             user.LastSignedInAt,
-            PendingInvitation.Of(user.Status, user.InvitationRequestedAt, user.InvitationEmailSentAt),
+            PendingInvitation.Of(user.Status, user.InvitationRequestedAt, user.InvitationEmailSentAt, clock.GetUtcNow()),
             positions.GetValueOrDefault(id, [])));
     }
 }

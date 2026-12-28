@@ -1,21 +1,22 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Users } from "lucide-react";
-import EmptyState from "#/components/EmptyState";
 import PageError from "#/components/PageError";
 import { permissions, requirePermission } from "#/features/session/permissions";
-import { m } from "#/paraglide/messages";
+import { usersQuery } from "#/features/users/queries";
+import { usersShown } from "#/features/users/shown";
+import { UserList } from "#/features/users/UserList";
 
 export const Route = createFileRoute("/_main/users/")({
+	validateSearch: usersShown,
 	beforeLoad: requirePermission(permissions.usersRead),
+	loaderDeps: ({ search: { search, show } }) => ({ search, show }),
+	loader: ({ context: { queryClient }, deps }) => {
+		// The page doesn't wait for the list: it says itself how that goes.
+		void queryClient.prefetchInfiniteQuery(usersQuery(deps));
+	},
 	component: UsersPage,
 	errorComponent: PageError,
 });
 
-// The page itself comes with Phase 1's E8.
 function UsersPage() {
-	return (
-		<div className="p-4 sm:p-6 md:p-8">
-			<EmptyState icon={Users} title={m.page_comingSoon()} />
-		</div>
-	);
+	return <UserList shown={Route.useSearch()} />;
 }
