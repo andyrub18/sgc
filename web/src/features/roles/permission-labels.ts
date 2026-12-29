@@ -4,7 +4,12 @@ import { m } from "#/paraglide/messages";
 /** A permission of the catalog: its name, the module that owns it, and its reach (ADR-0028). */
 export type Permission = components["schemas"]["PermissionResponse"];
 
-type Label = { label: () => string; description: () => string };
+type Label = {
+	label: () => string;
+	description: () => string;
+	/** The permission without which SGC doesn't show where this one is used. */
+	needs?: string;
+};
 
 /**
  * The permissions a role can give, by module, in the order they show: what lets a user read comes before what lets them change.
@@ -43,6 +48,7 @@ const modules: Record<
 			"identity.users.manage": {
 				label: m.permission_identity_users_manage,
 				description: m.permission_identity_users_manage_desc,
+				needs: "identity.users.read",
 			},
 		},
 	},
@@ -56,10 +62,12 @@ const modules: Record<
 			"access.roles.manage": {
 				label: m.permission_access_roles_manage,
 				description: m.permission_access_roles_manage_desc,
+				needs: "access.roles.read",
 			},
 			"access.assignments.manage": {
 				label: m.permission_access_assignments_manage,
 				description: m.permission_access_assignments_manage_desc,
+				needs: "access.roles.read",
 			},
 		},
 	},
@@ -73,6 +81,7 @@ const modules: Record<
 			"audit.verify": {
 				label: m.permission_audit_verify,
 				description: m.permission_audit_verify_desc,
+				needs: "audit.read",
 			},
 		},
 	},
@@ -99,6 +108,8 @@ export type PermissionGroup = {
 	permissions: (Pick<Permission, "name" | "reach"> & {
 		label: string;
 		description: string | null;
+		/** The name of the permission that this one is of no use without. */
+		needs: string | null;
 	})[];
 };
 
@@ -132,6 +143,7 @@ export function permissionGroups(
 					reach,
 					label: label?.label() ?? permission,
 					description: label?.description() ?? null,
+					needs: label?.needs ?? null,
 				};
 			}),
 	}));

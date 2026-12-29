@@ -79,8 +79,8 @@ public sealed class DefaultRolesTests(RolesDatabase roles) : IClassFixture<Roles
         var reader = KeyedId(await StoredAsync(host), "reader");
         await host.TrackAsync(async () =>
         {
-            await SendOkAsync(host, HttpMethod.Put, $"{Roles}/{auditor}", new { name = "Contrôle interne", description = "", permissions = new List<string> { "access.roles.read", "audit.read", "organization.import" } });
-            await SendOkAsync(host, HttpMethod.Put, $"{Roles}/{reader}", new { name = "Lecteurs", description = "Tous", permissions = new List<string>() });
+            await SendOkAsync(host, HttpMethod.Put, $"{Roles}/{auditor}", new { name = "Contrôle interne", description = "", permissions = new List<string> { "access.roles.read", "audit.read", "organization.import" }, version = await RoleVersionAsync(host, auditor) });
+            await SendOkAsync(host, HttpMethod.Put, $"{Roles}/{reader}", new { name = "Lecteurs", description = "Tous", permissions = new List<string>(), version = await RoleVersionAsync(host, reader) });
         });
         var before = await StoredAsync(host);
         var entriesBefore = (await host.AuditEntriesAsync()).Count;
@@ -129,9 +129,9 @@ public sealed class DefaultRolesTests(RolesDatabase roles) : IClassFixture<Roles
         await using var host = await ApiHost.StartAsync(roles);
         await ApplyAsync(host);
         var auditor = KeyedId(await StoredAsync(host), "auditor");
-        await host.TrackAsync(() => SendOkAsync(
+        await host.TrackAsync(async () => await SendOkAsync(
             host, HttpMethod.Put, $"{Roles}/{auditor}",
-            new { name = "Auditeur", description = "", permissions = new List<string> { "access.assignments.manage", "access.roles.read", "audit.read", "audit.verify" } }));
+            new { name = "Auditeur", description = "", permissions = new List<string> { "access.assignments.manage", "access.roles.read", "audit.read", "audit.verify" }, version = await RoleVersionAsync(host, auditor) }));
         var (before, entriesBefore) = (await StoredAsync(host), (await host.AuditEntriesAsync()).Count);
 
         var result = await ApplyAsync(
@@ -151,8 +151,8 @@ public sealed class DefaultRolesTests(RolesDatabase roles) : IClassFixture<Roles
         await using var host = await ApiHost.StartAsync(roles);
         await ApplyAsync(host);
         var auditor = KeyedId(await StoredAsync(host), "auditor");
-        await host.TrackAsync(() => SendOkAsync(
-            host, HttpMethod.Put, $"{Roles}/{auditor}", new { name = "Auditeur", description = "", permissions = new List<string> { "audit.read" } }));
+        await host.TrackAsync(async () => await SendOkAsync(
+            host, HttpMethod.Put, $"{Roles}/{auditor}", new { name = "Auditeur", description = "", permissions = new List<string> { "audit.read" }, version = await RoleVersionAsync(host, auditor) }));
         await PostgresFixture.ExecuteAsync(host.Database.Superuser, "DELETE FROM access.role_template_grants WHERE template_key = 'auditor'", Ct);
         var (before, entriesBefore) = (await StoredAsync(host), (await host.AuditEntriesAsync()).Count);
 
@@ -253,8 +253,8 @@ public sealed class DefaultRolesTests(RolesDatabase roles) : IClassFixture<Roles
         Assert.DoesNotContain(await StoredAsync(host), role => role.TemplateKey is "auditor" or "tenant_admin");
         Assert.DoesNotContain(await GrantsAsync(host), grant => grant.TemplateKey == "auditor");
 
-        await SendOkAsync(host, HttpMethod.Put, $"{Roles}/{ownAuditor}", new { name = "Audit externe", description = "", permissions = new List<string> { "audit.read" } });
-        await SendOkAsync(host, HttpMethod.Put, $"{Roles}/{ownAdmin}", new { name = "Direction", description = "", permissions = new List<string>() });
+        await SendOkAsync(host, HttpMethod.Put, $"{Roles}/{ownAuditor}", new { name = "Audit externe", description = "", permissions = new List<string> { "audit.read" }, version = await RoleVersionAsync(host, ownAuditor) });
+        await SendOkAsync(host, HttpMethod.Put, $"{Roles}/{ownAdmin}", new { name = "Direction", description = "", permissions = new List<string>(), version = await RoleVersionAsync(host, ownAdmin) });
         var second = await ApplyAsync(host);
 
         Assert.Equal(new DefaultRolesResult(["tenant_admin", "auditor"], [], []), second, ResultComparer.Instance);

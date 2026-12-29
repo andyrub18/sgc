@@ -3873,7 +3873,8 @@
         "required": [
           "name",
           "description",
-          "permissions"
+          "permissions",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -3888,6 +3889,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -5380,7 +5384,8 @@
           "description",
           "permissions",
           "templateKey",
-          "isBuiltIn"
+          "isBuiltIn",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -5407,6 +5412,9 @@
           },
           "isBuiltIn": {
             "type": "boolean"
+          },
+          "version": {
+            "type": "string"
           }
         }
       },

@@ -177,6 +177,7 @@ export const serverErrorMessages: ReadonlyMap<string, () => string> = new Map([
 	],
 	["access.role.not_found", m.err_access_role_not_found],
 	["access.role.name_taken", m.err_access_role_name_taken],
+	["access.role.concurrent_change", m.err_access_role_concurrent_change],
 	["access.role.permissions_fixed", m.err_access_role_permissions_fixed],
 	["access.role.not_deletable", m.err_access_role_not_deletable],
 	["access.role.permission_unknown", m.err_access_role_permission_unknown],

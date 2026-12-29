@@ -1,14 +1,18 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { BackLink } from "#/components/BackLink";
 import { ItemTitle } from "#/components/ItemTitle";
+import { can, permissions } from "#/features/session/permissions";
+import { useSignedInUser } from "#/features/session/use-signed-in-user";
 import { m } from "#/paraglide/messages";
 import { PermissionList } from "./PermissionList";
 import { permissionsQuery, roleQuery } from "./queries";
+import { RoleActions } from "./RoleActions";
 
-/** A role: its name, its description, and the permissions it gives. */
+/** A role: its name, its description, what an administrator can do to it, and the permissions it gives. */
 export function RoleDetails({ roleId }: { roleId: string }) {
 	const { data: role } = useSuspenseQuery(roleQuery(roleId));
 	const { data: catalog } = useSuspenseQuery(permissionsQuery);
+	const canManage = can(useSignedInUser(), permissions.rolesManage);
 	const given = catalog.items.filter(({ name }) =>
 		role.permissions.includes(name),
 	);
@@ -22,6 +26,7 @@ export function RoleDetails({ roleId }: { roleId: string }) {
 						{role.description}
 					</p>
 				)}
+				{canManage && <RoleActions role={role} />}
 			</div>
 			<section aria-labelledby="role-permissions" className="grid gap-3">
 				<h3 id="role-permissions" className="text-sm font-bold text-text-col">

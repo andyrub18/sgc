@@ -30,7 +30,7 @@ internal static class GetRole
         RoleId id, PermissionCatalog catalog, AccessDbContext db, CancellationToken ct)
     {
         // The query filter and row-level security keep it to the request's tenant: another tenant's role is missing (ADR-0005).
-        var role = await db.Roles.AsNoTracking().SingleOrDefaultAsync(candidate => candidate.Id == id, ct);
-        return role is null ? AccessErrors.RoleNotFound.ToProblem() : TypedResults.Ok(RoleResponse.From(role, catalog.ForRoles()));
+        var found = await db.Roles.AsNoTracking().Where(role => role.Id == id).WithVersions().SingleOrDefaultAsync(ct);
+        return found is null ? AccessErrors.RoleNotFound.ToProblem() : TypedResults.Ok(RoleResponse.From(found.Role, found.Version, catalog.ForRoles()));
     }
 }

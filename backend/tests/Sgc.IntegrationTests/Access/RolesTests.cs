@@ -93,9 +93,9 @@ public sealed class RolesTests(RolesDatabase roles) : IClassFixture<RolesDatabas
         var auditor = await RoleAsync(host, "Auditeur", Read);
 
         using var response = await host.SendAsync(
-            HttpMethod.Put, $"{Roles}/{auditor}", TestUser.Admin(), new { name = "Gestionnaire ", description = "", permissions = new[] { Manage, Read } });
+            HttpMethod.Put, $"{Roles}/{auditor}", TestUser.Admin(), new { name = "Gestionnaire ", description = "", permissions = new[] { Manage, Read }, version = await RoleVersionAsync(host, auditor) });
         using var none = await host.SendAsync(
-            HttpMethod.Put, $"{Roles}/{auditor}", TestUser.Admin(), new { name = "Gestionnaire", description = "", permissions = Array.Empty<string>() });
+            HttpMethod.Put, $"{Roles}/{auditor}", TestUser.Admin(), new { name = "Gestionnaire", description = "", permissions = Array.Empty<string>(), version = await RoleVersionAsync(host, auditor) });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(("Gestionnaire", "", $"{Manage} {Read}", null, false), Fields(await ReadJsonAsync(response)));
@@ -127,12 +127,114 @@ public sealed class RolesTests(RolesDatabase roles) : IClassFixture<RolesDatabas
         var unknown = RoleId.New();
 
         using var get = await host.SendAsync(HttpMethod.Get, $"{Roles}/{unknown}", TestUser.Admin());
-        using var change = await host.SendAsync(HttpMethod.Put, $"{Roles}/{unknown}", TestUser.Admin(), new { name = "X", description = "", permissions = Array.Empty<string>() });
+        using var change = await host.SendAsync(HttpMethod.Put, $"{Roles}/{unknown}", TestUser.Admin(), new { name = "X", description = "", permissions = Array.Empty<string>(), version = "0" });
         using var delete = await host.SendAsync(HttpMethod.Delete, $"{Roles}/{unknown}", TestUser.Admin());
 
         Assert.Equal("access.role.not_found", (await ReadProblemAsync(get, 404)).GetProperty("code").GetString());
         Assert.Equal("access.role.not_found", (await ReadProblemAsync(change, 404)).GetProperty("code").GetString());
         Assert.Equal("access.role.not_found", (await ReadProblemAsync(delete, 404)).GetProperty("code").GetString());
+    }
+
+    // Versions
+
+    [Fact]
+    public async Task ARolesVersion_IsTheSameInEveryAnswer_AndChangesWithTheRole()
+    {
+        await using var host = await ApiHost.StartAsync(roles);
+
+        using var create = await host.SendAsync(HttpMethod.Post, Roles, TestUser.Admin(), NewRole("Auditeur", Read));
+        var created = await ReadJsonAsync(create);
+        var path = $"{Roles}/{IdOf(created)}";
+        using var change = await host.SendAsync(HttpMethod.Put, path, TestUser.Admin(), Changed("Gestionnaire", VersionOf(created), Read));
+        var changed = await ReadJsonAsync(change);
+        using var same = await host.SendAsync(HttpMethod.Put, path, TestUser.Admin(), Changed("Gestionnaire", VersionOf(changed), Read));
+
+        Assert.NotEqual(VersionOf(created), VersionOf(changed));
+        // Nothing changed, so the version didn't either: whoever read the role meanwhile can still change it.
+        Assert.Equal(VersionOf(changed), VersionOf(await ReadJsonAsync(same)));
+        Assert.Equal(VersionOf(changed), VersionOf(await GetOkAsync(host, path)));
+        Assert.Equal(VersionOf(changed), VersionOf(Items(await GetOkAsync(host, Roles)).Single(role => IdOf(role) == IdOf(created))));
+    }
+
+    [Fact]
+    public async Task AChangeFromAnOldVersion_Gets409_AndSavesNothing_UntilTheRoleIsReadAgain()
+    {
+        // Two administrators open the same role. The first one's save would be lost under the second's (owner's decision, 2026-12-28).
+        await using var host = await ApiHost.StartAsync(roles);
+        var auditor = await RoleAsync(host, "Auditeur", Read);
+        var path = $"{Roles}/{auditor}";
+        var opened = VersionOf(await GetOkAsync(host, path));
+
+        using var first = await host.SendAsync(HttpMethod.Put, path, TestUser.Admin(), Changed("Auditeur", opened, Read, Manage));
+        var before = await StoredAsync(host);
+        using var second = await host.SendAsync(HttpMethod.Put, path, TestUser.Admin(), Changed("Contrôle interne", opened, Read));
+        // A name that's taken doesn't matter yet: the role has to be read again first.
+        using var taken = await host.SendAsync(HttpMethod.Put, path, TestUser.Admin(), Changed("Administrateur", opened, Read));
+        using var forged = await host.SendAsync(HttpMethod.Put, path, TestUser.Admin(), Changed("Contrôle interne", "not a version", Read));
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal("access.role.concurrent_change", (await ReadProblemAsync(second, 409)).GetProperty("code").GetString());
+        Assert.Equal("access.role.concurrent_change", (await ReadProblemAsync(taken, 409)).GetProperty("code").GetString());
+        Assert.Equal("access.role.concurrent_change", (await ReadProblemAsync(forged, 409)).GetProperty("code").GetString());
+        Assert.Equal(before, await StoredAsync(host));
+
+        using var again = await host.SendAsync(
+            HttpMethod.Put, path, TestUser.Admin(), Changed("Contrôle interne", VersionOf(await GetOkAsync(host, path)), Read, Manage));
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+    }
+
+    [Fact]
+    public async Task AChangeSentAgain_WhoseAnswerWasLost_Gets200()
+    {
+        // The role already is what the request asks for, so there's nothing of anyone's to lose.
+        await using var host = await ApiHost.StartAsync(roles);
+        var auditor = await RoleAsync(host, "Auditeur", Read);
+        var body = Changed("Contrôle interne", await RoleVersionAsync(host, auditor), Read, Manage);
+
+        using var saved = await host.SendAsync(HttpMethod.Put, $"{Roles}/{auditor}", TestUser.Admin(), body);
+        using var again = await host.SendAsync(HttpMethod.Put, $"{Roles}/{auditor}", TestUser.Admin(), body);
+
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        Assert.Equal(VersionOf(await ReadJsonAsync(saved)), VersionOf(await ReadJsonAsync(again)));
+    }
+
+    [Fact]
+    public async Task AChangeWithoutAVersion_Gets400()
+    {
+        await using var host = await ApiHost.StartAsync(roles);
+        var auditor = await RoleAsync(host, "Auditeur", Read);
+
+        using var response = await host.SendAsync(HttpMethod.Put, $"{Roles}/{auditor}", TestUser.Admin(), NewRole("Gestionnaire", Read));
+
+        Assert.Equal([("version", "validation.required")], FieldCodes(await ReadProblemAsync(response, 400)));
+    }
+
+    [Fact]
+    public async Task TwoChangesAtOnce_FromTheSameVersion_OneIsSaved_AndTheOtherGets409()
+    {
+        await using var host = await ApiHost.StartAsync(roles);
+        var auditor = await RoleAsync(host, "Auditeur", Read);
+
+        for (var round = 0; round < 5; round++)
+        {
+            var version = await RoleVersionAsync(host, auditor);
+            var changes = await Task.WhenAll(
+                host.SendAsync(HttpMethod.Put, $"{Roles}/{auditor}", TestUser.Admin(), Changed($"Auditeur A{round}", version, Read)),
+                host.SendAsync(HttpMethod.Put, $"{Roles}/{auditor}", TestUser.Admin(), Changed($"Auditeur B{round}", version, Read)));
+
+            try
+            {
+                Assert.Equal([HttpStatusCode.OK, HttpStatusCode.Conflict], changes.Select(change => change.StatusCode).Order());
+            }
+            finally
+            {
+                foreach (var change in changes)
+                {
+                    change.Dispose();
+                }
+            }
+        }
     }
 
     // Names
@@ -147,7 +249,7 @@ public sealed class RolesTests(RolesDatabase roles) : IClassFixture<RolesDatabas
 
         using var create = await host.SendAsync(HttpMethod.Post, Roles, TestUser.Admin(), new { name = "AUDITEUR", description = "", permissions = Array.Empty<string>() });
         using var change = await host.SendAsync(
-            HttpMethod.Put, $"{Roles}/{manager}", TestUser.Admin(), new { name = " auditeur ", description = "", permissions = Array.Empty<string>() });
+            HttpMethod.Put, $"{Roles}/{manager}", TestUser.Admin(), new { name = " auditeur ", description = "", permissions = Array.Empty<string>(), version = await RoleVersionAsync(host, manager) });
 
         Assert.Equal("access.role.name_taken", (await ReadProblemAsync(create, 409)).GetProperty("code").GetString());
         Assert.Equal("access.role.name_taken", (await ReadProblemAsync(change, 409)).GetProperty("code").GetString());
@@ -162,7 +264,7 @@ public sealed class RolesTests(RolesDatabase roles) : IClassFixture<RolesDatabas
 
         using var otherCase = await host.SendAsync(HttpMethod.Post, Roles, TestUser.Admin(), new { name = "équipe qualité", description = "", permissions = Array.Empty<string>() });
         using var ownCase = await host.SendAsync(
-            HttpMethod.Put, $"{Roles}/{team}", TestUser.Admin(), new { name = "Équipe QUALITÉ", description = "", permissions = Array.Empty<string>() });
+            HttpMethod.Put, $"{Roles}/{team}", TestUser.Admin(), new { name = "Équipe QUALITÉ", description = "", permissions = Array.Empty<string>(), version = await RoleVersionAsync(host, team) });
 
         // Only ASCII letters fold (owner's decision, 2026-12-15): É and é are different letters.
         Assert.Equal(HttpStatusCode.Created, otherCase.StatusCode);
@@ -268,7 +370,7 @@ public sealed class RolesTests(RolesDatabase roles) : IClassFixture<RolesDatabas
 
         // In any order: it's the set that counts.
         using var response = await host.SendAsync(
-            HttpMethod.Put, $"{Roles}/{admin}", TestUser.Admin(), new { name = "Direction générale", description = "", permissions = Enumerable.Reverse(held) });
+            HttpMethod.Put, $"{Roles}/{admin}", TestUser.Admin(), new { name = "Direction générale", description = "", permissions = Enumerable.Reverse(held), version = await RoleVersionAsync(host, admin) });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(("Direction générale", "", string.Join(' ', held), "tenant_admin", true), Fields(await ReadJsonAsync(response)));
@@ -283,8 +385,8 @@ public sealed class RolesTests(RolesDatabase roles) : IClassFixture<RolesDatabas
         var held = PermissionsOf(await GetOkAsync(host, $"{Roles}/{admin}"));
         var before = await StoredAsync(host);
 
-        using var fewer = await host.SendAsync(HttpMethod.Put, $"{Roles}/{admin}", TestUser.Admin(), new { name = "Direction", description = "", permissions = held.Skip(1) });
-        using var none = await host.SendAsync(HttpMethod.Put, $"{Roles}/{admin}", TestUser.Admin(), new { name = "Direction", description = "", permissions = Array.Empty<string>() });
+        using var fewer = await host.SendAsync(HttpMethod.Put, $"{Roles}/{admin}", TestUser.Admin(), new { name = "Direction", description = "", permissions = held.Skip(1), version = await RoleVersionAsync(host, admin) });
+        using var none = await host.SendAsync(HttpMethod.Put, $"{Roles}/{admin}", TestUser.Admin(), new { name = "Direction", description = "", permissions = Array.Empty<string>(), version = await RoleVersionAsync(host, admin) });
         using var delete = await host.SendAsync(HttpMethod.Delete, $"{Roles}/{admin}", TestUser.Admin());
 
         Assert.Equal("access.role.permissions_fixed", (await ReadProblemAsync(fewer, 409)).GetProperty("code").GetString());
@@ -305,7 +407,7 @@ public sealed class RolesTests(RolesDatabase roles) : IClassFixture<RolesDatabas
         using var create = await host.SendAsync(
             HttpMethod.Post, Roles, TestUser.Admin(), new { name = "Lecteur", description = "", permissions = new[] { Read, "documents.read", "organization.read" } });
         using var change = await host.SendAsync(
-            HttpMethod.Put, $"{Roles}/{auditor}", TestUser.Admin(), new { name = "Auditeur", description = "", permissions = new List<string> { "organization.read" } });
+            HttpMethod.Put, $"{Roles}/{auditor}", TestUser.Admin(), new { name = "Auditeur", description = "", permissions = new List<string> { "organization.read" }, version = await RoleVersionAsync(host, auditor) });
 
         Assert.Equal(
             [("permissions[1]", "access.role.permission_unknown"), ("permissions[2]", "access.role.permission_every_user")],
@@ -323,7 +425,7 @@ public sealed class RolesTests(RolesDatabase roles) : IClassFixture<RolesDatabas
 
         using var missing = await host.SendAsync(HttpMethod.Post, Roles, TestUser.Admin(), new { });
         using var invalid = await host.SendAsync(
-            HttpMethod.Put, $"{Roles}/{auditor}", TestUser.Admin(), new { name = "Audit\neur", description = new string('d', 501), permissions = (string[]?)null });
+            HttpMethod.Put, $"{Roles}/{auditor}", TestUser.Admin(), new { name = "Audit\neur", description = new string('d', 501), permissions = (string[]?)null, version = await RoleVersionAsync(host, auditor) });
         using var nulls = await host.SendAsync(
             HttpMethod.Post, Roles, TestUser.Admin(), new { name = (string?)null, description = (string?)null, permissions = (string[]?)null });
         using var badId = await host.SendAsync(HttpMethod.Get, $"{Roles}/not-an-id", TestUser.Admin());
@@ -394,7 +496,7 @@ public sealed class RolesTests(RolesDatabase roles) : IClassFixture<RolesDatabas
         foreach (var role in new[] { demoAuditor, demoAdmin })
         {
             using var get = await acme.SendAsync(HttpMethod.Get, $"{Roles}/{role}", TestUser.Admin());
-            using var change = await acme.SendAsync(HttpMethod.Put, $"{Roles}/{role}", TestUser.Admin(), new { name = "X", description = "", permissions = Array.Empty<string>() });
+            using var change = await acme.SendAsync(HttpMethod.Put, $"{Roles}/{role}", TestUser.Admin(), new { name = "X", description = "", permissions = Array.Empty<string>(), version = await RoleVersionAsync(acme, role) });
             using var delete = await acme.SendAsync(HttpMethod.Delete, $"{Roles}/{role}", TestUser.Admin());
             Assert.Equal("access.role.not_found", (await ReadProblemAsync(get, 404)).GetProperty("code").GetString());
             Assert.Equal("access.role.not_found", (await ReadProblemAsync(change, 404)).GetProperty("code").GetString());
@@ -411,7 +513,7 @@ public sealed class RolesTests(RolesDatabase roles) : IClassFixture<RolesDatabas
         (HttpMethod.Get, Roles, null),
         (HttpMethod.Get, $"{Roles}/{role}", null),
         (HttpMethod.Post, Roles, new { name = "Nouveau", description = "", permissions = Array.Empty<string>() }),
-        (HttpMethod.Put, $"{Roles}/{role}", new { name = "Autre", description = "", permissions = Array.Empty<string>() }),
+        (HttpMethod.Put, $"{Roles}/{role}", new { name = "Autre", description = "", permissions = Array.Empty<string>(), version = "0" }),
         (HttpMethod.Delete, $"{Roles}/{role}", null),
     ];
 
@@ -421,6 +523,11 @@ public sealed class RolesTests(RolesDatabase roles) : IClassFixture<RolesDatabas
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return IdOf(await ReadJsonAsync(response));
     }
+
+    /// <summary>The role's version, as the API gives it, or an empty one for a role that doesn't exist: a change of the role gives it back (E9).</summary>
+    internal static async Task<string> RoleVersionAsync(ApiHost host, RoleId role) =>
+        (await PostgresFixture.QueryAsync(
+            host.Database.Superuser, $"SELECT xmin::text FROM access.roles WHERE id = '{role}'", reader => reader.GetString(0), Ct)).SingleOrDefault() ?? "";
 
     /// <summary>The tenant's Tenant Admin, which <see cref="TestUser.AddToTenantAsync"/> gives every tenant a host serves, with no audit entry.</summary>
     internal static async Task<RoleId> TenantAdminAsync(ApiHost host) =>
@@ -489,6 +596,12 @@ public sealed class RolesTests(RolesDatabase roles) : IClassFixture<RolesDatabas
     }
 
     private static RoleId IdOf(JsonElement role) => RoleId.From(role.GetProperty("id").GetGuid());
+
+    private static string VersionOf(JsonElement role) => role.GetProperty("version").GetString()!;
+
+    private static object NewRole(string name, params string[] permissions) => new { name, description = "", permissions };
+
+    private static object Changed(string name, string version, params string[] permissions) => new { name, description = "", permissions, version };
 
     private static List<JsonElement> Items(JsonElement page) => [.. page.GetProperty("items").EnumerateArray()];
 

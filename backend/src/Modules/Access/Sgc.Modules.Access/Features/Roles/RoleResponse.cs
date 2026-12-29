@@ -14,10 +14,12 @@ namespace Sgc.Modules.Access.Features.Roles;
 /// </param>
 /// <param name="TemplateKey">The key of the template it came from, such as <c>tenant_admin</c>, or <see langword="null"/> for a role the tenant created.</param>
 /// <param name="IsBuiltIn">Whether it's Tenant Admin: it can be renamed, but not deleted, and its permissions can't be changed.</param>
-internal sealed record RoleResponse(RoleId Id, string Name, string Description, IReadOnlyList<string> Permissions, string? TemplateKey, bool IsBuiltIn)
+/// <param name="Version">Another one after each change. A change of the role gives it back (<c>PUT</c>). Opaque to clients.</param>
+internal sealed record RoleResponse(
+    RoleId Id, string Name, string Description, IReadOnlyList<string> Permissions, string? TemplateKey, bool IsBuiltIn, string Version)
 {
-    public static RoleResponse From(Role role, IReadOnlyCollection<string> catalog) =>
-        new(role.Id, role.Name, role.Description, role.HeldPermissions(catalog), role.TemplateKey, role.IsBuiltIn);
+    public static RoleResponse From(Role role, string version, IReadOnlyCollection<string> catalog) =>
+        new(role.Id, role.Name, role.Description, role.HeldPermissions(catalog), role.TemplateKey, role.IsBuiltIn, version);
 }
 
 /// <summary>The permissions a role can hold.</summary>

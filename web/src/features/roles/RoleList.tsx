@@ -1,18 +1,39 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
+import { useState } from "react";
+import Button from "#/components/Button";
 import ErrorNotice from "#/components/ErrorNotice";
 import { rowLink } from "#/components/row-link";
 import Skeleton from "#/components/Skeleton";
+import { can, permissions } from "#/features/session/permissions";
+import { useSignedInUser } from "#/features/session/use-signed-in-user";
 import { formatNumber } from "#/lib/format";
 import { m } from "#/paraglide/messages";
 import { getLocale } from "#/paraglide/runtime";
 import { type Role, rolesQuery } from "./queries";
+import { RoleEditor } from "./RoleEditor";
 
 /** The organization's roles, by name, each with what it's for and how many permissions it gives. */
 export function RoleList() {
 	const roles = useQuery(rolesQuery);
+	const navigate = useNavigate();
+	const canManage = can(useSignedInUser(), permissions.rolesManage);
+	const [creating, setCreating] = useState(false);
 	return (
 		<div className="grid max-w-4xl gap-4 p-4 sm:p-6 md:p-8">
+			{canManage && (
+				<div>
+					<Button
+						type="button"
+						className="min-h-11"
+						icon={<Plus size={16} aria-hidden="true" />}
+						onClick={() => setCreating(true)}
+					>
+						{m.roles_create()}
+					</Button>
+				</div>
+			)}
 			{roles.isError ? (
 				<ErrorNotice error={roles.error} onRetry={() => void roles.refetch()} />
 			) : roles.isPending ? (
@@ -46,6 +67,18 @@ export function RoleList() {
 						</li>
 					))}
 				</ul>
+			)}
+			{creating && (
+				<RoleEditor
+					title={m.roles_create()}
+					initial={null}
+					onClose={() => setCreating(false)}
+					// Its page shows what it gives, and Back comes back to the list.
+					onDone={(roleId) => {
+						setCreating(false);
+						void navigate({ to: "/roles/$roleId", params: { roleId } });
+					}}
+				/>
 			)}
 		</div>
 	);

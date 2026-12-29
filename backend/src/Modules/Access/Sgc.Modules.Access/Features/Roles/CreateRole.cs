@@ -61,7 +61,7 @@ internal static class CreateRole
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
 
-        return TypedResults.Created($"/api/v1/access/roles/{created.Value.Id}", RoleResponse.From(created.Value, roleCatalog));
+        return TypedResults.Created($"/api/v1/access/roles/{created.Value.Id}", RoleResponse.From(created.Value, db.VersionOf(created.Value), roleCatalog));
     }
 }
 

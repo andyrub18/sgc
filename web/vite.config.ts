@@ -83,6 +83,8 @@ const config = defineConfig({
 	test: {
 		environment: "jsdom",
 		setupFiles: ["./src/test/setup.ts"],
+		// The first test of a file compiles the pages it opens, which takes seconds on a busy machine (5 s by default).
+		testTimeout: 20_000,
 		// Playwright runs e2e/ against the running stack (npm run e2e).
 		exclude: [...configDefaults.exclude, "e2e/**"],
 		// Node 25+ defines its own localStorage, which hides jsdom's (and is undefined without --localstorage-file).

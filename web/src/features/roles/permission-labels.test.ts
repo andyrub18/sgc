@@ -58,6 +58,22 @@ describe("the permissions' labels", () => {
 	});
 });
 
+describe("a permission of no use without another", () => {
+	it("names it: the one that shows where it's used", () => {
+		const needs = permissionGroups(given)
+			.flatMap(({ permissions }) => permissions)
+			.flatMap(({ name, needs }) => (needs === null ? [] : [[name, needs]]));
+
+		// The guards of the pages (`requirePermission`) and the parts of a page that show to some users only (`can`) decide it.
+		expect(needs).toEqual([
+			["identity.users.manage", "identity.users.read"],
+			["access.roles.manage", "access.roles.read"],
+			["access.assignments.manage", "access.roles.read"],
+			["audit.verify", "audit.read"],
+		]);
+	});
+});
+
 describe("permissions by module", () => {
 	it("come in the same order, whatever the API's, what reads before what changes", () => {
 		const expected = [
@@ -112,6 +128,7 @@ describe("permissions by module", () => {
 			reach: "orgUnit",
 			label: "documents.read",
 			description: null,
+			needs: null,
 		});
 		expect(groups[0].permissions[2].label).toBe("audit.export");
 	});

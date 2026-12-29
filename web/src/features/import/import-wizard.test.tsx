@@ -504,6 +504,7 @@ describe("the import", () => {
 
 	it("says how many invitations go out, sends them first, and shows how far it is", async () => {
 		let finish = (_: Response) => {};
+		let inviteTheRest = () => {};
 		const { calls } = serve({
 			chart: (dryRun) =>
 				dryRun
@@ -515,13 +516,12 @@ describe("the import", () => {
 			invitations: (dryRun, request) =>
 				dryRun
 					? { toInvite: 130 }
-					: later(
-							json(200, {
-								toInvite: [30, 0][request],
-								invited: [100, 30][request],
-								errors: [],
+					: request === 0
+						? later(json(200, { toInvite: 30, invited: 100, errors: [] }))
+						: new Promise<Response>((resolve) => {
+								inviteTheRest = () =>
+									resolve(json(200, { toInvite: 0, invited: 30, errors: [] }));
 							}),
-						),
 		});
 		await open();
 		await check("people");
@@ -540,6 +540,10 @@ describe("the import", () => {
 		screen.getByText(invited(0));
 		await screen.findByText(invited(100));
 		expect(bar.value).toBe(100);
+		await waitFor(() =>
+			expect(calls.filter((call) => call === "invitations")).toHaveLength(2),
+		);
+		inviteTheRest();
 		await screen.findByText(fr.import_saving);
 		expect(bar.value).toBe(130);
 

@@ -438,7 +438,7 @@ public sealed class RoleAssignmentsTests(RolesDatabase roles) : IClassFixture<Ro
         Assert.Equal([third.Value], Ids(await GetOkAsync(host, $"{RoleAssignments}?unitId={branch}&roleId={manager}&principalType=user&principalId={marie}")));
 
         // Names are read when listed: a rename shows.
-        await SendOkAsync(host, HttpMethod.Put, $"{Roles}/{auditor}", new { name = "Contrôle interne", description = "", permissions = new[] { AuditRead } });
+        await SendOkAsync(host, HttpMethod.Put, $"{Roles}/{auditor}", new { name = "Contrôle interne", description = "", permissions = new[] { AuditRead }, version = await RoleVersionAsync(host, auditor) });
         Assert.Equal("Contrôle interne", Items(await GetOkAsync(host, $"{RoleAssignments}?roleId={auditor}"))[0].GetProperty("role").GetProperty("name").GetString());
     }
 

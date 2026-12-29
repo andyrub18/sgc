@@ -78,12 +78,12 @@ internal static class ListRoles
         }
 
         // One more than the page, to know whether another page follows.
-        var rows = await roles.OrderBy(role => role.Name).ThenBy(role => role.Id).Take(pageSize + 1).ToListAsync(ct);
+        var rows = await roles.OrderBy(role => role.Name).ThenBy(role => role.Id).Take(pageSize + 1).WithVersions().ToListAsync(ct);
 
         var page = rows.Take(pageSize).ToList();
         var roleCatalog = catalog.ForRoles();
-        var nextCursor = rows.Count > pageSize ? Cursor(page[^1].Id, page[^1].Name) : null;
-        return TypedResults.Ok(new RolePage([.. page.Select(role => RoleResponse.From(role, roleCatalog))], nextCursor));
+        var nextCursor = rows.Count > pageSize ? Cursor(page[^1].Role.Id, page[^1].Role.Name) : null;
+        return TypedResults.Ok(new RolePage([.. page.Select(row => RoleResponse.From(row.Role, row.Version, roleCatalog))], nextCursor));
     }
 }
 

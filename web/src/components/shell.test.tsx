@@ -1,4 +1,5 @@
 import {
+	act,
 	cleanup,
 	fireEvent,
 	screen,
@@ -6,9 +7,10 @@ import {
 	within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type {
-	CurrentUser,
-	UpdatePreferencesRequest,
+import {
+	type CurrentUser,
+	sessionKeys,
+	type UpdatePreferencesRequest,
 } from "#/features/session/queries";
 import { nearBlack } from "#/lib/contrast";
 import { assignLocation } from "#/lib/navigate";
@@ -278,6 +280,37 @@ describe("a page the user may not open", () => {
 			.filter((route) => route.id.startsWith("/_main/"))
 			.map((route) => route.fullPath.replace(/\/$/, ""));
 		expect(pages.sort()).toEqual([...offered, ...Object.keys(guarded)].sort());
+	});
+
+	it("follows what the user may do, when someone else changes it while the app is open", async () => {
+		let permissions = ["audit.read"];
+		stubFetch(({ path }) =>
+			json(
+				200,
+				path === "/bff/user"
+					? { ...user, permissions }
+					: { items: [], nextCursor: null },
+			),
+		);
+		const { queryClient } = renderApp("/audit");
+		const opened = () => screen.findByText(fr.audit_empty);
+		const change = (next: string[]) => {
+			permissions = next;
+			// As the window does when it takes the focus back, a minute later.
+			return act(() =>
+				queryClient.refetchQueries({ queryKey: sessionKeys.user() }),
+			);
+		};
+		await shell();
+		await opened();
+
+		await change([]);
+		await denied();
+		expect(currentUrl()).toBe("/audit");
+
+		await change(["audit.read"]);
+		await opened();
+		expect(screen.queryByText(fr.forbidden_title)).toBeNull();
 	});
 
 	it("is also one that the API refuses", async () => {
