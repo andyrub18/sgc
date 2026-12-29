@@ -1,5 +1,5 @@
 import type { Permission } from "#/features/roles/permission-labels";
-import type { Role } from "#/features/roles/queries";
+import type { Role, RoleAssignment } from "#/features/roles/queries";
 
 /** The permission catalog, as `GET /permissions` answers: every permission, by name, those that every user holds included. */
 export const catalog: Permission[] = (
@@ -48,3 +48,38 @@ export const administrator = role(
 		isBuiltIn: true,
 	},
 );
+
+const starts = "2026-12-01T13:00:00Z";
+
+/** The role `name` given to someone for the whole organization, as `GET /role-assignments` answers it. `principal` says who, or which position. */
+export const roleAssignment = (
+	name: string,
+	{
+		principal,
+		...rest
+	}: Partial<Omit<RoleAssignment, "principal">> & {
+		principal?: Partial<RoleAssignment["principal"]>;
+	} = {},
+): RoleAssignment => {
+	const who: RoleAssignment["principal"] = {
+		type: "user",
+		id: "marie",
+		name: "Marie Joseph",
+		code: null,
+		unit: null,
+		isInactive: false,
+		...principal,
+	};
+	return {
+		id: `${name} ${who.id}`,
+		role: { id: name.toLowerCase().replaceAll(" ", "-"), name },
+		principal: who,
+		unit: null,
+		includeSubUnits: false,
+		validFrom: starts,
+		validTo: null,
+		state: "current",
+		ineffectivePermissions: [],
+		...rest,
+	};
+};

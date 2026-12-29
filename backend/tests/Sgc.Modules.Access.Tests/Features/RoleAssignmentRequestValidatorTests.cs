@@ -99,7 +99,7 @@ public sealed class RoleAssignmentRequestValidatorTests
     private static Dictionary<string, string> ValidateList(string? type, Guid? id, int? pageSize = null, string? cursor = null)
     {
         var errors = new ValidationErrors();
-        new ListRoleAssignmentsRequestValidator().Validate(new ListRoleAssignmentsRequest(null, type, id, null, pageSize, cursor), errors);
+        new ListRoleAssignmentsRequestValidator().Validate(new ListRoleAssignmentsRequest(null, type, id, null, null, pageSize, cursor), errors);
         return errors.Codes.ToDictionary();
     }
 }

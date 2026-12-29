@@ -1,13 +1,12 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
 import { Pencil, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { lazy, useState } from "react";
 import Button from "#/components/Button";
-import ConfirmDialog from "#/components/ConfirmDialog";
+import { LazyDialog } from "#/components/LazyDialog";
 import { m } from "#/paraglide/messages";
-import { useDeleteRole } from "./changes";
-import { type Role, roleKeys } from "./queries";
+import type { Role } from "./queries";
 import { RoleEditor } from "./RoleEditor";
+
+const DeleteRole = lazy(() => import("./DeleteRole"));
 
 /** Changes the role, or deletes it. The administrator role is always there: it has no Delete button. */
 export function RoleActions({ role }: { role: Role }) {
@@ -48,32 +47,20 @@ export function RoleActions({ role }: { role: Role }) {
 				/>
 			)}
 			{open?.action === "delete" && (
-				<DeleteRole role={open.role} onClose={close} />
+				<LazyDialog
+					title={deleteTitle(open.role)}
+					onClose={close}
+					height="h-24"
+				>
+					<DeleteRole
+						title={deleteTitle(open.role)}
+						role={open.role}
+						onClose={close}
+					/>
+				</LazyDialog>
 			)}
 		</div>
 	);
 }
 
-function DeleteRole({ role, onClose }: { role: Role; onClose: () => void }) {
-	const queryClient = useQueryClient();
-	const navigate = useNavigate();
-	const remove = useDeleteRole(role.id);
-	const leave = async () => {
-		// In the place of the role's page, which has nothing to show any more.
-		await navigate({ to: "/roles", replace: true });
-		// Or an older entry of the browser's history would still show the role, from memory.
-		queryClient.removeQueries({ queryKey: roleKeys.details(role.id) });
-	};
-	return (
-		<ConfirmDialog
-			title={m.roles_deleteTitle({ name: role.name })}
-			text={m.roles_deleteText()}
-			submitLabel={m.c_delete()}
-			onConfirm={() =>
-				remove.mutateAsync(undefined, { onSuccess: () => void leave() })
-			}
-			error={remove.error}
-			onClose={onClose}
-		/>
-	);
-}
+const deleteTitle = ({ name }: Role) => m.roles_deleteTitle({ name });

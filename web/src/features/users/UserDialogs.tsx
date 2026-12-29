@@ -5,19 +5,29 @@ import { useDeactivateUser, useReactivateUser } from "./changes";
 import type { User } from "./queries";
 
 type UserDialogProps = {
+	title: string;
 	/** The user as they were when the dialog opened. */
 	user: User;
 	onClose: () => void;
 	onDone: () => void;
 };
 
+/** Deactivates a user, or reactivates one who is deactivated. It loads when it opens: most visits only read the page. */
+export default function StatusDialog(props: UserDialogProps) {
+	return props.user.status === "deactivated" ? (
+		<ReactivateUser {...props} />
+	) : (
+		<DeactivateUser {...props} />
+	);
+}
+
 /** Deactivates a user, or withdraws the invitation of one who never signed in. It lists the positions that stay theirs. */
-export function DeactivateUser({ user, onClose, onDone }: UserDialogProps) {
+function DeactivateUser({ title, user, onClose, onDone }: UserDialogProps) {
 	const deactivate = useDeactivateUser(user.id);
-	const { displayName, status, positions } = user;
+	const { status, positions } = user;
 	return (
 		<ConfirmDialog
-			title={m.users_deactivateTitle({ name: displayName })}
+			title={title}
 			text={
 				status === "invited"
 					? m.users_deactivateInvited()
@@ -51,11 +61,11 @@ export function DeactivateUser({ user, onClose, onDone }: UserDialogProps) {
 }
 
 /** Lets a deactivated user sign in again. */
-export function ReactivateUser({ user, onClose, onDone }: UserDialogProps) {
+function ReactivateUser({ title, user, onClose, onDone }: UserDialogProps) {
 	const reactivate = useReactivateUser(user.id);
 	return (
 		<ConfirmDialog
-			title={m.users_reactivateTitle({ name: user.displayName })}
+			title={title}
 			text={
 				user.lastSignedInAt === null
 					? m.users_reactivateInvited()

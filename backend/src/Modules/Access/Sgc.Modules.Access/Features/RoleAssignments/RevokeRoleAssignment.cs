@@ -59,7 +59,7 @@ internal static class RevokeRoleAssignment
         }
 
         var (assignment, role, principal, unit, _, isLastAdmin) = existing;
-        if (assignment.Revoke(role, principal, unit, isLastAdmin, userId, now).Error is { } error)
+        if (assignment.Revoke(role, principal.ToReference(), unit, isLastAdmin, userId, now).Error is { } error)
         {
             return error.ToProblem();
         }

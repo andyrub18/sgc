@@ -935,7 +935,24 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
 - [ ] **E10 Role assignments.** On a role, a user and a position: the assign dialog and revoke.
   The dialog takes a user or a position, the tenant or a unit with or without its sub-units, and the dates.
   - On a unit scope, it names the role's Tenant-reach permissions that will give nothing there (C4).
+  - Changing or removing an assignment's end too, as the API allows (project owner, 2026-12-29): without it, a role given until a date is extended
+    by revoking it and giving it again.
   - **Done when:** the last-admin refusal shows its message, and step 4 of the exit demo works by hand, and so does the revoke of step 10.
+
+  *In two pull requests: the pages that read, then the actions. Decisions of the project owner (2026-12-29) for the second: nothing is chosen at first
+  for where the role counts, so that nobody gives it on the whole organization by accident; from a position, "one unit" suggests the position's own,
+  with its sub-units; and the administrator role isn't offered on a unit, with a sentence that says why. The first:
+  - **A role's page says who has it:** the people and the positions, those that will have it later too, each with where the role counts and its dates,
+    50 at a time, the latest first. The past ones show on demand. A position shows as itself, with its unit and a link to its holders, and not their names
+    (project owner, 2026-12-29). A deactivated person and an archived position say so, since they keep the role.
+  - **A position's panel lists its roles,** for whoever may read them. An archived position's don't show: nobody holds it.
+  - **On a unit, each list names the role's permissions that give nothing there** (ADR-0028), a user's page included. All four of the Auditor's are such.
+  - **The API** tells the assignments that have ended from the others (`GET /role-assignments?ended=`), and says each position's unit
+    and whether the person is deactivated or the position archived.
+  - **Room on the pages:** the confirmations of a user's page and of a role's now load when they open, and the dates no longer bring the date field's code.
+    A user's page went from 149 to 148 KB, its new texts included.
+  - Checked on a stack made for it: a role given to 57 people and positions, read by an administrator and by an Auditor; one revoked, one withdrawn before it started;
+    someone deactivated from their page, and a position archived, which the role's page then says.*
 - [ ] **E11 The audit log names the new actions.** `actionLabels` covers §3's actions, and the detail view shows their before and after.
   - **Done when:** no action raised by this phase shows as a code.
 - [ ] **E12 (stretch) The explainer.** From a user's page: choose a permission and a unit, and read which role assignments give it (C8).
@@ -980,7 +997,7 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
 | Inviting several hundred people is slow or stops halfway: one Keycloak call each | The dry run comes first, and a commit can be sent again (D7). 500 people take 20 seconds on a developer's machine: measure on the pilot's Keycloak |
 | A large import raises thousands of audit facts at once | 5,000 rows per file at most (B7). Measure the audit log catching up; if it lags, an ADR decides on a batched fact |
 | A CSV saved by Excel in French: semicolons, Windows-1252 | The reader finds the separator. A file that isn't UTF-8 is refused with the fix in the message. Templates to download (B7, E7) |
-| The dashboard's JavaScript is at 128 KB of 150 KB, and grows with the shell. A user's page and the import are at 149 KB (E9), and E10 adds to the first | New pages load on demand, each under the budget, a form with its dialog (E3), and the API's error messages after the page (Follow-ups) |
+| The dashboard's JavaScript is at 128 KB of 150 KB, and grows with the shell. The import is at 149 KB, and a user's page at 148 KB, before E10's dialogs | New pages load on demand, each under the budget, a form with its dialog (E3), a confirmation too where the page is near its limit (E10), and the API's error messages after the page (Follow-ups) |
 | Unreviewed Haitian Creole, in the first email an invitee reads | Each pull request lists it. Open question 2 |
 | Scope creep into documents, groups and notifications | The Out list in §2. Ideas go to Follow-ups |
 

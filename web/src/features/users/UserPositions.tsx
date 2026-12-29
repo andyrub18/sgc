@@ -5,7 +5,7 @@ import Disclosure from "#/components/Disclosure";
 import ErrorNotice from "#/components/ErrorNotice";
 import { rowLink } from "#/components/row-link";
 import Skeleton from "#/components/Skeleton";
-import { assignmentDates } from "#/features/organization/assignments";
+import { assignmentDates } from "#/features/organization/assignment-dates";
 import {
 	type UserAssignment,
 	userAssignmentsQuery,

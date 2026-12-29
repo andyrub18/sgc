@@ -1,10 +1,11 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { UserCheck, UserX } from "lucide-react";
-import { useState } from "react";
+import { lazy, useState } from "react";
 import Avatar from "#/components/Avatar";
 import { BackLink } from "#/components/BackLink";
 import Button from "#/components/Button";
 import { ItemTitle } from "#/components/ItemTitle";
+import { LazyDialog } from "#/components/LazyDialog";
 import { can, permissions } from "#/features/session/permissions";
 import { useSignedInUser } from "#/features/session/use-signed-in-user";
 import { formatDateTime } from "#/lib/format";
@@ -13,10 +14,11 @@ import { m } from "#/paraglide/messages";
 import { getLocale } from "#/paraglide/runtime";
 import { type Invitation, type User, userQuery } from "./queries";
 import { ResendInvitation } from "./ResendInvitation";
-import { DeactivateUser, ReactivateUser } from "./UserDialogs";
 import { UserPositions } from "./UserPositions";
 import { UserRoles } from "./UserRoles";
 import { UserStatus } from "./UserStatus";
+
+const StatusDialog = lazy(() => import("./UserDialogs"));
 
 /** A user: their status and what an administrator can do about it, their positions, and their roles for whoever may read those. */
 export function UserDetails({ userId }: { userId: string }) {
@@ -88,8 +90,6 @@ function Actions({ user }: { user: User }) {
 	const [changing, setChanging] = useState<User | null>(null);
 	const close = () => setChanging(null);
 	const deactivated = user.status === "deactivated";
-	const Dialog =
-		changing?.status === "deactivated" ? ReactivateUser : DeactivateUser;
 	return (
 		<div className="mt-4 flex flex-wrap items-start gap-2">
 			{user.status === "invited" && <ResendInvitation user={user} />}
@@ -108,10 +108,24 @@ function Actions({ user }: { user: User }) {
 			>
 				{deactivated ? m.users_reactivate() : m.users_deactivate()}
 			</Button>
-			{changing && <Dialog user={changing} onClose={close} onDone={close} />}
+			{changing && (
+				<LazyDialog title={statusTitle(changing)} onClose={close} height="h-24">
+					<StatusDialog
+						title={statusTitle(changing)}
+						user={changing}
+						onClose={close}
+						onDone={close}
+					/>
+				</LazyDialog>
+			)}
 		</div>
 	);
 }
+
+const statusTitle = ({ status, displayName: name }: User) =>
+	status === "deactivated"
+		? m.users_reactivateTitle({ name })
+		: m.users_deactivateTitle({ name });
 
 /**
  * Where an invitation's email stands: sent, never "received", which SGC can't know. `null` for one asked for before SGC kept the dates:

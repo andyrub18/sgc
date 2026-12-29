@@ -148,3 +148,16 @@ export function permissionGroups(
 			}),
 	}));
 }
+
+/** The labels of permissions given by their names, in the order of the table above. A name that this page doesn't know yet comes last, as it is. */
+export function permissionLabels(names: readonly string[]): string[] {
+	const labels = new Map(
+		Object.values(modules).flatMap(({ permissions }) =>
+			Object.entries(permissions),
+		),
+	);
+	return [
+		...labelledPermissions.filter((name) => names.includes(name)),
+		...names.filter((name) => !labels.has(name)),
+	].map((name) => labels.get(name)?.label() ?? name);
+}

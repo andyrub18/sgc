@@ -14,7 +14,12 @@ namespace Sgc.Modules.Access.Features.RoleAssignments;
 /// assignment that counts (ADR-0028). Load it under the roles lock.
 /// </summary>
 internal sealed record ExistingRoleAssignment(
-    RoleAssignment Assignment, Role Role, PrincipalReference Principal, OrgUnitReference? Unit, IReadOnlyList<RoleAssignment> SameGrants, bool IsLastAdmin)
+    RoleAssignment Assignment,
+    Role Role,
+    RoleAssignmentPrincipal Principal,
+    OrgUnitReference? Unit,
+    IReadOnlyList<RoleAssignment> SameGrants,
+    bool IsLastAdmin)
 {
     /// <summary>The tenant's role assignment <paramref name="id"/>, or <see langword="null"/> when the tenant has none.</summary>
     /// <param name="db">The module's context, inside the roles lock.</param>
@@ -42,7 +47,7 @@ internal sealed record ExistingRoleAssignment(
         var role = await db.Roles.SingleAsync(candidate => candidate.Id == assignment.RoleId, ct);
         var names = await RoleAssignmentNames.ReadAsync([assignment], identity, organization, ct);
         var principal = names.Principal(assignment);
-        var sameGrants = await db.SameGrantsAsync(role.Id, principal, assignment.UnitId, assignment.IncludeSubUnits, ct);
+        var sameGrants = await db.SameGrantsAsync(role.Id, principal.ToReference(), assignment.UnitId, assignment.IncludeSubUnits, ct);
 
         // Only Tenant Admin's assignments can count, so the others skip the queries.
         var isLastAdmin = role.IsBuiltIn && await db.CountingAdminAssignmentsAsync(identity, now, ct) is [var only] && only.Id == assignment.Id;

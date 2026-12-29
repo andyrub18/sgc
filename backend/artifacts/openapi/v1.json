@@ -2919,6 +2919,13 @@
             }
           },
           {
+            "name": "ended",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "pageSize",
             "in": "query",
             "schema": {
@@ -5170,33 +5177,6 @@
           }
         }
       },
-      "PrincipalReference": {
-        "required": [
-          "type",
-          "id",
-          "name",
-          "code"
-        ],
-        "type": "object",
-        "properties": {
-          "type": {
-            "$ref": "#/components/schemas/PrincipalType"
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "code": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
       "PrincipalType": {
         "enum": [
           "user",
@@ -5271,6 +5251,48 @@
           }
         }
       },
+      "RoleAssignmentPrincipal": {
+        "required": [
+          "type",
+          "id",
+          "name",
+          "code",
+          "unit",
+          "isInactive"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/PrincipalType"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unit": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrgUnitReference"
+              }
+            ]
+          },
+          "isInactive": {
+            "type": "boolean"
+          }
+        }
+      },
       "RoleAssignmentResponse": {
         "required": [
           "id",
@@ -5292,7 +5314,7 @@
             "$ref": "#/components/schemas/RoleReference"
           },
           "principal": {
-            "$ref": "#/components/schemas/PrincipalReference"
+            "$ref": "#/components/schemas/RoleAssignmentPrincipal"
           },
           "unit": {
             "oneOf": [

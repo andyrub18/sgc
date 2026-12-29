@@ -10,7 +10,14 @@ const assignment = (
 ): RoleAssignment => ({
 	id: `${name} ${state}`,
 	role: { id: name, name },
-	principal: { type: "user", id: "u", name: "Marie Joseph", code: null },
+	principal: {
+		type: "user",
+		id: "u",
+		name: "Marie Joseph",
+		code: null,
+		unit: null,
+		isInactive: false,
+	},
 	unit: null,
 	includeSubUnits: false,
 	validFrom: "2026-12-01T13:00:00Z",

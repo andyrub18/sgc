@@ -67,7 +67,14 @@ const role = (
 ): RoleAssignment => ({
 	id: `assignment-${name}`,
 	role: { id: `role-${name}`, name },
-	principal: { type: principal, id: "x", name: "x", code: null },
+	principal: {
+		type: principal,
+		id: "x",
+		name: "x",
+		code: null,
+		unit: null,
+		isInactive: false,
+	},
 	unit: null,
 	includeSubUnits: false,
 	validFrom: start,
@@ -608,6 +615,7 @@ describe("a user's roles", () => {
 			role("Responsable d'agence", "position", {
 				unit: pv,
 				includeSubUnits: true,
+				ineffectivePermissions: ["audit.read"],
 			}),
 		],
 	};
@@ -616,6 +624,11 @@ describe("a user's roles", () => {
 		serve({ roles: (of) => list(byPrincipal[of] ?? []) });
 		await open();
 		await roles().findByText("Responsable d'agence");
+		const noEffect = fr.roles_noEffect.replace(
+			"{permissions}",
+			fr.permission_audit_read,
+		);
+		await roles().findByText(noEffect);
 
 		const [own, given, soon] = roles().getAllByRole("listitem");
 		expect(texts(own)).toEqual([
@@ -629,6 +642,7 @@ describe("a user's roles", () => {
 		expect(texts(given)).toEqual([
 			"Responsable d'agence",
 			fr.roles_inUnitAndBelow.replace("{unit}", pv.name),
+			noEffect,
 			fr.roles_toPosition.replace("{position}", director.title),
 			fr.organization_since.replace("{start}", at(start)),
 		]);

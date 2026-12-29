@@ -18,7 +18,7 @@ namespace Sgc.Modules.Access.Features.RoleAssignments;
 
 /// <summary>
 /// <c>GET /api/v1/access/role-assignments</c>: the request's tenant's role assignments, current, future and past, the latest start first,
-/// a page at a time, filtered by role, principal or unit (Phase 1 task C4). One revoked before it started isn't listed: it never gave the role.
+/// a page at a time, filtered by role, principal, unit or whether they have ended (Phase 1 tasks C4 and E10). One revoked before it started isn't listed: it never gave the role.
 /// </summary>
 /// <remarks>
 /// Keyset paging, as every list of SGC (<c>.claude/rules/backend.md</c>, Lists): sorted by start, then id, both descending, and every filter in SQL.
@@ -105,6 +105,15 @@ internal static class ListRoleAssignments
             assignments = assignments.Where(assignment => assignment.UnitId == unitId);
         }
 
+        // As RoleAssignment.StateAt tells the past ones, at the same instant as the answer's states.
+        var now = clock.GetUtcNow();
+        if (request.Ended is { } ended)
+        {
+            assignments = ended
+                ? assignments.Where(assignment => assignment.ValidTo <= now)
+                : assignments.Where(assignment => assignment.ValidTo == null || assignment.ValidTo > now);
+        }
+
         if (request.Cursor is { } cursor)
         {
             // A row comparison, as ORDER BY sorts: (start, id) before the cursor's.
@@ -122,7 +131,6 @@ internal static class ListRoleAssignments
 
         var page = rows.Take(pageSize).ToList();
         var names = await RoleAssignmentNames.ReadAsync([.. page.Select(row => row.Assignment)], identity, organization, ct);
-        var now = clock.GetUtcNow();
         var nextCursor = rows.Count > pageSize ? Cursor(page[^1].Assignment.ValidFrom, page[^1].Assignment.Id) : null;
         return TypedResults.Ok(new RoleAssignmentPage(
             [.. page.Select(row => RoleAssignmentResponse.From(
@@ -136,6 +144,9 @@ internal static class ListRoleAssignments
 /// <param name="PrincipalType">With <paramref name="PrincipalId"/>, only those made directly to this principal: <c>user</c> or <c>position</c>.</param>
 /// <param name="PrincipalId">With <paramref name="PrincipalType"/>, the user's id or the position's.</param>
 /// <param name="UnitId">Only those made on this org unit, with or without its sub-units.</param>
+/// <param name="Ended">
+/// Only those that have ended, with <see langword="true"/>, or only those that haven't, the future ones included, with <see langword="false"/>.
+/// </param>
 /// <param name="PageSize">How many assignments a page holds, from 1 to 100: 50 when it isn't given.</param>
 /// <param name="Cursor">The previous page's <c>nextCursor</c>, to read the page after it; the first page without it. Opaque to clients.</param>
 internal sealed record ListRoleAssignmentsRequest(
@@ -143,6 +154,7 @@ internal sealed record ListRoleAssignmentsRequest(
     [FromQuery(Name = "principalType")] string? PrincipalType,
     [FromQuery(Name = "principalId")] Guid? PrincipalId,
     [FromQuery(Name = "unitId")] OrgUnitId? UnitId,
+    [FromQuery(Name = "ended")] bool? Ended,
     [FromQuery(Name = "pageSize")] int? PageSize,
     [FromQuery(Name = "cursor")] string? Cursor);
 

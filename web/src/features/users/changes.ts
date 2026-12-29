@@ -9,6 +9,7 @@ import {
 	positionQuery,
 	unitsQuery,
 } from "#/features/organization/queries";
+import { roleKeys } from "#/features/roles/queries";
 import { userKeys } from "./queries";
 
 // What an administrator does to users. Apart from the queries, which pages without any of this load too, for their keys.
@@ -87,7 +88,7 @@ export const useResendInvitation = (id: string) =>
 		[userKeys.all],
 	);
 
-// The org chart says which of its holders are deactivated.
+// The org chart says which of its holders are deactivated, and so does the page of a role.
 
 /** Ends a user's sessions and keeps them out, or withdraws their invitation (`POST /api/v1/users/{id}/deactivate`). Their positions and roles stay. */
 export const useDeactivateUser = (id: string) =>
@@ -96,7 +97,7 @@ export const useDeactivateUser = (id: string) =>
 			unwrap(
 				api.POST("/api/v1/users/{id}/deactivate", { params: { path: { id } } }),
 			),
-		[userKeys.all, organizationKeys.all],
+		[userKeys.all, organizationKeys.all, roleKeys.holders()],
 	);
 
 /** Lets a deactivated user sign in again (`POST /api/v1/users/{id}/reactivate`): invited again, if they never did. */
@@ -106,5 +107,5 @@ export const useReactivateUser = (id: string) =>
 			unwrap(
 				api.POST("/api/v1/users/{id}/reactivate", { params: { path: { id } } }),
 			),
-		[userKeys.all, organizationKeys.all],
+		[userKeys.all, organizationKeys.all, roleKeys.holders()],
 	);

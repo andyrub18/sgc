@@ -3,7 +3,7 @@ import Badge from "#/components/Badge";
 import Button from "#/components/Button";
 import { initials } from "#/lib/initials";
 import { m } from "#/paraglide/messages";
-import { assignmentDates } from "./assignments";
+import { assignmentDates } from "./assignment-dates";
 import type { PositionHolder } from "./queries";
 
 type HolderProps = {

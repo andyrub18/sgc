@@ -1,5 +1,6 @@
 import { api, unwrap } from "#/api/client";
 import { useChange } from "#/api/use-change";
+import { roleKeys } from "#/features/roles/queries";
 import { sessionKeys } from "#/features/session/queries";
 import {
 	type AssignmentFields,
@@ -96,7 +97,7 @@ export const useArchivePosition = (id: string) =>
 					params: { path: { id } },
 				}),
 			),
-		[organizationKeys.all],
+		[organizationKeys.all, roleKeys.holders()],
 	);
 
 /** Makes one of the unit's positions its head, or leaves it without one with `null` (`PUT /api/v1/organization/units/{id}/head`). */

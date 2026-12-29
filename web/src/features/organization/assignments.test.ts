@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { incompleteDateTime } from "#/lib/date-time-input";
 import { formatDateTime } from "#/lib/format";
-import { assignmentDates, primariesDuring } from "./assignments";
+import { assignmentDates } from "./assignment-dates";
+import { primariesDuring } from "./assignments";
 import type { UserAssignment } from "./queries";
 
 const assignment = (

@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { api, unwrap } from "#/api/client";
 import type { components } from "#/api/schema";
 
@@ -14,6 +14,9 @@ export const roleKeys = {
 	details: (id: string) => [...roleKeys.all, "details", id] as const,
 	catalog: () => [...roleKeys.all, "catalog"] as const,
 	of: (type: PrincipalType, id: string) => [...roleKeys.all, type, id] as const,
+	holders: () => [...roleKeys.all, "holders"] as const,
+	holdersOf: (id: string, ended: boolean) =>
+		[...roleKeys.holders(), id, { ended }] as const,
 };
 
 /**
@@ -84,3 +87,22 @@ export const positionRolesQuery = (positionId: string) =>
 
 /** The roles assigned to a user themselves. They also get those of the positions they hold. */
 export const userRolesQuery = (userId: string) => rolesOf("user", userId);
+
+/**
+ * The assignments of a role to users and positions, the latest start first, 50 at a time (`GET /api/v1/access/role-assignments`):
+ * those that have `ended`, or the others, the future ones included. The server tells them apart, by its clock.
+ */
+export const roleHoldersQuery = (roleId: string, ended: boolean) =>
+	infiniteQueryOptions({
+		queryKey: roleKeys.holdersOf(roleId, ended),
+		queryFn: ({ pageParam, signal }) =>
+			unwrap(
+				api.GET("/api/v1/access/role-assignments", {
+					params: { query: { roleId, ended, cursor: pageParam } },
+					signal,
+				}),
+			),
+		initialPageParam: undefined as string | undefined,
+		getNextPageParam: ({ nextCursor }) => nextCursor ?? undefined,
+		staleTime: 10_000,
+	});

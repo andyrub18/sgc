@@ -22,6 +22,7 @@ import {
 } from "#/test/dialog";
 import { json, problem, type SentRequest, stubFetch } from "#/test/fetch";
 import { signedIn, unit } from "#/test/org-chart";
+import { roleAssignment } from "#/test/roles";
 import fr from "../../../messages/fr.json";
 import type { OrgPosition, OrgUnit, PositionHolder } from "./queries";
 
@@ -102,6 +103,8 @@ type Served = {
 	refuse?: () => Response | undefined;
 	/** The answer to a position's details, instead of them. */
 	details?: () => Response | undefined | Promise<Response | undefined>;
+	/** The answer to a position's roles, which the user may then read. */
+	roles?: () => Response;
 };
 
 /** The API with the org chart in memory: a change shows in the next answers. */
@@ -110,6 +113,7 @@ function serve({
 	heads: initialHeads = { pv: "pv-dir" },
 	refuse = () => undefined,
 	details = () => undefined,
+	roles,
 }: Served = {}) {
 	let stored = positions;
 	const heads: Record<string, string | null> = { ...initialHeads };
@@ -176,7 +180,12 @@ function serve({
 	}
 	const sent = stubFetch(async (request) => {
 		const { method, path } = request;
-		if (path === "/bff/user") return json(200, signedIn());
+		if (path === "/bff/user") {
+			return json(200, signedIn(roles && ["access.roles.read"]));
+		}
+		if (path.startsWith("/api/v1/access/role-assignments") && roles) {
+			return roles();
+		}
 		if (method !== "GET") return change(request);
 		const [, kind, id] =
 			/organization\/(units|positions)(?:\/([^/?]+))?/.exec(path) ?? [];
@@ -505,6 +514,95 @@ describe("a position", () => {
 
 		await title("Caissier");
 		expect(screen.queryByRole("alert")).toBeNull();
+	});
+});
+
+describe("a position's roles", () => {
+	const branch = { id: "pv", code: "PV", name: "Agence de Pétion-Ville" };
+	const principal = { type: "position", id: "pv-dir" } as const;
+	const given = [
+		roleAssignment("Lecteur", { principal, state: "future", validFrom: end }),
+		roleAssignment("Responsable d'agence", {
+			principal,
+			unit: branch,
+			includeSubUnits: true,
+			ineffectivePermissions: ["identity.users.read"],
+		}),
+		roleAssignment("Auditeur", { principal, state: "past", validTo: end }),
+	];
+	const list = (items: unknown[]) => json(200, { items, nextCursor: null });
+	const section = async () =>
+		within(await screen.findByRole("region", { name: fr.nav_roles }));
+
+	it("show with where each counts, what it doesn't give there and its dates", async () => {
+		const { reads } = serve({ roles: () => list(given) });
+		renderApp(director);
+		await title("Directrice d'agence");
+		const roles = await section();
+		const noEffect = fr.roles_noEffect.replace(
+			"{permissions}",
+			fr.permission_identity_users_read,
+		);
+		await roles.findByText(noEffect);
+
+		expect(items(fr.nav_roles)).toEqual([
+			`Responsable d'agence${branch.name} et ses sous-unités${noEffect}Depuis le ${at(start)}`,
+			`Lecteur${fr.organization_upcoming}${fr.roles_everywhere}À partir du ${at(end)}`,
+		]);
+		expect(link("Lecteur").getAttribute("href")).toBe("/roles/lecteur");
+		const past = roles.getByText("Auditeur").closest("details");
+		expect(past?.open).toBe(false);
+		expect(past?.querySelector("summary")?.textContent).toBe(
+			fr.users_pastRoles.replace("{count}", "1"),
+		);
+		expect(reads().filter((path) => path.startsWith("/api/v1/access"))).toEqual(
+			[
+				"/api/v1/access/role-assignments?principalType=position&principalId=pv-dir&pageSize=100",
+			],
+		);
+	});
+
+	it("say when there's none", async () => {
+		serve({ roles: () => list([]) });
+		renderApp(cashier);
+		await title("Caissier");
+
+		(await section()).getByText(fr.organization_noRoles);
+	});
+
+	it("say why they're missing, and are asked for again", async () => {
+		let down = true;
+		serve({
+			roles: () => (down ? problem(400, "http.bad_request") : list(given)),
+		});
+		renderApp(director);
+		await title("Directrice d'agence");
+		const roles = await section();
+		await roles.findByText(fr.err_http_bad_request);
+		expect(roles.queryByText(fr.organization_noRoles)).toBeNull();
+
+		down = false;
+		fireEvent.click(roles.getByRole("button", { name: fr.c_retry }));
+		await roles.findByText("Lecteur");
+	});
+
+	it("aren't asked for, nor shown, without the permission", async () => {
+		const { reads } = serve();
+		renderApp(director);
+		await title("Directrice d'agence");
+
+		expect(screen.queryByRole("region", { name: fr.nav_roles })).toBeNull();
+		expect(reads().filter((path) => path.startsWith("/api/v1/access"))).toEqual(
+			[],
+		);
+	});
+
+	it("don't show for an archived position, which gives them to nobody", async () => {
+		serve({ roles: () => list(given) });
+		renderApp(`${petionVille}&position=pv-old`);
+		await title("Archiviste");
+
+		expect(screen.queryByRole("region", { name: fr.nav_roles })).toBeNull();
 	});
 });
 

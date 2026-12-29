@@ -16,7 +16,8 @@ import { formatDateTime } from "#/lib/format";
 import { m } from "#/paraglide/messages";
 import { getLocale } from "#/paraglide/runtime";
 import type { DialogProps } from "./actions";
-import { assignmentDates, primariesDuring } from "./assignments";
+import { assignmentDates } from "./assignment-dates";
+import { primariesDuring } from "./assignments";
 import { useEndAssignment, useStartAssignment } from "./changes";
 import {
 	type AssignmentFields,
@@ -182,7 +183,7 @@ export function Assign({
 						/>
 					)}
 				</form.Subscribe>
-				<PositionRoles positionId={position.id} />
+				<RolesGiven positionId={position.id} />
 			</DialogForm>
 		</Modal>
 	);
@@ -268,7 +269,7 @@ function PrimaryHeld({
 }
 
 /** What the position gives its holders: roles, whose names show to whoever may read them. */
-function PositionRoles({ positionId }: { positionId: string }) {
+function RolesGiven({ positionId }: { positionId: string }) {
 	const { data } = useQuery({
 		...positionRolesQuery(positionId),
 		enabled: can(useSignedInUser(), permissions.rolesRead),
