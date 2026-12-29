@@ -135,7 +135,7 @@ public sealed class RoleTests
     {
         var role = Fresh(Created("Auditeur", "Lit", [Read]));
 
-        var changed = role.Change(" Gestionnaire ", " Gère les rôles ", [Read, Manage, Manage], _catalog, nameTaken: false, _admin, _at);
+        var changed = role.Change(" Gestionnaire ", " Gère les rôles ", [Read, Manage, Manage], _catalog, stale: false, nameTaken: false, _admin, _at);
 
         Assert.True(changed.IsSuccess);
         Assert.Equal(("Gestionnaire", "Gère les rôles"), (role.Name, role.Description));
@@ -153,7 +153,7 @@ public sealed class RoleTests
     {
         var role = Fresh(Created("Auditeur", "", [Read, Manage]));
 
-        Assert.True(role.Change("Auditeur", "", [], _catalog, nameTaken: false, _admin, _at).IsSuccess);
+        Assert.True(role.Change("Auditeur", "", [], _catalog, stale: false, nameTaken: false, _admin, _at).IsSuccess);
 
         Assert.Empty(role.Permissions);
         var fact = Assert.IsType<RoleChanged>(Assert.Single(Events(role)));
@@ -167,7 +167,7 @@ public sealed class RoleTests
         var role = Fresh(Created("Auditeur", "Lit", [Read, Manage]));
 
         // The handler's name check excludes the role itself, but a no-op never reaches it anyway.
-        var changed = role.Change(" Auditeur ", "Lit ", [Read, Manage, Read], _catalog, nameTaken: true, _admin, _at);
+        var changed = role.Change(" Auditeur ", "Lit ", [Read, Manage, Read], _catalog, stale: false, nameTaken: true, _admin, _at);
 
         Assert.True(changed.IsSuccess);
         Assert.Empty(Events(role));
@@ -178,7 +178,7 @@ public sealed class RoleTests
     {
         var role = Fresh(Created("Auditeur", "Lit", [Read]));
 
-        var changed = role.Change("Gestionnaire", "Lit", [Read, Manage], _catalog, nameTaken: true, _admin, _at);
+        var changed = role.Change("Gestionnaire", "Lit", [Read, Manage], _catalog, stale: false, nameTaken: true, _admin, _at);
 
         Assert.Equal(AccessErrors.RoleNameTaken, changed.Error);
         Assert.Equal(("Auditeur", "Lit"), (role.Name, role.Description));
@@ -187,11 +187,33 @@ public sealed class RoleTests
     }
 
     [Fact]
+    public void Change_OfARoleThatChangedSinceItWasRead_ReturnsConcurrentChange_WhateverTheName_AndChangesNothing()
+    {
+        var role = Fresh(Created("Auditeur", "Lit", [Read]));
+
+        Assert.Equal(AccessErrors.RoleChangedConcurrently, role.Change("Gestionnaire", "Lit", [Read], _catalog, stale: true, nameTaken: false, _admin, _at).Error);
+        Assert.Equal(AccessErrors.RoleChangedConcurrently, role.Change("Gestionnaire", "Lit", [Read], _catalog, stale: true, nameTaken: true, _admin, _at).Error);
+
+        Assert.Equal("Auditeur", role.Name);
+        Assert.Empty(Events(role));
+    }
+
+    [Fact]
+    public void Change_ToTheValuesTheRoleHas_Succeeds_EvenIfItChangedSinceItWasRead()
+    {
+        // The same request again, after the answer to the first was lost.
+        var role = Fresh(Created("Auditeur", "Lit", [Read]));
+
+        Assert.True(role.Change("Auditeur", "Lit", [Read], _catalog, stale: true, nameTaken: false, _admin, _at).IsSuccess);
+        Assert.Empty(Events(role));
+    }
+
+    [Fact]
     public void Change_OfTenantAdmin_RenamesIt_WhenTheRequestGivesThePermissionsItHolds()
     {
         var admin = Fresh(TenantAdmin());
 
-        var changed = admin.Change("Direction", "Toute la banque", [Read, Assign, Manage], _catalog, nameTaken: false, _admin, _at);
+        var changed = admin.Change("Direction", "Toute la banque", [Read, Assign, Manage], _catalog, stale: false, nameTaken: false, _admin, _at);
 
         Assert.True(changed.IsSuccess);
         Assert.Equal(("Direction", "Toute la banque"), (admin.Name, admin.Description));
@@ -206,8 +228,8 @@ public sealed class RoleTests
     {
         var admin = Fresh(TenantAdmin());
 
-        Assert.Equal(AccessErrors.RolePermissionsFixed, admin.Change("Direction", "Tout", [Read, Manage], _catalog, nameTaken: false, _admin, _at).Error);
-        Assert.Equal(AccessErrors.RolePermissionsFixed, admin.Change("Direction", "Tout", [], _catalog, nameTaken: false, _admin, _at).Error);
+        Assert.Equal(AccessErrors.RolePermissionsFixed, admin.Change("Direction", "Tout", [Read, Manage], _catalog, stale: false, nameTaken: false, _admin, _at).Error);
+        Assert.Equal(AccessErrors.RolePermissionsFixed, admin.Change("Direction", "Tout", [], _catalog, stale: false, nameTaken: false, _admin, _at).Error);
 
         Assert.Equal("Administrateur", admin.Name);
         Assert.Empty(Events(admin));
@@ -218,7 +240,7 @@ public sealed class RoleTests
     {
         var admin = Fresh(TenantAdmin());
 
-        Assert.Equal(AccessErrors.RolePermissionsFixed, admin.Change("Direction", "Tout", [Read], _catalog, nameTaken: true, _admin, _at).Error);
+        Assert.Equal(AccessErrors.RolePermissionsFixed, admin.Change("Direction", "Tout", [Read], _catalog, stale: false, nameTaken: true, _admin, _at).Error);
     }
 
     [Fact]
@@ -226,7 +248,7 @@ public sealed class RoleTests
     {
         var role = Created("Auditeur", "", [Read]);
 
-        Assert.Throws<ArgumentException>(() => role.Change("Auditeur", "", ["documents.read"], _catalog, nameTaken: false, _admin, _at));
+        Assert.Throws<ArgumentException>(() => role.Change("Auditeur", "", ["documents.read"], _catalog, stale: false, nameTaken: false, _admin, _at));
     }
 
     // Delete
@@ -293,7 +315,7 @@ public sealed class RoleTests
     {
         var copy = Fresh(RoleFromTemplate(Template("auditor", Read), "fr"));
 
-        Assert.True(copy.Change("Contrôle interne", "", [Read, Manage], _catalog, nameTaken: false, _admin, _at).IsSuccess);
+        Assert.True(copy.Change("Contrôle interne", "", [Read, Manage], _catalog, stale: false, nameTaken: false, _admin, _at).IsSuccess);
         Assert.Equal("auditor", copy.TemplateKey);
         Assert.True(copy.Delete(hasAssignments: false, _admin, _at).IsSuccess);
     }
@@ -303,7 +325,7 @@ public sealed class RoleTests
     {
         // The tenant renamed its copy, took Read away and gave it Manage; the template then gains Assign, and lists Manage too.
         var copy = RoleFromTemplate(Template("auditor", Read), "fr");
-        copy.Change("Contrôle interne", "Le nôtre", [Manage], _catalog, nameTaken: false, _admin, _at);
+        copy.Change("Contrôle interne", "Le nôtre", [Manage], _catalog, stale: false, nameTaken: false, _admin, _at);
         copy = Fresh(copy);
 
         Assert.True(copy.AddTemplatePermissions([Assign, Manage], _catalog, _at));

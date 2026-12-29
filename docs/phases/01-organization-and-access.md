@@ -901,7 +901,7 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
   - Checked on a stack made for it: steps 5 and 9, whose text now says where an ended session leads, and the deactivation of step 10. Also a position archived while the dialog was open,
     one that failed after the invitation and was given at the second try, with a single email; an invitation withdrawn, whose link stops working,
     then reactivated, whose same link works; and an email sent again from the list after the mail server was down.*
-- [ ] **E9 Roles.** The list and the editor. Permissions are grouped by module, each with a label, one line of description and its reach.
+- [x] **E9 Roles.** The list and the editor. Permissions are grouped by module, each with a label, one line of description and its reach.
   EveryUser permissions aren't offered. Tenant Admin is read-only, with a sentence that says why.
   - A permission's label and description are web messages, keyed by its name (§1).
   - **Done when:** a permission without a label in the three languages fails `typecheck` or a test, and not a user.
@@ -916,11 +916,22 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
   - **Managing roles and assigning them** each say that they amount to being an administrator (§6).
   - Checked on a stack made for it: the default roles and one of the bank's, read by an administrator in French and by an Auditor in Creole, against what the API answers.
 
-  Decided for the second (project owner, 2026-12-28):
+  The second, the actions. The first four are the project owner's decisions (2026-12-28):
   - **A role is created and changed in a dialog,** opened from the list and from its page: a page of its own would load the form up front and pass the 150 KB.
-  - **A permission that needs another to be of use** (managing users without seeing them) gets a note under it in the editor. Nothing is blocked nor ticked for the administrator.
+    A new role's page then opens.
+  - **A permission that needs another to be of use** gets a note under it while the other isn't ticked: managing users without seeing them, managing or assigning roles
+    without seeing them, and verifying the audit log without reading it. Nothing is blocked nor ticked for the administrator.
   - **The administrator role** keeps its permissions, and its name and description can still be changed, as the API allows (C2).
-  - **Two administrators who change the same role:** the API refuses the second save and asks to reload the role, instead of losing the first one's change.*
+  - **Two administrators who change the same role:** the API refuses the second save (409 `access.role.concurrent_change`), instead of losing the first one's change.
+    Each answer gives the role's `version` (Postgres's `xmin`), and a change gives back the one it started from. A field of the request, not `ETag` and `If-Match`:
+    the web app's client only passes on an answer's body. The same request sent again after a lost answer still succeeds, since it changes nothing.
+    A deletion takes no version.
+  - **Deleting** asks first, and says that only a role that was never assigned can be deleted. The API's refusal shows in the dialog.
+  - **A user who changes a role they hold** sees their menu and buttons follow at once. The shell now runs its pages' guards again whenever what the user may do changes,
+    whoever changed it: a page they may no longer open says so.
+  - Checked on a stack made for it: "Responsable d'agence" of step 4 of the exit demo; two administrators on the same role, whose changes both stay in the end;
+    an administrator who takes permissions from the role they hold, down to seeing the roles; the administrator role renamed; a role deleted,
+    and one refused because it had been assigned, even once revoked. The audit log has each accepted change once, and none of the refused ones.*
 - [ ] **E10 Role assignments.** On a role, a user and a position: the assign dialog and revoke.
   The dialog takes a user or a position, the tenant or a unit with or without its sub-units, and the dates.
   - On a unit scope, it names the role's Tenant-reach permissions that will give nothing there (C4).
@@ -969,7 +980,7 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
 | Inviting several hundred people is slow or stops halfway: one Keycloak call each | The dry run comes first, and a commit can be sent again (D7). 500 people take 20 seconds on a developer's machine: measure on the pilot's Keycloak |
 | A large import raises thousands of audit facts at once | 5,000 rows per file at most (B7). Measure the audit log catching up; if it lags, an ADR decides on a batched fact |
 | A CSV saved by Excel in French: semicolons, Windows-1252 | The reader finds the separator. A file that isn't UTF-8 is refused with the fix in the message. Templates to download (B7, E7) |
-| The dashboard's JavaScript is at 125 KB of 150 KB, and grows with the shell | New pages load on demand, each under the budget, a form with its dialog (E3), and the API's error messages after the page (Follow-ups) |
+| The dashboard's JavaScript is at 128 KB of 150 KB, and grows with the shell. A user's page and the import are at 149 KB (E9), and E10 adds to the first | New pages load on demand, each under the budget, a form with its dialog (E3), and the API's error messages after the page (Follow-ups) |
 | Unreviewed Haitian Creole, in the first email an invitee reads | Each pull request lists it. Open question 2 |
 | Scope creep into documents, groups and notifications | The Out list in §2. Ideas go to Follow-ups |
 

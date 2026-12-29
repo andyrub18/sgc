@@ -645,6 +645,7 @@ export interface components {
             name: string;
             description: string;
             permissions: string[];
+            version: string;
         };
         ChangeUnitRequest: {
             code: string;
@@ -1011,6 +1012,7 @@ export interface components {
             permissions: string[];
             templateKey: null | string;
             isBuiltIn: boolean;
+            version: string;
         };
         SetUnitHeadRequest: {
             positionId: null | components["schemas"]["PositionId"];

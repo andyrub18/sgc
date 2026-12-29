@@ -40,7 +40,7 @@ public sealed class AccessAuthzVersionTests(RolesDatabase roles) : IClassFixture
         await RevokeAsync(host, assignment);
         version = await AssertBumpedAsync(host, version);
 
-        await SendAsync(host, HttpMethod.Put, $"{Roles}/{auditor}", new { name = "Auditeur", description = "Rôle Auditeur", permissions = new[] { AuditRead, AuditVerify } });
+        await SendAsync(host, HttpMethod.Put, $"{Roles}/{auditor}", new { name = "Auditeur", description = "Rôle Auditeur", permissions = new[] { AuditRead, AuditVerify }, version = await RoleVersionAsync(host, auditor) });
         await AssertBumpedAsync(host, version);
     }
 
@@ -56,7 +56,7 @@ public sealed class AccessAuthzVersionTests(RolesDatabase roles) : IClassFixture
         var version = await VersionAsync(host);
 
         var other = await RoleAsync(host, "Gestionnaire");
-        await SendAsync(host, HttpMethod.Put, $"{Roles}/{auditor}", new { name = "Contrôle interne", description = "Lit", permissions = new[] { AuditRead } });
+        await SendAsync(host, HttpMethod.Put, $"{Roles}/{auditor}", new { name = "Contrôle interne", description = "Lit", permissions = new[] { AuditRead }, version = await RoleVersionAsync(host, auditor) });
         await SendAsync(host, HttpMethod.Delete, $"{Roles}/{other}", body: null);
         await ChangeEndAsync(host, maries, validTo: null); // its end already
         using var lastAdmin = await host.SendAsync(HttpMethod.Post, $"{RoleAssignments}/{maries}/revoke", TestUser.Admin());
@@ -124,7 +124,7 @@ public sealed class AccessAuthzVersionTests(RolesDatabase roles) : IClassFixture
     private static async Task RenameRolePermissionsAsync(AccessDbContext db, RoleId id)
     {
         var role = await db.Roles.SingleAsync(candidate => candidate.Id == id, Ct);
-        Assert.Null(role.Change("Auditeur", "", [AuditRead, AuditVerify], [AuditRead, AuditVerify], nameTaken: false, UserId.New(), TimeProvider.System.GetUtcNow()).Error);
+        Assert.Null(role.Change("Auditeur", "", [AuditRead, AuditVerify], [AuditRead, AuditVerify], stale: false, nameTaken: false, UserId.New(), TimeProvider.System.GetUtcNow()).Error);
     }
 
     private static async Task SendAsync(ApiHost host, HttpMethod method, string path, object? body)

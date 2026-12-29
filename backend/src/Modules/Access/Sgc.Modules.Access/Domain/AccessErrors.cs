@@ -14,6 +14,13 @@ internal static class AccessErrors
     /// <summary>Another role of the tenant has the name, whatever the case of its ASCII letters.</summary>
     public static readonly Error RoleNameTaken = Error.Conflict("access.role.name_taken", "Another role has this name, whatever the case.");
 
+    /// <summary>
+    /// The role changed since the user read it, so their change would undo someone else's without anyone knowing (task E9; owner's decision, 2026-12-28).
+    /// They read it again, then change it.
+    /// </summary>
+    public static readonly Error RoleChangedConcurrently =
+        Error.Conflict("access.role.concurrent_change", "The role changed since it was read. Nothing was saved: read it again.");
+
     /// <summary>Tenant Admin holds every permission by definition (ADR-0028): a change may rename it, but not change its permissions.</summary>
     public static readonly Error RolePermissionsFixed =
         Error.Conflict("access.role.permissions_fixed", "Tenant Admin holds every permission: its permissions can't be changed.");

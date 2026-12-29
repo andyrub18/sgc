@@ -233,6 +233,10 @@ internal sealed class Role : AggregateRoot, ITenantOwned
     /// <param name="description">The new description, which may be empty.</param>
     /// <param name="permissions">The permissions it gives from now on, in any order; a name given twice counts once.</param>
     /// <param name="catalog">The permissions a role can hold: the catalog's, but those every user holds.</param>
+    /// <param name="stale">
+    /// Whether the role changed since the user read it, which the handler reads under the tenant's roles lock: their change would undo someone else's.
+    /// It doesn't matter when nothing changes, as when the user tries again after losing the answer to a change that was saved.
+    /// </param>
     /// <param name="nameTaken">Whether another role of the tenant has the new name, whatever the case of its ASCII letters.</param>
     /// <param name="changedBy">The user who changes it.</param>
     /// <param name="changedAt">When they change it.</param>
@@ -242,6 +246,7 @@ internal sealed class Role : AggregateRoot, ITenantOwned
         string description,
         IEnumerable<string> permissions,
         IReadOnlyCollection<string> catalog,
+        bool stale,
         bool nameTaken,
         UserId changedBy,
         DateTimeOffset changedAt)
@@ -260,6 +265,11 @@ internal sealed class Role : AggregateRoot, ITenantOwned
         if (after.Name == before.Name && after.Description == before.Description && after.Permissions.SequenceEqual(before.Permissions, StringComparer.Ordinal))
         {
             return Result.Success();
+        }
+
+        if (stale)
+        {
+            return AccessErrors.RoleChangedConcurrently;
         }
 
         if (nameTaken)

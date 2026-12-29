@@ -7,7 +7,7 @@ import {
 	useRouter,
 } from "@tanstack/react-router";
 import { AlertCircle } from "lucide-react";
-import { type CSSProperties, useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { errorMessage } from "#/api/error-messages";
 import { loadErrorMessages } from "#/api/load-error-messages";
 import Footer from "#/components/Footer";
@@ -66,11 +66,16 @@ function AuthenticatedLayout() {
 		void loadErrorMessages();
 	}, []);
 
-	// The session ended while the app was open (it expired, or the user signed out in another tab): the user query notices
-	// when it refetches, as it does when the window regains focus. Running the guard again sends the user to the landing page.
+	// While the app is open, the session can end (it expired, or the user signed out in another tab), and what the user may do can change: they
+	// changed a role they hold, or someone else did. The user query notices when it refetches, as it does when the window regains focus.
+	// The guards then run again: the session's sends the user to the landing page, and a page's says that access is denied (E9).
+	const rights = user?.permissions.join();
+	const checked = useRef(rights);
 	useEffect(() => {
-		if (user === null) router.invalidate();
-	}, [user, router]);
+		if (checked.current === rights) return;
+		checked.current = rights;
+		router.invalidate();
+	}, [rights, router]);
 
 	if (user === null) return null;
 

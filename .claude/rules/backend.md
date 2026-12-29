@@ -395,6 +395,10 @@ The backend-for-frontend (ADR-0006, task D2): an encrypted session cookie, and O
 - Concurrency: `builder.HasXminConcurrencyToken()` on aggregates that have concurrent writers (a shadow property, no column).
   The handler catches `DbUpdateConcurrencyException` and returns a Conflict from `<Name>Errors`, `<module>.<resource>.concurrent_change`
   (409, as `tenancy.branding.concurrent_change`), and nothing is saved.
+  - That covers two requests at once, not a form that stayed open while someone else saved. When losing that change matters, as for a role (E9),
+    each answer has a `version` (the `xmin`, as text that clients treat as opaque), and the change's request requires the one the user started from.
+    The aggregate takes `stale`, decided under the module's lock, and refuses with the same code, after "nothing changes": the same request sent again
+    after a lost answer still succeeds. `RoleVersions` and `Role.Change` are the example.
 - An authz version (ADR-0007) is a value per tenant in the schema of a module whose data access decisions read (Organization, B6; Access, C4),
   under which Access caches a user's effective assignments. Each bump takes a new value from a sequence, never `+ 1`: a value rolled back
   is never used again, so a cache filled inside an uncommitted change is never read after its rollback.

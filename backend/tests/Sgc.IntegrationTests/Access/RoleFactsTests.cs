@@ -34,7 +34,7 @@ public sealed class RoleFactsTests(RolesDatabase roles) : IClassFixture<RolesDat
         await host.TrackAsync(async () =>
         {
             auditor = RoleId.From(await SendAsync(host, admin, HttpMethod.Post, Roles, new { name = "Auditeur", description = "Lit", permissions = new[] { Read } }));
-            await SendAsync(host, admin, HttpMethod.Put, $"{Roles}/{auditor}", new { name = "Gestionnaire", description = "Gère", permissions = new[] { Read, Manage } });
+            await SendAsync(host, admin, HttpMethod.Put, $"{Roles}/{auditor}", new { name = "Gestionnaire", description = "Gère", permissions = new[] { Read, Manage }, version = await RoleVersionAsync(host, auditor) });
             await SendAsync(host, admin, HttpMethod.Delete, $"{Roles}/{auditor}", body: null);
         });
 
@@ -67,7 +67,7 @@ public sealed class RoleFactsTests(RolesDatabase roles) : IClassFixture<RolesDat
 
         await host.TrackAsync(async () => await SendAsync(
             host, TestUser.Admin(), HttpMethod.Put, $"{Roles}/{tenantAdmin}",
-            new { name = "Direction", description = "Toute l'organisation", permissions = held }));
+            new { name = "Direction", description = "Toute l'organisation", permissions = held, version = await RoleVersionAsync(host, tenantAdmin) }));
 
         var entries = (await host.AuditEntriesAsync()).OrderBy(entry => entry.OccurredAt).Skip(before).ToList();
         Assert.Equal(["access.role.created", "access.role.changed"], entries.Select(entry => entry.Action));
@@ -97,17 +97,19 @@ public sealed class RoleFactsTests(RolesDatabase roles) : IClassFixture<RolesDat
 
         await host.TrackAsync(async () =>
         {
+            using var stale = await host.SendAsync(
+                HttpMethod.Put, $"{Roles}/{auditor}", TestUser.Admin(), new { name = "Contrôle interne", description = "", permissions = new[] { Read }, version = "0" });
             // The same values, once trimmed and sorted.
             using var same = await host.SendAsync(
-                HttpMethod.Put, $"{Roles}/{auditor}", TestUser.Admin(), new { name = " Auditeur", description = "Rôle Auditeur ", permissions = new[] { Read, Manage, Read } });
+                HttpMethod.Put, $"{Roles}/{auditor}", TestUser.Admin(), new { name = " Auditeur", description = "Rôle Auditeur ", permissions = new[] { Read, Manage, Read }, version = await RoleVersionAsync(host, auditor) });
             using var taken = await host.SendAsync(
-                HttpMethod.Put, $"{Roles}/{auditor}", TestUser.Admin(), new { name = "GESTIONNAIRE", description = "", permissions = Array.Empty<string>() });
+                HttpMethod.Put, $"{Roles}/{auditor}", TestUser.Admin(), new { name = "GESTIONNAIRE", description = "", permissions = Array.Empty<string>(), version = await RoleVersionAsync(host, auditor) });
             using var fixedPermissions = await host.SendAsync(
-                HttpMethod.Put, $"{Roles}/{tenantAdmin}", TestUser.Admin(), new { name = "Direction", description = "", permissions = Array.Empty<string>() });
+                HttpMethod.Put, $"{Roles}/{tenantAdmin}", TestUser.Admin(), new { name = "Direction", description = "", permissions = Array.Empty<string>(), version = await RoleVersionAsync(host, tenantAdmin) });
             using var builtIn = await host.SendAsync(HttpMethod.Delete, $"{Roles}/{tenantAdmin}", TestUser.Admin());
             Assert.Equal(
-                [HttpStatusCode.OK, HttpStatusCode.Conflict, HttpStatusCode.Conflict, HttpStatusCode.Conflict],
-                new[] { same, taken, fixedPermissions, builtIn }.Select(response => response.StatusCode));
+                [HttpStatusCode.Conflict, HttpStatusCode.OK, HttpStatusCode.Conflict, HttpStatusCode.Conflict, HttpStatusCode.Conflict],
+                new[] { stale, same, taken, fixedPermissions, builtIn }.Select(response => response.StatusCode));
         });
 
         Assert.Equal(before.Select(entry => entry.Id), (await host.AuditEntriesAsync()).Select(entry => entry.Id));

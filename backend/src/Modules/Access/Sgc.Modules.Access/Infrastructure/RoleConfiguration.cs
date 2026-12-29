@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Sgc.Modules.Access.Domain;
+using Sgc.Shared.Infrastructure.Persistence;
 
 namespace Sgc.Modules.Access.Infrastructure;
 
@@ -30,5 +31,8 @@ internal sealed class RoleConfiguration : IEntityTypeConfiguration<Role>
         // One role per template key in a tenant: one Tenant Admin (ADR-0028), and one role for each template that still carries its key (C3).
         builder.Property(role => role.TemplateKey).HasMaxLength(Role.TemplateKeyMaxLength);
         builder.HasIndex(role => new { role.TenantId, role.TemplateKey }).IsUnique().HasFilter("template_key IS NOT NULL");
+
+        // The version that a change of the role gives back (E9, RoleVersions). The roles lock already keeps two writes apart.
+        builder.HasXminConcurrencyToken();
     }
 }

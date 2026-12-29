@@ -34,6 +34,7 @@ export const role = (
 	permissions,
 	templateKey: null,
 	isBuiltIn: false,
+	version: "1",
 	...rest,
 });
 

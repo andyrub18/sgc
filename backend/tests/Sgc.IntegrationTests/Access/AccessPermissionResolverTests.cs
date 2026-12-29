@@ -232,7 +232,7 @@ public sealed class AccessPermissionResolverTests(RolesDatabase roles) : IClassF
         Assert.True(await HoldsAsync(host, marie, AuditRead));
         Assert.False(await HoldsAsync(host, marie, Structure));
 
-        await SendOkAsync(host, HttpMethod.Put, $"{Roles}/{role}", new { name = "Audit", description = "", permissions = new[] { Structure } });
+        await SendOkAsync(host, HttpMethod.Put, $"{Roles}/{role}", new { name = "Audit", description = "", permissions = new[] { Structure }, version = await RoleVersionAsync(host, role) });
         Assert.False(await HoldsAsync(host, marie, AuditRead));
         Assert.True(await HoldsAsync(host, marie, Structure));
 

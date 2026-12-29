@@ -99,10 +99,10 @@ public sealed class RoleRequestValidatorTests
     }
 
     [Fact]
-    public void Validate_ChangeRoleRequest_HasTheSameRules()
+    public void Validate_ChangeRoleRequest_HasTheSameRules_AndRequiresTheVersion()
     {
         var errors = new ValidationErrors();
-        new ChangeRoleRequestValidator(_catalog).Validate(new ChangeRoleRequest("", new string('d', 501), ["identity.me.manage"]), errors);
+        new ChangeRoleRequestValidator(_catalog).Validate(new ChangeRoleRequest("", new string('d', 501), ["identity.me.manage"], null!), errors);
 
         Assert.Equal(
             new Dictionary<string, string>
@@ -110,6 +110,7 @@ public sealed class RoleRequestValidatorTests
                 ["name"] = ValidationCodes.Required,
                 ["description"] = ValidationCodes.Length,
                 ["permissions[0]"] = AccessErrors.PermissionEveryUser,
+                ["version"] = ValidationCodes.Required,
             },
             errors.Codes.ToDictionary());
     }

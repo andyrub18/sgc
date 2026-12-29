@@ -21,6 +21,7 @@ web/
   src/api/errors.ts          `ApiError`, read from a ProblemDetails response
   src/api/error-messages.ts  error code → message, `errorMessage(error)`. Never on the landing page, which has its own: `features/session/sign-in-errors.ts`
   src/api/server-error-messages.ts  the messages of the API's codes, loaded after the page by `load-error-messages.ts`. Never import it
+  src/api/line-schema.ts     the API's rules for a line of text, for the forms' schemas
   src/api/form-errors.ts     a refused save's errors by field, `fieldErrors(error)`, and the one a field shows, `firstCode(errors)`
   src/test/                  test helpers: `stubFetch`, `json`, `problem`, `recordForms` (the multipart forms sent), `withQueryClient`, `renderApp` (the whole app at a path),
                              `dialog.ts` (open a dialog, fill in its form, and `itFollowsTheKeyboard`, its keyboard rules), `signedIn` and `unit` (a user, an org unit),
@@ -62,7 +63,9 @@ web/
 - Hide what the user can't do with `can(user, permissions.x)` (`features/session/permissions.ts`), from `/bff/user`'s `permissions`:
   a nav item, a tour step, a button, or a form shown read-only. The API checks again; add a permission there when the SPA first asks about it.
 - A page that needs a permission has `beforeLoad: requirePermission(permissions.x)` and `errorComponent: PageError`, which shows the "access denied" screen
-  (`Forbidden`) for it and for the API's own 403. Its loader then doesn't run. `shell.test.tsx` lists the pages that are guarded, and fails for one that isn't listed.
+  (`Forbidden`) for it and for the API's own 403. Its loader then doesn't run. The guards run again when the user's permissions change while the app is open (`_main.tsx`):
+  a change that may alter them, such as a role's, makes `sessionKeys.user()` stale, and `organizationKeys.all`, which says what they may do on each unit.
+  `shell.test.tsx` lists the pages that are guarded, and fails for one that isn't listed.
 - A form loads with its dialog: `const InviteDialog = lazy(() => import("./InviteDialog"))`, inside a `Suspense`. TanStack Form and zod weigh 33 KB,
   which a page can't afford up front (`docs/UI.md`, Performance Budget). The `Suspense` shows the dialog's `Modal` with a `Skeleton` meanwhile. Each new page goes into `pages` in `scripts/check-size.mjs`.
 - Paging, sorting and filtering happen **on the server**. Tables use TanStack Table with `manual*` options.
@@ -75,6 +78,8 @@ web/
   which isn't called for a dialog closed before the answer. `UnitForm` is the example.
   When a field without `validators` is refused, the form sends nothing until that field changes. To let it be tried again as it is,
   call `form.setErrorMap({ onSubmit: { fields: {} } })` before `form.handleSubmit()` (`InviteDialog`).
+  A form that changes something with a `version` keeps the item as it was when the dialog opened (`useState`), never the refreshed query's: a second click
+  would otherwise undo what someone else has just saved. `RoleActions` is the example.
   To confirm a change, with nothing to fill in: `ConfirmDialog`, with `danger={false}` for one that takes nothing away. Its children show under the text.
 - No `type="email"`: Chrome rewrites the value when the domain has an accent. Use `inputMode="email"`.
 - A code's message key is `err_` and the code with its dots as underscores: `tenancy.branding.concurrent_change` → `err_tenancy_branding_concurrent_change`.
@@ -124,6 +129,7 @@ web/
 - A list whose rows each open a page (`UserList`, `RoleList`): the row is `relative`, and its link takes `rowLink` (`src/components/row-link.ts`), which covers it.
   The page it opens starts with a `BackLink` to the list and an `ItemTitle`, its `h2`, which takes the focus when the user comes from SGC.
 - A permission shows by its label, never its name: `permissionGroups()` (`features/roles/permission-labels.ts`) gives a list of them by module, in one order everywhere.
+  A permission of no use without another says so there, as `needs`, and the role editor shows it.
 - A page scrolls inside `main`. A part of a page that scrolls on its own and starts again at its top for another item goes in `scrollToTopSelectors`
   (`router.tsx`); the others stay where they are.
 - The small buttons of a toolbar (tour, language, theme) use `toolbarButton` (`src/components/toolbar.ts`).
