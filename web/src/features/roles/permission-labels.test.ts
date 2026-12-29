@@ -9,6 +9,7 @@ import {
 	labelledPermissions,
 	type Permission,
 	permissionGroups,
+	permissionLabels,
 } from "./permission-labels";
 
 const files: Record<string, Record<string, string>> = { fr, ht, en };
@@ -131,5 +132,24 @@ describe("permissions by module", () => {
 			needs: null,
 		});
 		expect(groups[0].permissions[2].label).toBe("audit.export");
+	});
+});
+
+describe("permissions by name", () => {
+	it("are their labels, in the order of the groups, and an unknown one last under its own name", () => {
+		expect(
+			permissionLabels([
+				"documents.read",
+				"audit.read",
+				"access.roles.read",
+				"identity.users.read",
+			]),
+		).toEqual([
+			fr.permission_identity_users_read,
+			fr.permission_access_roles_read,
+			fr.permission_audit_read,
+			"documents.read",
+		]);
+		expect(permissionLabels([])).toEqual([]);
 	});
 });

@@ -1,15 +1,15 @@
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { UserPlus, Users } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, useEffect, useRef, useState } from "react";
 import Avatar from "#/components/Avatar";
 import Badge from "#/components/Badge";
 import Button from "#/components/Button";
 import EmptyState from "#/components/EmptyState";
-import ErrorNotice from "#/components/ErrorNotice";
 import Field from "#/components/Field";
 import { selectClass } from "#/components/input";
-import Modal from "#/components/Modal";
+import { LazyDialog } from "#/components/LazyDialog";
+import { MoreRows } from "#/components/MoreRows";
 import { rowLink } from "#/components/row-link";
 import Skeleton from "#/components/Skeleton";
 import { can, permissions } from "#/features/session/permissions";
@@ -56,23 +56,7 @@ export function UserList({ shown }: { shown: UsersShown }) {
 			replace: true,
 		});
 
-	// After "Show more", the reading goes on at the first of the new rows, unless the user went elsewhere meanwhile.
 	const list = useRef<HTMLUListElement>(null);
-	const more = useRef<HTMLButtonElement>(null);
-	const firstNew = useRef<number | null>(null);
-	useEffect(() => {
-		if (firstNew.current === null || items.length <= firstNew.current) return;
-		const row = list.current?.children[firstNew.current];
-		firstNew.current = null;
-		// The button is gone after the last page, and the focus with it.
-		if (
-			document.activeElement === more.current ||
-			document.activeElement === document.body
-		) {
-			row?.querySelector("a")?.focus();
-		}
-	}, [items.length]);
-
 	// What has the focus goes away once an email has left: the button that sends it again, or its whole row when only those emails show.
 	const count = useRef<HTMLDivElement>(null);
 	const focused = useRef<{ row: Element; index: number } | null>(null);
@@ -176,42 +160,12 @@ export function UserList({ shown }: { shown: UsersShown }) {
 					))}
 				</div>
 			)}
-			{users.isError && (
-				<ErrorNotice
-					error={users.error}
-					onRetry={() =>
-						void (users.isFetchNextPageError
-							? users.fetchNextPage()
-							: users.refetch())
-					}
-				/>
-			)}
-			{users.hasNextPage && !users.isPlaceholderData && !users.isError && (
-				<div>
-					<Button
-						ref={more}
-						type="button"
-						v="outline"
-						className="min-h-11"
-						// It stays enabled while the rows load, so that it keeps the focus.
-						aria-disabled={users.isFetchingNextPage}
-						onClick={() => {
-							if (users.isFetchingNextPage) return;
-							firstNew.current = items.length;
-							void users.fetchNextPage();
-						}}
-					>
-						{m.users_more()}
-					</Button>
-				</div>
-			)}
+			<MoreRows list={list} count={items.length} query={users} />
 			{inviting && (
-				<Suspense
-					fallback={
-						<Modal title={m.users_invite()} onClose={() => setInviting(false)}>
-							<Skeleton className="h-96" />
-						</Modal>
-					}
+				<LazyDialog
+					title={m.users_invite()}
+					onClose={() => setInviting(false)}
+					height="h-96"
 				>
 					<InviteDialog
 						onClose={() => setInviting(false)}
@@ -221,7 +175,7 @@ export function UserList({ shown }: { shown: UsersShown }) {
 							void navigate({ to: "/users/$userId", params: { userId } });
 						}}
 					/>
-				</Suspense>
+				</LazyDialog>
 			)}
 		</div>
 	);

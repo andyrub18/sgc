@@ -66,8 +66,9 @@ web/
   (`Forbidden`) for it and for the API's own 403. Its loader then doesn't run. The guards run again when the user's permissions change while the app is open (`_main.tsx`):
   a change that may alter them, such as a role's, makes `sessionKeys.user()` stale, and `organizationKeys.all`, which says what they may do on each unit.
   `shell.test.tsx` lists the pages that are guarded, and fails for one that isn't listed.
-- A form loads with its dialog: `const InviteDialog = lazy(() => import("./InviteDialog"))`, inside a `Suspense`. TanStack Form and zod weigh 33 KB,
-  which a page can't afford up front (`docs/UI.md`, Performance Budget). The `Suspense` shows the dialog's `Modal` with a `Skeleton` meanwhile. Each new page goes into `pages` in `scripts/check-size.mjs`.
+- A form loads with its dialog: `const InviteDialog = lazy(() => import("./InviteDialog"))`, inside a `LazyDialog`. TanStack Form and zod weigh 33 KB,
+  which a page can't afford up front (`docs/UI.md`, Performance Budget). `LazyDialog` shows the dialog's title and frame meanwhile. A page near its limit loads its confirmations the same way
+  (`RoleActions`), and a part that only some users see (`PositionRoles`). Each new page goes into `pages` in `scripts/check-size.mjs`.
 - Paging, sorting and filtering happen **on the server**. Tables use TanStack Table with `manual*` options.
 - Forms use TanStack Form with a zod schema mirroring the server validator. Show ProblemDetails field errors next to their fields.
   Server errors are codes, not text: a problem's `code`, and in a `validation.failed` problem one code per field in `errors` (`ApiError.fieldErrors`).
@@ -128,6 +129,9 @@ web/
   `Badge` for a short mark next to a name, and `Disclosure` for what shows on demand, such as what is over.
 - A list whose rows each open a page (`UserList`, `RoleList`): the row is `relative`, and its link takes `rowLink` (`src/components/row-link.ts`), which covers it.
   The page it opens starts with a `BackLink` to the list and an `ItemTitle`, its `h2`, which takes the focus when the user comes from SGC.
+- A list that the server gives a page at a time ends with `MoreRows` (`src/components/MoreRows.tsx`): "Show more", or why the rows didn't come.
+  The focus then goes on to the first new row's link; a row without one takes `tabIndex={-1}`. `UserList` and `RoleHolders` are the examples.
+- A role assignment shows with `AssignmentTerms` (`features/roles/AssignmentTerms.tsx`): where it counts, what it doesn't give there (ADR-0028, on a unit) and its dates.
 - A permission shows by its label, never its name: `permissionGroups()` (`features/roles/permission-labels.ts`) gives a list of them by module, in one order everywhere.
   A permission of no use without another says so there, as `needs`, and the role editor shows it.
 - A page scrolls inside `main`. A part of a page that scrolls on its own and starts again at its top for another item goes in `scrollToTopSelectors`

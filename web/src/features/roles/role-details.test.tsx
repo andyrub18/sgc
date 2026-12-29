@@ -15,6 +15,9 @@ const serve = (answer: () => Response) =>
 		if (path === "/bff/user") {
 			return json(200, signedIn(["access.roles.read"]));
 		}
+		if (path.startsWith("/api/v1/access/role-assignments")) {
+			return json(200, { items: [], nextCursor: null });
+		}
 		return path === "/api/v1/access/permissions"
 			? json(200, { items: catalog })
 			: answer();

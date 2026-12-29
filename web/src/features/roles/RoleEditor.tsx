@@ -1,6 +1,5 @@
-import { lazy, Suspense } from "react";
-import Modal from "#/components/Modal";
-import Skeleton from "#/components/Skeleton";
+import { lazy } from "react";
+import { LazyDialog } from "#/components/LazyDialog";
 import type { RoleDialogProps } from "./RoleDialog";
 
 const RoleDialog = lazy(() => import("./RoleDialog"));
@@ -8,14 +7,8 @@ const RoleDialog = lazy(() => import("./RoleDialog"));
 /** The dialog that creates or changes a role. Its form loads when it first opens: a form's code is heavy, and most visits only read. */
 export function RoleEditor(props: RoleDialogProps) {
 	return (
-		<Suspense
-			fallback={
-				<Modal title={props.title} onClose={props.onClose}>
-					<Skeleton className="h-96" />
-				</Modal>
-			}
-		>
+		<LazyDialog title={props.title} onClose={props.onClose} height="h-96">
 			<RoleDialog {...props} />
-		</Suspense>
+		</LazyDialog>
 	);
 }

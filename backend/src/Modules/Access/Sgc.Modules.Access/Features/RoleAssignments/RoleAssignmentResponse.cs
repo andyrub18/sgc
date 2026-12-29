@@ -12,7 +12,7 @@ namespace Sgc.Modules.Access.Features.RoleAssignments;
 /// <summary>A role assignment, as the API returns it (Phase 1 task C4).</summary>
 /// <param name="Id">The role assignment.</param>
 /// <param name="Role">The role it gives, with its current name.</param>
-/// <param name="Principal">The user or the position it gives the role to, with its current name, and a position's code.</param>
+/// <param name="Principal">The user or the position it gives the role to, as it is now.</param>
 /// <param name="Unit">The org unit it gives the role on, with its current code and name, or <see langword="null"/> at Tenant scope.</param>
 /// <param name="IncludeSubUnits">Whether it gives the role on the unit's sub-units too. Always <see langword="false"/> at Tenant scope.</param>
 /// <param name="ValidFrom">When it starts giving the role, in UTC.</param>
@@ -25,7 +25,7 @@ namespace Sgc.Modules.Access.Features.RoleAssignments;
 internal sealed record RoleAssignmentResponse(
     RoleAssignmentId Id,
     RoleReference Role,
-    PrincipalReference Principal,
+    RoleAssignmentPrincipal Principal,
     OrgUnitReference? Unit,
     bool IncludeSubUnits,
     DateTimeOffset ValidFrom,
@@ -34,14 +34,15 @@ internal sealed record RoleAssignmentResponse(
     IReadOnlyList<string> IneffectivePermissions)
 {
     public static RoleAssignmentResponse From(
-        RoleAssignment assignment, Role role, PrincipalReference principal, OrgUnitReference? unit, PermissionCatalog catalog, DateTimeOffset now)
+        RoleAssignment assignment, Role role, RoleAssignmentPrincipal principal, OrgUnitReference? unit, PermissionCatalog catalog, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(assignment);
-        var details = assignment.Details(role, principal, unit);
+        ArgumentNullException.ThrowIfNull(principal);
+        var details = assignment.Details(role, principal.ToReference(), unit);
         return new(
             assignment.Id,
             details.Role,
-            details.Principal,
+            principal,
             details.Unit,
             details.IncludeSubUnits,
             details.ValidFrom,
@@ -59,6 +60,38 @@ internal sealed record RoleAssignmentResponse(
         // A stored permission that a later release removed from the catalog gives nothing anywhere, and isn't listed.
         return [.. role.HeldPermissions(catalog.ForRoles()).Where(permission => catalog.Find(permission)?.Reach == PermissionReach.Tenant)];
     }
+}
+
+/// <summary>A role assignment's user or position, as it is now (Phase 1 task E10).</summary>
+/// <param name="Type">Whether it's a user or a position.</param>
+/// <param name="Id">The user's id or the position's.</param>
+/// <param name="Name">The user's display name or the position's title.</param>
+/// <param name="Code">The position's code, or <see langword="null"/> for a user.</param>
+/// <param name="Unit">
+/// The org unit of the position, which tells it from another of the same title, or <see langword="null"/> for a user. The unit the role is given on
+/// is the assignment's own.
+/// </param>
+/// <param name="IsInactive">
+/// Whether the user is deactivated or the position archived: the role assignment stays, and gives nothing to anyone meanwhile.
+/// </param>
+internal sealed record RoleAssignmentPrincipal(PrincipalType Type, Guid Id, string Name, string? Code, OrgUnitReference? Unit, bool IsInactive)
+{
+    /// <summary>A user of the tenant.</summary>
+    public static RoleAssignmentPrincipal From(UserSummary user)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        return new(PrincipalType.User, user.Id.Value, user.DisplayName, Code: null, Unit: null, user.IsDeactivated);
+    }
+
+    /// <summary>A position of the tenant.</summary>
+    public static RoleAssignmentPrincipal From(PositionSummary position)
+    {
+        ArgumentNullException.ThrowIfNull(position);
+        return new(PrincipalType.Position, position.Id.Value, position.Title, position.Code, position.Unit, position.IsArchived);
+    }
+
+    /// <summary>What the domain and the audit facts name it by.</summary>
+    public PrincipalReference ToReference() => new(Type, Id, Name, Code);
 }
 
 /// <summary>
@@ -95,18 +128,18 @@ internal sealed class RoleAssignmentNames
     }
 
     /// <summary>
-    /// The assignment's principal, with its current name. Users, positions and units are never deleted, so the names are there;
+    /// The assignment's principal, as it is now. Users, positions and units are never deleted, so the names are there;
     /// the id stands in for one rather than keep the assignment from being read.
     /// </summary>
-    public PrincipalReference Principal(RoleAssignment assignment)
+    public RoleAssignmentPrincipal Principal(RoleAssignment assignment)
     {
         ArgumentNullException.ThrowIfNull(assignment);
         var id = assignment.PrincipalId;
         return assignment.PrincipalType switch
         {
-            PrincipalType.User => new(PrincipalType.User, id, _users.GetValueOrDefault(UserId.From(id))?.DisplayName ?? id.ToString(), Code: null),
-            _ when _positions.GetValueOrDefault(PositionId.From(id)) is { } position => new(PrincipalType.Position, id, position.Title, position.Code),
-            _ => new(PrincipalType.Position, id, id.ToString(), Code: null),
+            PrincipalType.User when _users.GetValueOrDefault(UserId.From(id)) is { } user => RoleAssignmentPrincipal.From(user),
+            PrincipalType.Position when _positions.GetValueOrDefault(PositionId.From(id)) is { } position => RoleAssignmentPrincipal.From(position),
+            var type => new(type, id, id.ToString(), Code: null, Unit: null, IsInactive: false),
         };
     }
 

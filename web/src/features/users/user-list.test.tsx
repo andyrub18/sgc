@@ -469,7 +469,7 @@ describe("an invitation whose email didn't leave", () => {
 			await vi.advanceTimersByTimeAsync(sendingInterval);
 			expect(asked(sent)).toHaveLength(1);
 
-			fireEvent.click(screen.getByRole("button", { name: fr.users_more }));
+			fireEvent.click(screen.getByRole("button", { name: fr.c_more }));
 			await opened("Paul Denis");
 			expect(asked(sent)).toHaveLength(2);
 			await vi.advanceTimersByTimeAsync(sendingInterval);
@@ -550,7 +550,7 @@ describe("the search field", () => {
 
 describe("a list of several pages", () => {
 	const many = Array.from({ length: 7 }, (_, index) => user(`User ${index}`));
-	const more = () => screen.queryByRole("button", { name: fr.users_more });
+	const more = () => screen.queryByRole("button", { name: fr.c_more });
 
 	it("shows the next users after the first ones, and goes on reading there", async () => {
 		const sent = serve(many, { pageSize: 3 });
@@ -561,9 +561,8 @@ describe("a list of several pages", () => {
 		more()?.focus();
 		fireEvent.click(more() as HTMLElement);
 		// A second press while they load asks for nothing more.
-		await waitFor(() =>
-			expect(more()?.getAttribute("aria-disabled")).toBe("true"),
-		);
+		await waitFor(() => expect(asked(sent)).toHaveLength(2));
+		expect(more()?.getAttribute("aria-disabled")).toBe("true");
 		fireEvent.click(more() as HTMLElement);
 
 		await waitFor(() => expect(names()).toHaveLength(6));
@@ -596,6 +595,20 @@ describe("a list of several pages", () => {
 
 		await waitFor(() => expect(names()).toHaveLength(6));
 		expect(document.activeElement).toBe(searchField());
+	});
+
+	it("offers no next users while the ones it shows are of the filter before", async () => {
+		serve(many, { pageSize: 3 });
+		renderApp("/users");
+		await opened("User 2");
+		const list = row("User 2").parentElement as HTMLElement;
+
+		fireEvent.change(filterField(), { target: { value: "active" } });
+
+		await waitFor(() => expect(list.getAttribute("aria-busy")).toBe("true"));
+		expect(more()).toBeNull();
+		await waitFor(() => expect(list.getAttribute("aria-busy")).toBe("false"));
+		expect(more()).not.toBeNull();
 	});
 
 	it("keeps the users it has when the next ones can't be loaded, and asks for those again", async () => {

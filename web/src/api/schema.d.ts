@@ -955,13 +955,6 @@ export interface components {
             past: components["schemas"]["PositionHolder"][];
             reports: components["schemas"]["PositionInUnit"][];
         };
-        PrincipalReference: {
-            type: components["schemas"]["PrincipalType"];
-            /** Format: uuid */
-            id: string;
-            name: string;
-            code: null | string;
-        };
         /** @enum {unknown} */
         PrincipalType: "user" | "position";
         ProblemDetails: {
@@ -980,10 +973,19 @@ export interface components {
             items: components["schemas"]["RoleAssignmentResponse"][];
             nextCursor: null | string;
         };
+        RoleAssignmentPrincipal: {
+            type: components["schemas"]["PrincipalType"];
+            /** Format: uuid */
+            id: string;
+            name: string;
+            code: null | string;
+            unit: null | components["schemas"]["OrgUnitReference"];
+            isInactive: boolean;
+        };
         RoleAssignmentResponse: {
             id: components["schemas"]["RoleAssignmentId"];
             role: components["schemas"]["RoleReference"];
-            principal: components["schemas"]["PrincipalReference"];
+            principal: components["schemas"]["RoleAssignmentPrincipal"];
             unit: null | components["schemas"]["OrgUnitReference"];
             includeSubUnits: boolean;
             /** Format: date-time */
@@ -3272,6 +3274,7 @@ export interface operations {
                 principalType?: string;
                 principalId?: string;
                 unitId?: components["schemas"]["OrgUnitId"];
+                ended?: boolean;
                 pageSize?: number;
                 cursor?: string;
             };

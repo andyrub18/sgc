@@ -1,12 +1,11 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Network, Plus, Upload } from "lucide-react";
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import Button from "#/components/Button";
 import EmptyState from "#/components/EmptyState";
-import Modal from "#/components/Modal";
-import Skeleton from "#/components/Skeleton";
+import { LazyDialog } from "#/components/LazyDialog";
 import TreeView from "#/components/TreeView";
 import { can, permissions } from "#/features/session/permissions";
 import { useSignedInUser } from "#/features/session/use-signed-in-user";
@@ -137,20 +136,14 @@ export function OrgChart({ place }: { place: Place }) {
 				</div>
 			)}
 			{action && (
-				<Suspense
-					fallback={
-						<Modal title={actionTitle(action)} onClose={close}>
-							<Skeleton className="h-40" />
-						</Modal>
-					}
-				>
+				<LazyDialog title={actionTitle(action)} onClose={close} height="h-40">
 					<OrgDialog
 						action={action}
 						tree={tree}
 						onClose={close}
 						onDone={done}
 					/>
-				</Suspense>
+				</LazyDialog>
 			)}
 		</>
 	);

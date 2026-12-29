@@ -1,12 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate } from "@tanstack/react-router";
 import { Archive, ChevronRight, Pencil, UserPlus } from "lucide-react";
-import type { RefCallback } from "react";
+import { lazy, type RefCallback, Suspense } from "react";
 import Badge from "#/components/Badge";
 import Button from "#/components/Button";
 import Disclosure from "#/components/Disclosure";
 import ErrorNotice from "#/components/ErrorNotice";
 import Skeleton from "#/components/Skeleton";
+import { can, permissions } from "#/features/session/permissions";
+import { useSignedInUser } from "#/features/session/use-signed-in-user";
 import { formatNumber } from "#/lib/format";
 import { ancestors } from "#/lib/tree";
 import { m } from "#/paraglide/messages";
@@ -15,6 +17,8 @@ import type { OrgAction } from "./actions";
 import { Holders } from "./Holder";
 import { type OrgPosition, type OrgUnitTree, positionQuery } from "./queries";
 import { UnitPath } from "./UnitLinks";
+
+const PositionRoles = lazy(() => import("./PositionRoles"));
 
 type PositionDetailsProps = {
 	positionId: string;
@@ -25,7 +29,7 @@ type PositionDetailsProps = {
 	onAction: (action: OrgAction) => void;
 };
 
-/** A position, in its unit's place: the position it reports to, those who hold it, held it or will, and the positions that report to it. */
+/** A position, in its unit's place: the position it reports to, those who hold it, held it or will, its roles, and the positions that report to it. */
 export function PositionDetails({
 	positionId,
 	unitId,
@@ -38,6 +42,7 @@ export function PositionDetails({
 		error,
 		refetch,
 	} = useQuery(positionQuery(positionId));
+	const canReadRoles = can(useSignedInUser(), permissions.rolesRead);
 	const units = tree.items;
 	// Until the position says it, its unit is the one in the address.
 	const unit = units.find(({ id }) => id === (position?.unit.id ?? unitId));
@@ -97,6 +102,12 @@ export function PositionDetails({
 					position={position}
 					onAction={unit?.canManageAssignments ? onAction : undefined}
 				/>
+			)}
+			{/* An archived position has no holder, so its roles give nothing. */}
+			{position?.status === "active" && canReadRoles && (
+				<Suspense fallback={<Skeleton className="h-24" />}>
+					<PositionRoles positionId={positionId} />
+				</Suspense>
 			)}
 			{position && position.reports.length > 0 && (
 				<Reports reports={position.reports} />

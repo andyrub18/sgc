@@ -7,8 +7,9 @@ import { m } from "#/paraglide/messages";
 import { PermissionList } from "./PermissionList";
 import { permissionsQuery, roleQuery } from "./queries";
 import { RoleActions } from "./RoleActions";
+import { RoleHolders } from "./RoleHolders";
 
-/** A role: its name, its description, what an administrator can do to it, and the permissions it gives. */
+/** A role: its name, its description, what an administrator can do to it, the permissions it gives, and who has it: side by side on a wide screen. */
 export function RoleDetails({ roleId }: { roleId: string }) {
 	const { data: role } = useSuspenseQuery(roleQuery(roleId));
 	const { data: catalog } = useSuspenseQuery(permissionsQuery);
@@ -17,8 +18,8 @@ export function RoleDetails({ roleId }: { roleId: string }) {
 		role.permissions.includes(name),
 	);
 	return (
-		<div className="grid max-w-4xl gap-6 p-4 sm:p-6 md:p-8">
-			<div>
+		<div className="grid max-w-4xl gap-6 p-4 sm:p-6 md:p-8 xl:max-w-7xl xl:grid-cols-2">
+			<div className="xl:col-span-2">
 				<BackLink to="/roles">{m.roles_all()}</BackLink>
 				<ItemTitle>{role.name}</ItemTitle>
 				{role.description !== "" && (
@@ -28,7 +29,10 @@ export function RoleDetails({ roleId }: { roleId: string }) {
 				)}
 				{canManage && <RoleActions role={role} />}
 			</div>
-			<section aria-labelledby="role-permissions" className="grid gap-3">
+			<section
+				aria-labelledby="role-permissions"
+				className="grid min-w-0 content-start gap-3"
+			>
 				<h3 id="role-permissions" className="text-sm font-bold text-text-col">
 					{m.roles_permissions()}
 				</h3>
@@ -48,6 +52,7 @@ export function RoleDetails({ roleId }: { roleId: string }) {
 					</>
 				)}
 			</section>
+			<RoleHolders roleId={roleId} />
 		</div>
 	);
 }

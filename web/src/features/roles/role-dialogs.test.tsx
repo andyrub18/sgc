@@ -89,6 +89,9 @@ function serve({
 			const held = mine && stored.get(mine)?.permissions;
 			return json(200, signedIn((held as Permission[]) || permissions));
 		}
+		if (pathname === "/api/v1/access/role-assignments") {
+			return json(200, { items: [], nextCursor: null });
+		}
 		reads.push(pathname);
 		if (pathname === "/api/v1/access/permissions") {
 			return json(200, { items: catalog });

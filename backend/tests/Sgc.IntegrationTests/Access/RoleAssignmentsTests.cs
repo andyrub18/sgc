@@ -443,6 +443,59 @@ public sealed class RoleAssignmentsTests(RolesDatabase roles) : IClassFixture<Ro
     }
 
     [Fact]
+    public async Task List_FilteredByEnded_GivesThePastOnes_OrTheOthers_FutureIncluded_BeforeItPages()
+    {
+        await using var host = await ApiHost.StartAsync(roles);
+        var auditor = await RoleAsync(host, "Auditeur", AuditRead);
+        var current = await GrantAsync(host, auditor, "user", (await UserAsync(host, "Marie Joseph")).Value, validFrom: "2025-01-01T00:00:00Z");
+        var past = await GrantAsync(host, auditor, "user", (await UserAsync(host, "Jean Pierre")).Value, validFrom: "2025-04-01T00:00:00Z");
+        var ending = await GrantAsync(host, auditor, "user", (await UserAsync(host, "Paul Denis")).Value, validFrom: "2025-03-01T00:00:00Z", validTo: Future);
+        var future = await GrantAsync(host, auditor, "user", (await UserAsync(host, "Rose Célestin")).Value, validFrom: Future);
+        var withdrawn = await GrantAsync(host, auditor, "user", (await UserAsync(host, "Anne Louis")).Value, validFrom: Future);
+        await RevokeAsync(host, past);
+        await RevokeAsync(host, withdrawn);
+
+        Assert.Equal([past.Value], Ids(await GetOkAsync(host, $"{RoleAssignments}?ended=true")));
+        Assert.Equal([future.Value, ending.Value, current.Value], Ids(await GetOkAsync(host, $"{RoleAssignments}?roleId={auditor}&ended=false")));
+
+        // The past one starts between the first page's two: it takes no place there.
+        var firstPage = await GetOkAsync(host, $"{RoleAssignments}?roleId={auditor}&ended=false&pageSize=2");
+        var secondPage = await GetOkAsync(
+            host, $"{RoleAssignments}?roleId={auditor}&ended=false&pageSize=2&cursor={Uri.EscapeDataString(firstPage.GetProperty("nextCursor").GetString()!)}");
+        Assert.Equal([future.Value, ending.Value], Ids(firstPage));
+        Assert.Equal([current.Value], Ids(secondPage));
+        Assert.Equal(JsonValueKind.Null, secondPage.GetProperty("nextCursor").ValueKind);
+    }
+
+    [Fact]
+    public async Task List_SaysAPositionsUnit_AndWhoIsDeactivatedOrArchivedNow()
+    {
+        await using var host = await ApiHost.StartAsync(roles);
+        var auditor = await RoleAsync(host, "Auditeur", AuditRead);
+        var marie = await UserAsync(host, "Marie Joseph");
+        var branch = await UnitAsync(host, "PV");
+        var director = await PositionAsync(host, branch, "DIR");
+        // Given for the whole organization: the position's unit isn't where the role counts.
+        await GrantAsync(host, auditor, "user", marie.Value, validFrom: "2025-01-01T00:00:00Z");
+        await GrantAsync(host, auditor, "position", director.Value, validFrom: "2025-02-01T00:00:00Z");
+
+        async Task<List<(string? Name, string? Unit, bool IsInactive)>> PrincipalsAsync() =>
+        [
+            .. Items(await GetOkAsync(host, $"{RoleAssignments}?roleId={auditor}")).Select(item => item.GetProperty("principal")).Select(principal => (
+                principal.GetProperty("name").GetString(),
+                principal.GetProperty("unit") is { ValueKind: JsonValueKind.Object } unit ? unit.GetProperty("name").GetString() : null,
+                principal.GetProperty("isInactive").GetBoolean())),
+        ];
+
+        Assert.Equal([("Poste DIR", "Unité PV", false), ("Marie Joseph", null, false)], await PrincipalsAsync());
+
+        await PostgresFixture.ExecuteAsync(host.Database.Superuser, $"UPDATE identity.users SET status = 'Deactivated' WHERE id = '{marie}'", Ct);
+        await SendOkAsync(host, HttpMethod.Post, $"{Positions}/{director}/archive");
+
+        Assert.Equal([("Poste DIR", "Unité PV", true), ("Marie Joseph", null, true)], await PrincipalsAsync());
+    }
+
+    [Fact]
     public async Task List_WithInvalidFilters_Is400()
     {
         await using var host = await ApiHost.StartAsync(roles);
@@ -451,11 +504,13 @@ public sealed class RoleAssignmentsTests(RolesDatabase roles) : IClassFixture<Ro
         using var halfPrincipal = await host.SendAsync(HttpMethod.Get, $"{RoleAssignments}?principalType=user", TestUser.Admin());
         using var badPage = await host.SendAsync(HttpMethod.Get, $"{RoleAssignments}?pageSize=0&cursor=x", TestUser.Admin());
         using var badId = await host.SendAsync(HttpMethod.Get, $"{RoleAssignments}?roleId=nope", TestUser.Admin());
+        using var badEnded = await host.SendAsync(HttpMethod.Get, $"{RoleAssignments}?ended=past", TestUser.Admin());
 
         Assert.Equal([("principalType", "validation.format")], FieldCodes(await ReadProblemAsync(badType, 400)));
         Assert.Equal([("principalId", "validation.required")], FieldCodes(await ReadProblemAsync(halfPrincipal, 400)));
         Assert.Equal([("cursor", "validation.format"), ("pageSize", "validation.range")], FieldCodes(await ReadProblemAsync(badPage, 400)));
         Assert.Equal("http.bad_request", (await ReadProblemAsync(badId, 400)).GetProperty("code").GetString());
+        Assert.Equal("http.bad_request", (await ReadProblemAsync(badEnded, 400)).GetProperty("code").GetString());
     }
 
     // Deleting a role

@@ -58,8 +58,7 @@ internal static class CreateRoleAssignment
         // The other modules' query filters read the request's tenant only, so another tenant's user, position or unit is as missing as one that
         // never existed. Asked before the roles lock, which they don't need: a principal deactivated or archived meanwhile keeps its role
         // assignments anyway, as a user keeps their assignments (Phase 1 §1).
-        var (principal, principalInactive) = await FindPrincipalAsync(request.PrincipalType, request.PrincipalId, identity, organization, ct);
-        if (principal is null)
+        if (await FindPrincipalAsync(request.PrincipalType, request.PrincipalId, identity, organization, ct) is not { } principal)
         {
             return (request.PrincipalType == PrincipalType.User ? AccessErrors.RoleAssignmentUserNotFound : AccessErrors.RoleAssignmentPositionNotFound)
                 .ToProblem();
@@ -86,10 +85,11 @@ internal static class CreateRoleAssignment
         }
 
         var unitReference = unit is null ? null : new OrgUnitReference(unit.Id, unit.Code, unit.Name);
-        var sameGrants = await db.SameGrantsAsync(role.Id, principal, request.UnitId, request.IncludeSubUnits, ct);
+        var principalReference = principal.ToReference();
+        var sameGrants = await db.SameGrantsAsync(role.Id, principalReference, request.UnitId, request.IncludeSubUnits, ct);
         var now = clock.GetUtcNow();
         var granted = RoleAssignment.Grant(
-            role, principal, principalInactive, unitReference, unit?.IsArchived ?? false, request.IncludeSubUnits, request.ValidFrom, request.ValidTo,
+            role, principalReference, principal.IsInactive, unitReference, unit?.IsArchived ?? false, request.IncludeSubUnits, request.ValidFrom, request.ValidTo,
             sameGrants, userId, now);
         if (granted.Error is { } error)
         {
@@ -104,21 +104,19 @@ internal static class CreateRoleAssignment
         return TypedResults.Created((string?)null, RoleAssignmentResponse.From(granted.Value, role, principal, unitReference, catalog, now));
     }
 
-    // The principal with its current name, and whether it's deactivated (a user) or archived (a position); no principal when the tenant has none.
-    private static async Task<(PrincipalReference? Principal, bool Inactive)> FindPrincipalAsync(
+    // The principal as it is now, or null when the tenant has none.
+    private static async Task<RoleAssignmentPrincipal?> FindPrincipalAsync(
         PrincipalType type, Guid id, IIdentityQueries identity, IOrganizationQueries organization, CancellationToken ct)
     {
         if (type == PrincipalType.User)
         {
-            return await identity.FindUserAsync(UserId.From(id), ct) is { } found
-                ? (new PrincipalReference(PrincipalType.User, id, found.DisplayName, Code: null), found.IsDeactivated)
-                : (null, false);
+            return await identity.FindUserAsync(UserId.From(id), ct) is { } user ? RoleAssignmentPrincipal.From(user) : null;
         }
 
         var positionId = PositionId.From(id);
         return (await organization.FindPositionsAsync([positionId], ct)).GetValueOrDefault(positionId) is { } position
-            ? (new PrincipalReference(PrincipalType.Position, id, position.Title, position.Code), position.IsArchived)
-            : (null, false);
+            ? RoleAssignmentPrincipal.From(position)
+            : null;
     }
 }
 

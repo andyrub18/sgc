@@ -67,9 +67,9 @@ The shell computes its other colors from it (`web/src/lib/accent-palette.ts`) an
 
 Some users are on slow or mobile connections, so the first visit stays small (the project owner's decision, 2026-12-07; numbers set 2026-12-10).
 
-| Each page | Limit (gzip) | Measured 2026-12-28 |
+| Each page | Limit (gzip) | Measured 2026-12-29 |
 | --- | --- | --- |
-| JavaScript | 150 KB | 112 KB (landing), 128 KB (dashboard), 135 KB (roles), 143 KB (a role), 143 KB (users), 146 KB (organization), 148 KB (audit log), 149 KB (a user), 149 KB (import) |
+| JavaScript | 150 KB | 112 KB (landing), 128 KB (dashboard), 135 KB (roles), 145 KB (users), 147 KB (a role), 147 KB (organization), 148 KB (a user), 148 KB (audit log), 149 KB (import) |
 | CSS | 20 KB | 8 KB |
 
 - **What counts:** everything a first visit to the page loads: the entry file, the chunks of the page's routes, and everything they import, each file once.
@@ -79,6 +79,7 @@ Some users are on slow or mobile connections, so the first visit stays small (th
   A new page goes into the script's `pages`: it fails for one that isn't there. Phase 0's settings (160 KB) are over the limit, which didn't cover them then:
   the script lists them apart, and no new page joins them.
 - **A form loads when its dialog opens** (the project owner's decision, 2026-12-27): TanStack Form and zod weigh 33 KB.
+  A page near its limit also loads on demand its confirmations, and the parts that only some users see.
 - **A page loads only the messages it shows.** Each message goes into the files that name it (`m.<key>`), so a new page's texts don't slow down the others.
   `npm run size` also fails when the landing page loads a message that isn't its own (`landingMessages` in the script), whatever its size.
 - **The API's error messages load after the page,** once the shell shows, or with the first error if it comes before: `api/server-error-messages.ts`, 9 KB,

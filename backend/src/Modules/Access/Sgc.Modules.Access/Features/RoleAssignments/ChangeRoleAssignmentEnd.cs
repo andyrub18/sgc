@@ -60,7 +60,7 @@ internal static class ChangeRoleAssignmentEnd
         }
 
         var (assignment, role, principal, unit, sameGrants, isLastAdmin) = existing;
-        if (assignment.ChangeEnd(role, principal, unit, request.ValidTo, sameGrants, isLastAdmin, userId, now).Error is { } error)
+        if (assignment.ChangeEnd(role, principal.ToReference(), unit, request.ValidTo, sameGrants, isLastAdmin, userId, now).Error is { } error)
         {
             return error.ToProblem();
         }
