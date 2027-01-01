@@ -9,10 +9,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CurrentUser } from "#/features/session/queries";
 import { formatDateTime, formatNumber } from "#/lib/format";
 import { renderApp } from "#/test/app";
+import { entry, everyFact } from "#/test/audit-facts";
 import { json, problem, type SentRequest, stubFetch } from "#/test/fetch";
 import en from "../../../messages/en.json";
 import fr from "../../../messages/fr.json";
-import type { AuditChain, AuditEntry, AuditEntryPage } from "./queries";
+import ht from "../../../messages/ht.json";
+import type { AuditChain, AuditEntryPage } from "./queries";
 
 vi.mock("#/lib/navigate", () => ({ assignLocation: vi.fn() }));
 
@@ -32,28 +34,6 @@ const admin: CurrentUser = {
 		"audit.verify",
 	],
 };
-
-function entry(seq: number, fields: Partial<AuditEntry>): AuditEntry {
-	const at = new Date(Date.UTC(2026, 11, 10, 14, 30, seq)).toISOString();
-	return {
-		seq,
-		id: `0193b0c4-5f1e-7a00-8000-${String(seq).padStart(12, "0")}`,
-		occurredAt: at,
-		recordedAt: at,
-		action: "identity.user.signed_out",
-		actorUserId: admin.id,
-		actorDisplay: "Marie Joseph",
-		onBehalfOfUserId: null,
-		subjectType: "user",
-		subjectId: admin.id,
-		subjectDisplay: "Marie Joseph",
-		data: {},
-		ip: "192.0.2.10",
-		userAgent: null,
-		correlationId: null,
-		...fields,
-	};
-}
 
 const brandingChanged = entry(4, {
 	action: "tenancy.branding.changed",
@@ -117,8 +97,12 @@ const entriesRequests = (sent: SentRequest[]) =>
 		.filter(({ path }) => path.startsWith("/api/v1/audit/entries"))
 		.map(({ path }) => path);
 
-// The first render compiles the route chunks, which can take longer than findBy's default second.
-const table = () => screen.findByRole("table");
+/** The table, once the details have loaded too: their code comes after the page's. */
+const table = async () => {
+	const found = await screen.findByRole("table");
+	await waitFor(() => expect(found.querySelector(".animate-pulse")).toBeNull());
+	return found;
+};
 
 /** The table's rows below its header, as the cells' text. */
 function rows(): string[][] {
@@ -166,7 +150,7 @@ describe("Audit log", () => {
 			"Marie Joseph",
 			"Unibank SA",
 			// Only what changed: the name, not the color.
-			`${fr.settings_displayName}Unibank→Unibank SA`,
+			`${fr.settings_displayName}Unibank → Unibank SA`,
 			"192.0.2.10",
 		]);
 		expect(signedIn.slice(1)).toEqual([
@@ -267,7 +251,7 @@ describe("Audit log", () => {
 		await table();
 
 		const [changed, signedIn] = rows();
-		expect(changed[4]).toBe(`${fr.settings_accentColor}#1d4ed8→#0f766e`);
+		expect(changed[4]).toBe(`${fr.settings_accentColor}#1d4ed8 → #0f766e`);
 		const swatches = [
 			...screen
 				.getAllByRole("row")[1]
@@ -275,7 +259,16 @@ describe("Audit log", () => {
 		].map((swatch) => swatch.style.backgroundColor);
 		expect(swatches).toEqual(["rgb(29, 78, 216)", "rgb(15, 118, 110)"]);
 		expect(signedIn[1]).toBe(fr.audit_action_identity_user_signed_in);
-		expect(signedIn[4]).toBe("");
+		// Empty, and not only without text: a narrow screen would show the column's title alone.
+		const cells = within(screen.getAllByRole("row")[2]).getAllByRole("cell");
+		expect(cells.map((cell) => cell.matches(":empty"))).toEqual([
+			false,
+			false,
+			false,
+			false,
+			true,
+			false,
+		]);
 	});
 
 	it("keeps the page on screen, without Next, while the next one loads", async () => {
@@ -323,6 +316,47 @@ describe("Audit log", () => {
 			fr.audit_system,
 			"Marie Joseph",
 			'days 3to {"team":"QA"}',
+		]);
+	});
+
+	it("names every action, in each language, and never shows its code", async () => {
+		const files: Record<string, Record<string, string>> = { fr, ht, en };
+		for (const locale of ["fr", "ht", "en"]) {
+			serve(admin, () => json(200, { items: everyFact, nextCursor: null }));
+			renderApp(locale === "fr" ? "/audit" : `/${locale}/audit`);
+
+			const text = (await table()).textContent ?? "";
+			expect(rows().map((cells) => cells[1])).toEqual(
+				everyFact.map(
+					({ action }) =>
+						files[locale][`audit_action_${action.replaceAll(".", "_")}`],
+				),
+			);
+			// No code of an action or a permission, no id, and no data shown as it is.
+			expect(text).not.toMatch(/[a-z]\.[a-z_]+\.[a-z]|019b1c2e/);
+			expect(
+				screen.getByRole("table").querySelector("dl.font-mono"),
+			).toBeNull();
+			cleanup();
+		}
+	});
+
+	it("gives each value its column's title, for the screens without room for the columns", async () => {
+		serve(admin, twoPages);
+		renderApp("/audit");
+
+		const [, row] = within(await table()).getAllByRole("row");
+		expect(
+			within(row)
+				.getAllByRole("cell")
+				.map((cell) => cell.dataset.label),
+		).toEqual([
+			fr.audit_col_when,
+			fr.audit_col_action,
+			fr.audit_col_actor,
+			fr.audit_col_subject,
+			fr.audit_col_details,
+			fr.audit_col_ip,
 		]);
 	});
 

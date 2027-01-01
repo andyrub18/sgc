@@ -1,4 +1,5 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
+import { lazy, Suspense } from "react";
 import { BackLink } from "#/components/BackLink";
 import { ItemTitle } from "#/components/ItemTitle";
 import { can, permissions } from "#/features/session/permissions";
@@ -6,8 +7,9 @@ import { useSignedInUser } from "#/features/session/use-signed-in-user";
 import { m } from "#/paraglide/messages";
 import { PermissionList } from "./PermissionList";
 import { permissionsQuery, roleQuery } from "./queries";
-import { RoleActions } from "./RoleActions";
 import { RoleHolders } from "./RoleHolders";
+
+const RoleActions = lazy(() => import("./RoleActions"));
 
 /** A role: its name, its description, what an administrator can do to it, the permissions it gives, and who has it: side by side on a wide screen. */
 export function RoleDetails({ roleId }: { roleId: string }) {
@@ -27,7 +29,12 @@ export function RoleDetails({ roleId }: { roleId: string }) {
 						{role.description}
 					</p>
 				)}
-				{canManage && <RoleActions role={role} />}
+				{canManage && (
+					// As high as the buttons, so that the page doesn't move when they come.
+					<Suspense fallback={<div className="mt-4 h-11" />}>
+						<RoleActions role={role} />
+					</Suspense>
+				)}
 			</div>
 			<section
 				aria-labelledby="role-permissions"

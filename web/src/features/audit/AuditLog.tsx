@@ -1,3 +1,4 @@
+// biome-ignore-all lint/a11y/noRedundantRoles: a browser may forget that a table is one once CSS shows its parts another way, as the narrow screens' blocks.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
 	createColumnHelper,
@@ -6,15 +7,17 @@ import {
 	useReactTable,
 } from "@tanstack/react-table";
 import { ScrollText } from "lucide-react";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import EmptyState from "#/components/EmptyState";
 import ErrorNotice from "#/components/ErrorNotice";
 import Skeleton from "#/components/Skeleton";
 import { formatDateTime, formatNumber } from "#/lib/format";
 import { m } from "#/paraglide/messages";
 import { getLocale } from "#/paraglide/runtime";
-import { AuditDetails, actionLabel } from "./details";
+import { actionLabel } from "./actions";
 import { type AuditEntry, auditEntriesQuery, auditPageParams } from "./queries";
+
+const AuditDetails = lazy(() => import("./AuditDetails"));
 
 const column = createColumnHelper<AuditEntry>();
 
@@ -73,7 +76,11 @@ export function AuditLog() {
 		column.display({
 			id: "details",
 			header: m.audit_col_details(),
-			cell: ({ row: { original } }) => <AuditDetails entry={original} />,
+			cell: ({ row: { original } }) => (
+				<Suspense fallback={<Skeleton className="h-4 w-24" />}>
+					<AuditDetails entry={original} />
+				</Suspense>
+			),
 		}),
 		column.accessor("ip", {
 			header: m.audit_col_ip(),
@@ -116,18 +123,24 @@ export function AuditLog() {
 				<EmptyState icon={ScrollText} title={m.audit_empty()} />
 			) : (
 				entries.data && (
-					<div className="overflow-x-auto rounded-xl border border-border bg-surf">
+					<div className="@container overflow-x-auto rounded-xl border border-border bg-surf">
+						{/* Without the room for its columns, each entry is a block, with each column's title next to its value. */}
 						<table
-							className="w-full min-w-3xl text-left text-sm text-text-col"
+							role="table"
+							className="block w-full text-left text-sm text-text-col @3xl:table"
 							aria-busy={entries.isPlaceholderData}
 						>
 							<caption className="sr-only">{m.audit_caption()}</caption>
-							<thead className="bg-surf2">
+							<thead
+								role="rowgroup"
+								className="sr-only @3xl:not-sr-only @3xl:table-header-group @3xl:bg-surf2"
+							>
 								{table.getHeaderGroups().map((group) => (
-									<tr key={group.id}>
+									<tr key={group.id} role="row">
 										{group.headers.map((header) => (
 											<th
 												key={header.id}
+												role="columnheader"
 												scope="col"
 												className="px-3 py-2 text-xs font-bold uppercase tracking-wide text-subtle"
 											>
@@ -140,11 +153,20 @@ export function AuditLog() {
 									</tr>
 								))}
 							</thead>
-							<tbody>
+							<tbody role="rowgroup" className="block @3xl:table-row-group">
 								{table.getRowModel().rows.map((row) => (
-									<tr key={row.id} className="border-t border-border">
+									<tr
+										key={row.id}
+										role="row"
+										className="grid gap-1 border-t border-border px-3 py-3 first:border-t-0 @3xl:table-row @3xl:first:border-t"
+									>
 										{row.getVisibleCells().map((cell) => (
-											<td key={cell.id} className="px-3 py-2.5 align-top">
+											<td
+												key={cell.id}
+												role="cell"
+												data-label={cell.column.columnDef.header}
+												className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-baseline gap-x-2 before:text-xs before:text-subtle before:content-[attr(data-label)] empty:before:content-none @3xl:table-cell @3xl:px-3 @3xl:py-2.5 @3xl:align-top @3xl:before:content-none"
+											>
 												{flexRender(
 													cell.column.columnDef.cell,
 													cell.getContext(),

@@ -8,8 +8,8 @@ import { RoleEditor } from "./RoleEditor";
 
 const DeleteRole = lazy(() => import("./DeleteRole"));
 
-/** Changes the role, or deletes it. The administrator role is always there: it has no Delete button. */
-export function RoleActions({ role }: { role: Role }) {
+/** Changes the role, or deletes it. The administrator role is always there: it has no Delete button. It loads for whoever may, after the page. */
+export default function RoleActions({ role }: { role: Role }) {
 	// The role as it was when the dialog opened: the page shows the new one as soon as it changes, here or elsewhere.
 	const [open, setOpen] = useState<{
 		action: "edit" | "delete";

@@ -966,8 +966,17 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
   - Checked on a stack made for it: step 4 of the exit demo; a role given until a date, extended, left without an end, then revoked, with what the person may do
     following at once; step 10's revoke, and an end, both refused to the last administrator; the administrator role given to someone else, then given up.
     The audit log has each accepted change once, and none of the refused ones.*
-- [ ] **E11 The audit log names the new actions.** `actionLabels` covers §3's actions, and the detail view shows their before and after.
+- [x] **E11 The audit log names the new actions.** `actionLabels` covers §3's actions, and the detail view shows their before and after.
   - **Done when:** no action raised by this phase shows as a code.
+
+  *Done (the project owner's decisions, 2027-01-01):
+  - **Each entry says what happened in its row,** with nothing to open: only what changed, before → after, a role's permissions as added and removed,
+    and an import's counts, with its files' fingerprints folded away. Ids stay out. An action that the page doesn't know, from a newer server, shows its code and its data.
+  - **On a narrow screen each entry is a block** with its titles, instead of a table that scrolls sideways. A screen reader still gets a table.
+  - **The names are checked from both sides.** `AuditActionMessagesTests` compares the modules' real audited events with the three message files, both ways,
+    and a web test compares those with `actionLabels`. An action without a name fails the build.
+  - **Room on the pages:** the details load after the audit log's page, which is at 149 KB. A role's buttons now load on demand too, for whoever may manage roles.
+  - Checked on a stack made for it: the 24 actions raised for real, 109 entries on three pages, read in the three languages without a code or an id, and the chain intact.*
 - [ ] **E12 (stretch) The explainer.** From a user's page: choose a permission and a unit, and read which role assignments give it (C8).
 
 ### F. Quality gates, CI and docs
@@ -1010,7 +1019,7 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
 | Inviting several hundred people is slow or stops halfway: one Keycloak call each | The dry run comes first, and a commit can be sent again (D7). 500 people take 20 seconds on a developer's machine: measure on the pilot's Keycloak |
 | A large import raises thousands of audit facts at once | 5,000 rows per file at most (B7). Measure the audit log catching up; if it lags, an ADR decides on a batched fact |
 | A CSV saved by Excel in French: semicolons, Windows-1252 | The reader finds the separator. A file that isn't UTF-8 is refused with the fix in the message. Templates to download (B7, E7) |
-| The dashboard's JavaScript is at 129 KB of 150 KB, and grows with the shell. The import and a role's page are at 149 KB (E10) | New pages load on demand, each under the budget, a form with its dialog (E3), a confirmation too where the page is near its limit, and a part that only some users see (E10), and the API's error messages after the page (Follow-ups) |
+| The dashboard's JavaScript is at 129 KB of 150 KB, and grows with the shell. The import is at 149.7 KB, the audit log at 149 KB, and a role's page and the organization at 148 KB (E11) | New pages load on demand, each under the budget, a form with its dialog (E3), a confirmation too where the page is near its limit, and a part that only some users see (E10), and the API's error messages after the page (Follow-ups) |
 | Unreviewed Haitian Creole, in the first email an invitee reads | Each pull request lists it. Open question 2 |
 | Scope creep into documents, groups and notifications | The Out list in §2. Ideas go to Follow-ups |
 
@@ -1082,12 +1091,16 @@ Items discovered during Phase 1 that belong to later phases.
 - **Three forms send nothing when tried again as they are, after the API refused a field.** TanStack Form keeps that refusal until the field changes:
   moving a unit (its parent), a position's superior, and the organization's settings. If the cause was elsewhere (a tree too deep, until a colleague
   moves another unit), the button does nothing. The invite dialog clears the refusal first (E8), and they could too (found with E8).
-- **Decide: run the message checks for a change to the messages alone.** `ErrorMessagesTests` and `PermissionMessagesTests` are .NET tests, and CI skips those
-  for a pull request that touches only `web/`. One that removes an error's or a permission's texts there would pass, and fail on the next backend change.
-  Adding `web/messages/` to the backend job's paths closes it, at the cost of that job for each pull request that changes a text (found with E9).
+- **Decide: run the message checks for a change to the messages alone.** `ErrorMessagesTests`, `PermissionMessagesTests` and `AuditActionMessagesTests` are .NET tests,
+  and CI skips those for a pull request that touches only `web/`. One that removes the texts of an error, a permission or an audited action there would pass,
+  and fail on the next backend change.
+  Adding `web/messages/` to the backend job's paths closes it, at the cost of that job for each pull request that changes a text (found with E9 and E11).
 - **Decide: tell a screen reader that the page changed.** Each page has its title (E2), but a browser announces a title only when it loads a page,
   and the router changes pages without loading. The focus stays on the link in the nav. Moving it to the new page's `h1`,
   or announcing the title in a live region, would say it (found with E2).
+- **Before the pilot: filter the audit log by action and date.** The page shows every entry, newest first. A large import adds one for each change it makes,
+  so a decision of the week before can be hundreds of entries down. `GET /audit/entries` already filters by `action`, `from` and `to`: what's missing is on the page,
+  with the filter kept in its address. A task of its own (project owner, 2027-01-01; found with E11).
 - **Measure: the audit log catching up after a large import.** A commit of two 5,000-row files raises thousands of facts at once (§6).
   B7 doesn't measure how long the audit log takes to append them; do it with the demo files (B8), and if it lags, an ADR decides on a batched fact (found with B7).
 - **Decide: an import that moves people.** B8's import never ends or replaces an assignment: a primary line for a user who holds another primary

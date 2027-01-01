@@ -91,12 +91,15 @@ web/
   awaits `loadErrorMessages()` first, or they show `err_unknown`.
   A code without a message shows `err_unknown`. A code that refuses a sign-in also goes in `features/session/sign-in-errors.ts`, the landing page's table.
 - After any backend endpoint change: `npm run api:gen` and commit `schema.d.ts`.
+- For a new audited action (`features/audit/`): its name `audit_action_` and the action with its dots as underscores, in the three files and in `actions.ts`;
+  what its row says in `AuditDetails.tsx`; and a sample of its data in `src/test/audit-facts.ts`. Tests fail for a missing one.
+  An entry is hashed for good, and may come from a newer server: read its data as `unknown`, and let nothing in it break the page.
 
 ## i18n
 
 - Every user-facing string, including `aria-label`, `placeholder`, `title`, toasts and empty states, comes from `m.<key>()`.
 - Always write the key: `m.c_save`, never `m[key]`, nor `m` passed on or renamed. The build puts each message in the files that name it;
-  without a written key, every page loads every message. For a message chosen at runtime, list them in a table (`actionLabels`, `server-error-messages.ts`).
+  without a written key, every page loads every message. For a message chosen at runtime, list them in a table (`actionLabels`, `languageNames`, `server-error-messages.ts`).
   `import { m } from "#/paraglide/messages"` is the one way to import them. `messages.test.ts` checks both,
   and `npm run size` checks that the landing page loads only its own messages (`landingMessages`).
 - Keys follow the existing style `<area>_<name>` (`nav_dashboard`, `c_save`, `audit_col_when`, `settings_saved`).
@@ -126,6 +129,8 @@ web/
   not SGC's. Its value is an instant, `null`, or `incompleteDateTime` while it's half typed: the form's schema must refuse that one (`validation.format`),
   since the API reads `null` as "now" or "no end".
 - A file is chosen with a `Button` that opens a hidden `<input type="file">`: the browser writes that control in its own language too.
+- A table that is too wide for a phone (`AuditLog`) becomes blocks when its container is narrow (`@container`), each cell with its column's title from `data-label`.
+  A `display` other than a table's takes its roles away from a screen reader, so they're written out: `role="table"`, `row`, `cell`…
 - A tree is a `TreeView`, from a flat list of items with their `parentId`. A row holds text, never a control.
 - What a page shows besides its data: `PageError` for a page that can't load, `ErrorNotice` for a part of it, `EmptyState` when there's nothing yet,
   `Badge` for a short mark next to a name, and `Disclosure` for what shows on demand, such as what is over.
