@@ -562,6 +562,8 @@ describe("changing a role", () => {
 		serve({ permissions: ["access.roles.read"] });
 		renderApp("/roles/auditeur");
 		await page("Auditeur");
+		// The buttons load after the page: once their code is there, they would show.
+		await act(() => import("./RoleActions"));
 
 		expect(screen.queryByRole("button", { name: fr.c_edit })).toBeNull();
 		expect(screen.queryByRole("button", { name: fr.c_delete })).toBeNull();
@@ -628,7 +630,7 @@ describe("deleting a role", () => {
 		renderApp("/roles/administrateur");
 		await page("Administrateur");
 
-		screen.getByRole("button", { name: fr.c_edit });
+		await screen.findByRole("button", { name: fr.c_edit });
 		expect(screen.queryByRole("button", { name: fr.c_delete })).toBeNull();
 	});
 });

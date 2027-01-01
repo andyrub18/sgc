@@ -591,6 +591,8 @@ The audit log (ADR-0014) records the meaningful actions (`CLAUDE.md`, rule 5) fr
   ```
 
   `AuditArchitectureTests` fails while an `IAuditFact` has no line, or a line takes an event that isn't one.
+- The audit log's page names each action, and says what its data holds (`web.md`). `AuditActionMessagesTests` fails for an action without its message in the three languages,
+  or a message whose action is gone. A new member of `Data` shows only once `AuditDetails.tsx` knows it, and no test asks for it.
 - `AppendAuditFact` appends in the tenant the event was saved in, with its request's origin (`IRequestOrigin`) and `recorded_at` from `TimeProvider`:
   - in one transaction under READ COMMITTED, it takes `pg_advisory_xact_lock(hashtextextended('audit:' || tenant_id, 0))`, looks for the `FactId`,
     then reads the tenant's last link and chains the entry (`AuditEntry.Chain`). A snapshot taken before the lock (REPEATABLE READ) would number two entries the same;

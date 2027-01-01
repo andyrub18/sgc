@@ -12,6 +12,7 @@ import { can, permissions } from "#/features/session/permissions";
 import { useSignedInUser } from "#/features/session/use-signed-in-user";
 import { m } from "#/paraglide/messages";
 import { useInviteUser } from "./changes";
+import { languageNames } from "./language-names";
 import { emailSchema, personNameSchema } from "./schemas";
 
 /** What the form holds. An empty language is the organization's: the user then follows it, whatever it becomes. */
@@ -29,12 +30,6 @@ const nobody: InviteValues = {
 	lastName: "",
 	language: "",
 	position: null,
-};
-
-const languages: Record<string, () => string> = {
-	fr: m.users_languageFr,
-	ht: m.users_languageHt,
-	en: m.users_languageEn,
 };
 
 /** The refusals of the invitation, then of the position, that are about one field, not about the whole form. */
@@ -220,7 +215,7 @@ export default function InviteDialog({ onClose, onDone }: InviteDialogProps) {
 											className={selectClass}
 										>
 											<option value="">{m.users_languageDefault()}</option>
-											{Object.entries(languages).map(([language, name]) => (
+											{Object.entries(languageNames).map(([language, name]) => (
 												<option key={language} value={language}>
 													{name()}
 												</option>
