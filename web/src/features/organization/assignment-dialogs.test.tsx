@@ -235,11 +235,9 @@ function serve({
 	return { changes, reads, end };
 }
 
-// The first render compiles the route chunks, which can take longer than a query's default second.
-const slow = { timeout: 5000 };
 const director = "/organization?unit=pv&position=director";
 const title = (name = "Directrice d'agence") =>
-	screen.findByRole("heading", { level: 2, name }, slow);
+	screen.findByRole("heading", { level: 2, name });
 /** The texts of a section's items, with those of their buttons. */
 const items = (name: string) =>
 	[

@@ -120,10 +120,8 @@ function serve({
 	return { changes, loads };
 }
 
-// The first render compiles the route chunks, which can take longer than a query's default second.
-const slow = { timeout: 5000 };
 const unitHeading = (name: string) =>
-	screen.findByRole("heading", { level: 2, name }, slow);
+	screen.findByRole("heading", { level: 2, name });
 const button = (name: string) => screen.getByRole("button", { name });
 /** Opens the page, then the dialog of the button `name`. */
 async function open(path: string, heading: string, name: string) {
@@ -301,7 +299,7 @@ describe("creating a unit", () => {
 	it("adds the first one to an empty chart", async () => {
 		serve({ units: [] });
 		renderApp("/organization");
-		await screen.findByText(fr.organization_emptyCreate, {}, slow);
+		await screen.findByText(fr.organization_emptyCreate);
 		await openDialog(fr.organization_addFirst);
 		fill("Direction générale", "DG");
 		submit(fr.c_add);
@@ -315,7 +313,7 @@ describe("creating a unit", () => {
 		serve({ units: [], permissions: [permissions.organizationImport] });
 		renderApp("/organization");
 
-		await screen.findByText(fr.organization_emptyImport, {}, slow);
+		await screen.findByText(fr.organization_emptyImport);
 		screen.getByRole("link", { name: fr.organization_import });
 		button(fr.organization_addFirst);
 	});

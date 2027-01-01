@@ -131,8 +131,7 @@ const names = () =>
 	main()
 		.getAllByRole("link")
 		.map((link) => link.textContent);
-const opened = async (name: string) =>
-	screen.findByRole("link", { name }, { timeout: 5000 });
+const opened = async (name: string) => screen.findByRole("link", { name });
 const row = (name: string) =>
 	screen.getByRole("link", { name }).closest("li") as HTMLElement;
 const searchField = () =>
@@ -324,9 +323,7 @@ describe("the users list", () => {
 		serve();
 		renderApp("/users?search=zzz");
 
-		await waitFor(() => expect(status()).toBe(fr.users_none), {
-			timeout: 5000,
-		});
+		await waitFor(() => expect(status()).toBe(fr.users_none));
 		expect(main().queryByRole("listitem")).toBeNull();
 
 		// Nor does it say so of the next search before it has answered.
@@ -647,11 +644,7 @@ describe("a list that can't be loaded", () => {
 		});
 		renderApp("/users");
 
-		const retry = await screen.findByRole(
-			"button",
-			{ name: fr.c_retry },
-			{ timeout: 5000 },
-		);
+		const retry = await screen.findByRole("button", { name: fr.c_retry });
 		screen.getByText(fr.err_http_bad_request);
 		// It doesn't say that there's nobody.
 		expect(status()).toBe("");

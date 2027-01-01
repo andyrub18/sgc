@@ -54,8 +54,7 @@ function serve(
 }
 
 const main = () => within(screen.getByRole("main"));
-const opened = (name: string) =>
-	screen.findByRole("link", { name }, { timeout: 5000 });
+const opened = (name: string) => screen.findByRole("link", { name });
 const rows = () =>
 	main()
 		.getAllByRole("listitem")
@@ -110,11 +109,10 @@ describe("the roles", () => {
 		renderApp("/roles");
 		fireEvent.click(await opened("Auditeur"));
 
-		const title = await screen.findByRole(
-			"heading",
-			{ level: 2, name: "Auditeur" },
-			{ timeout: 5000 },
-		);
+		const title = await screen.findByRole("heading", {
+			level: 2,
+			name: "Auditeur",
+		});
 		expect(currentUrl()).toBe("/roles/auditeur");
 		// The link that led there is gone: a screen reader reads the role's name.
 		await waitFor(() => expect(document.activeElement).toBe(title));
@@ -134,11 +132,7 @@ describe("the roles", () => {
 		);
 		renderApp("/roles");
 
-		const retry = await screen.findByRole(
-			"button",
-			{ name: fr.c_retry },
-			{ timeout: 5000 },
-		);
+		const retry = await screen.findByRole("button", { name: fr.c_retry });
 		main().getByText(fr.err_http_bad_request);
 		// The list says it, not the page's own error.
 		expect(screen.queryByText(fr.page_errorTitle)).toBeNull();

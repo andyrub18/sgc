@@ -127,11 +127,7 @@ function serve({
 
 const open = async () => {
 	const app = renderApp("/users/marie");
-	await screen.findByRole(
-		"heading",
-		{ level: 2, name: "Marie Joseph" },
-		{ timeout: 5000 },
-	);
+	await screen.findByRole("heading", { level: 2, name: "Marie Joseph" });
 	return app;
 };
 const section = (name: string) =>
@@ -176,11 +172,7 @@ describe("a user's page", () => {
 		serve({ user: () => problem(404, "identity.user.unknown") });
 		renderApp("/users/marie");
 
-		await screen.findByText(
-			fr.err_identity_user_unknown,
-			{},
-			{ timeout: 5000 },
-		);
+		await screen.findByText(fr.err_identity_user_unknown);
 	});
 });
 

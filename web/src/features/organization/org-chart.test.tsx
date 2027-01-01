@@ -96,17 +96,14 @@ function serve({
 	});
 }
 
-// The first render compiles the route chunks, which can take longer than a query's default second.
-const slow = { timeout: 5000 };
-const tree = () =>
-	screen.findByRole("tree", { name: fr.organization_chart }, slow);
+const tree = () => screen.findByRole("tree", { name: fr.organization_chart });
 const row = (name: string) =>
 	screen.getByRole("treeitem", { name: new RegExp(`^${name}`) });
 const unitHeading = (name: string) =>
-	screen.findByRole("heading", { level: 2, name }, slow);
+	screen.findByRole("heading", { level: 2, name });
 const positionsList = async () =>
 	(
-		await screen.findByRole("region", { name: fr.organization_positions }, slow)
+		await screen.findByRole("region", { name: fr.organization_positions })
 	).querySelector("ul") as HTMLElement;
 /** The texts of the unit's positions, one by position. */
 const positionTexts = async () =>
@@ -201,7 +198,7 @@ describe("the org chart", () => {
 		serve();
 		renderApp("/organization?unit=res");
 
-		await screen.findByText(fr.organization_noPositions, {}, slow);
+		await screen.findByText(fr.organization_noPositions);
 		screen.getByText(fr.organization_none);
 	});
 
@@ -225,7 +222,7 @@ describe("the org chart", () => {
 		});
 		renderApp("/organization?unit=pv");
 
-		const alert = await screen.findByRole("alert", {}, slow);
+		const alert = await screen.findByRole("alert");
 		// The tree, and the unit's name, still show.
 		await tree();
 		await unitHeading("Agence de Pétion-Ville");
@@ -240,7 +237,7 @@ describe("the org chart", () => {
 		serve();
 		renderApp("/organization?unit=gone");
 
-		const alert = await screen.findByRole("alert", {}, slow);
+		const alert = await screen.findByRole("alert");
 		within(alert).getByText(fr.err_organization_unit_not_found);
 		await tree();
 		fireEvent.click(
@@ -282,7 +279,7 @@ describe("the org chart", () => {
 		});
 		renderApp("/organization");
 
-		await screen.findByText(fr.page_errorTitle, {}, slow);
+		await screen.findByText(fr.page_errorTitle);
 		down = false;
 		fireEvent.click(screen.getByRole("button", { name: fr.c_retry }));
 		await tree();
@@ -384,23 +381,22 @@ describe("an empty org chart", () => {
 		serve({ units: [], permissions: [permissions.organizationImport] });
 		renderApp("/organization");
 
-		await screen.findByText(fr.organization_empty, {}, slow);
+		await screen.findByText(fr.organization_empty);
 		screen.getByText(fr.organization_emptyImport);
 		fireEvent.click(screen.getByRole("link", { name: fr.organization_import }));
 
 		await waitFor(() => expect(currentUrl()).toBe("/organization/import"));
-		await screen.findByRole(
-			"heading",
-			{ level: 1, name: fr.organization_import },
-			slow,
-		);
+		await screen.findByRole("heading", {
+			level: 1,
+			name: fr.organization_import,
+		});
 	});
 
 	it("tells the others who fills it", async () => {
 		serve({ units: [] });
 		renderApp("/organization");
 
-		await screen.findByText(fr.organization_emptyAsk, {}, slow);
+		await screen.findByText(fr.organization_emptyAsk);
 		expect(
 			screen.queryByRole("link", { name: fr.organization_import }),
 		).toBeNull();

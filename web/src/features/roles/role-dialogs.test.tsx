@@ -105,8 +105,7 @@ function serve({
 }
 
 const path = "/api/v1/access/roles";
-const page = (name: string) =>
-	screen.findByRole("heading", { level: 2, name }, { timeout: 5000 });
+const page = (name: string) => screen.findByRole("heading", { level: 2, name });
 const dialog = () => within(screen.getByRole("dialog"));
 const box = (label: string) =>
 	screen.getByRole<HTMLInputElement>("checkbox", { name: label });
@@ -123,7 +122,7 @@ const fill = (text: string, values: Record<string, string>) =>
 
 const openCreate = async () => {
 	renderApp("/roles");
-	await screen.findByRole("link", { name: "Auditeur" }, { timeout: 5000 });
+	await screen.findByRole("link", { name: "Auditeur" });
 	return openDialog(fr.roles_create);
 };
 const openEdit = async (shown = auditor) => {
@@ -373,7 +372,7 @@ describe("creating a role", () => {
 	it("isn't offered to a user who only reads the roles", async () => {
 		serve({ permissions: ["access.roles.read"] });
 		renderApp("/roles");
-		await screen.findByRole("link", { name: "Auditeur" }, { timeout: 5000 });
+		await screen.findByRole("link", { name: "Auditeur" });
 
 		expect(screen.queryByRole("button", { name: fr.roles_create })).toBeNull();
 	});
@@ -572,9 +571,7 @@ describe("changing a role", () => {
 describe("deleting a role", () => {
 	const openDelete = async () => {
 		const app = renderApp("/roles");
-		fireEvent.click(
-			await screen.findByRole("link", { name: "Auditeur" }, { timeout: 5000 }),
-		);
+		fireEvent.click(await screen.findByRole("link", { name: "Auditeur" }));
 		await page("Auditeur");
 		await openDialog(fr.c_delete);
 		return app;

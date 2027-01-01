@@ -63,7 +63,7 @@ function serve(
 }
 
 // The first render compiles the route chunks, which can take longer than findByRole's default second.
-const shell = () => screen.findByRole("navigation", {}, { timeout: 5000 });
+const shell = () => screen.findByRole("navigation");
 
 const isDark = () => document.documentElement.classList.contains("dark");
 
@@ -206,11 +206,7 @@ describe("the pages", () => {
 		const sent = stubFetch(() => problem(404, "http.not_found"));
 		renderApp("/en/nowhere");
 
-		await screen.findByRole(
-			"heading",
-			{ level: 1, name: en.notFound_title },
-			{ timeout: 5000 },
-		);
+		await screen.findByRole("heading", { level: 1, name: en.notFound_title });
 		screen.getByText(en.notFound_desc);
 		const home = screen.getByRole("link", { name: en.notFound_home });
 		expect(home.getAttribute("href")).toBe("/en/");
@@ -231,8 +227,7 @@ describe("a page the user may not open", () => {
 	};
 	const addressOf = (route: string) =>
 		route.replace("$userId", user.id).replace("$roleId", user.id);
-	const denied = () =>
-		screen.findByText(fr.forbidden_title, {}, { timeout: 5000 });
+	const denied = () => screen.findByText(fr.forbidden_title);
 
 	it.each(
 		Object.keys(guarded),
@@ -568,11 +563,7 @@ describe("the theme", () => {
 		const sent = stubFetch(() => problem(401, "http.unauthorized"));
 		renderApp("/");
 		fireEvent.click(
-			await screen.findByRole(
-				"button",
-				{ name: fr.theme_switchToDark },
-				{ timeout: 5000 },
-			),
+			await screen.findByRole("button", { name: fr.theme_switchToDark }),
 		);
 
 		expect(isDark()).toBe(true);
