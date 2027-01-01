@@ -70,9 +70,7 @@ const serve = (signedIn: boolean, branding = () => json(200, user.tenant)) =>
 
 // The first render compiles the route chunks, which can take longer than waitFor's default second.
 const showsTitle = (title: string) =>
-	waitFor(() => expect(document.title).toBe(`${title} · SGC`), {
-		timeout: 5000,
-	});
+	waitFor(() => expect(document.title).toBe(`${title} · SGC`));
 
 afterEach(() => {
 	cleanup();
@@ -138,7 +136,7 @@ describe("the page titles", () => {
 		serve(true, () => problem(404, "http.not_found"));
 		renderApp("/settings");
 
-		await screen.findByText(fr.page_errorTitle, {}, { timeout: 5000 });
+		await screen.findByText(fr.page_errorTitle);
 		expect(document.title).toBe(`${fr.nav_settings} · SGC`);
 	});
 

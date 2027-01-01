@@ -9,6 +9,11 @@ import { type Role, roleKeys, rolesQuery } from "./queries";
 // What an administrator does to roles. Apart from the queries, which pages without any of this load too, for their keys.
 
 type RoleFields = components["schemas"]["CreateRoleRequest"];
+type RoleAssignmentFields =
+	components["schemas"]["CreateRoleAssignmentRequest"];
+
+/** What a change to what a role gives makes stale, and to whom. The user may be among them: what they may do then changes too, on each unit. */
+const rights = [roleKeys.all, sessionKeys.user(), organizationKeys.all];
 
 /** Creates a role (`POST /api/v1/access/roles`). */
 export const useCreateRole = () =>
@@ -21,8 +26,6 @@ export const useCreateRole = () =>
 /**
  * Changes a role's name, description and permissions (`PUT /api/v1/access/roles/{id}`). `role` is the one the user started from: its version
  * goes with the change, and the API refuses it when the role has changed since (`access.role.concurrent_change`).
- *
- * The user may hold the role: what they may do is loaded again, and the org chart with it, which says it for each unit.
  */
 export const useChangeRole = ({ id, version }: Pick<Role, "id" | "version">) =>
 	useChange(
@@ -33,7 +36,7 @@ export const useChangeRole = ({ id, version }: Pick<Role, "id" | "version">) =>
 					body: { ...fields, version },
 				}),
 			),
-		[roleKeys.all, sessionKeys.user(), organizationKeys.all],
+		rights,
 	);
 
 /**
@@ -52,3 +55,36 @@ export function useDeleteRole(id: string) {
 		);
 	}, [roleKeys.list()]);
 }
+
+/** Gives a role to a user or a position (`POST /api/v1/access/role-assignments`). */
+export const useAssignRole = () =>
+	useChange(
+		(fields: RoleAssignmentFields) =>
+			unwrap(api.POST("/api/v1/access/role-assignments", { body: fields })),
+		rights,
+	);
+
+/** Gives a role assignment another end, or none with `null` (`PUT /api/v1/access/role-assignments/{id}/end`). */
+export const useChangeAssignmentEnd = (id: string) =>
+	useChange(
+		(validTo: string | null) =>
+			unwrap(
+				api.PUT("/api/v1/access/role-assignments/{id}/end", {
+					params: { path: { id } },
+					body: { validTo },
+				}),
+			),
+		rights,
+	);
+
+/** Ends a role assignment now (`POST /api/v1/access/role-assignments/{id}/revoke`). One that hasn't started yet never gives the role. */
+export const useRevokeAssignment = (id: string) =>
+	useChange(
+		() =>
+			unwrap(
+				api.POST("/api/v1/access/role-assignments/{id}/revoke", {
+					params: { path: { id } },
+				}),
+			),
+		rights,
+	);

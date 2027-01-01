@@ -249,10 +249,8 @@ function serve({
 	return { changes, reads };
 }
 
-// The first render compiles the route chunks, which can take longer than a query's default second.
-const slow = { timeout: 5000 };
 const title = (name: string) =>
-	screen.findByRole("heading", { level: 2, name }, slow);
+	screen.findByRole("heading", { level: 2, name });
 const main = () => within(screen.getByRole("main"));
 const link = (name: string | RegExp) => main().getByRole("link", { name });
 const hasButton = (name: string) =>
@@ -507,7 +505,7 @@ describe("a position", () => {
 		});
 		renderApp(cashier);
 
-		const alert = await screen.findByRole("alert", {}, slow);
+		const alert = await screen.findByRole("alert");
 		treeItem("Agence de Pétion-Ville");
 		refused = false;
 		fireEvent.click(within(alert).getByRole("button", { name: fr.c_retry }));
@@ -966,7 +964,7 @@ describe("choosing the head of a unit", () => {
 			}),
 		);
 		const group = within(
-			dialog.getByRole("group", { name: fr.organization_headPosition }),
+			dialog.getByRole("radiogroup", { name: fr.organization_headPosition }),
 		);
 
 		expect(

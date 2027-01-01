@@ -118,7 +118,7 @@ const entriesRequests = (sent: SentRequest[]) =>
 		.map(({ path }) => path);
 
 // The first render compiles the route chunks, which can take longer than findBy's default second.
-const table = () => screen.findByRole("table", {}, { timeout: 5000 });
+const table = () => screen.findByRole("table");
 
 /** The table's rows below its header, as the cells' text. */
 function rows(): string[][] {
@@ -330,7 +330,7 @@ describe("Audit log", () => {
 		serve(admin, () => json(200, { items: [], nextCursor: null }));
 		renderApp("/audit");
 
-		await screen.findByText(fr.audit_empty, {}, { timeout: 5000 });
+		await screen.findByText(fr.audit_empty);
 		expect(screen.queryByRole("table")).toBeNull();
 		expect(screen.queryByRole("button", { name: fr.audit_next })).toBeNull();
 	});
@@ -342,7 +342,7 @@ describe("Audit log", () => {
 		);
 		renderApp("/audit");
 
-		const alert = await screen.findByRole("alert", {}, { timeout: 5000 });
+		const alert = await screen.findByRole("alert");
 		expect(alert.textContent).toContain(fr.err_audit_entries_unreadable);
 		const tries = entriesRequests(sent).length;
 		fail = false;
@@ -492,7 +492,7 @@ describe("Audit page permissions", () => {
 		);
 		renderApp("/audit");
 
-		await screen.findByText(fr.forbidden_title, {}, { timeout: 5000 });
+		await screen.findByText(fr.forbidden_title);
 		expect(screen.queryByRole("table")).toBeNull();
 		expect(screen.queryByRole("button", { name: fr.audit_verify })).toBeNull();
 		expect(entriesRequests(sent)).toEqual([]);

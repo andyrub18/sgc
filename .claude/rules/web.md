@@ -22,7 +22,8 @@ web/
   src/api/error-messages.ts  error code → message, `errorMessage(error)`. Never on the landing page, which has its own: `features/session/sign-in-errors.ts`
   src/api/server-error-messages.ts  the messages of the API's codes, loaded after the page by `load-error-messages.ts`. Never import it
   src/api/line-schema.ts     the API's rules for a line of text, for the forms' schemas
-  src/api/form-errors.ts     a refused save's errors by field, `fieldErrors(error)`, and the one a field shows, `firstCode(errors)`
+  src/api/form-errors.ts     a refused save's errors by field, `fieldErrors(error)`, and the one a field shows, `firstCode(errors)`;
+                             `shownFieldErrors(error, fieldOf, shown)` for a form that doesn't show every field
   src/test/                  test helpers: `stubFetch`, `json`, `problem`, `recordForms` (the multipart forms sent), `withQueryClient`, `renderApp` (the whole app at a path),
                              `dialog.ts` (open a dialog, fill in its form, and `itFollowsTheKeyboard`, its keyboard rules), `signedIn` and `unit` (a user, an org unit),
                              `roles.ts` (the permission catalog, a role)
@@ -68,7 +69,7 @@ web/
   `shell.test.tsx` lists the pages that are guarded, and fails for one that isn't listed.
 - A form loads with its dialog: `const InviteDialog = lazy(() => import("./InviteDialog"))`, inside a `LazyDialog`. TanStack Form and zod weigh 33 KB,
   which a page can't afford up front (`docs/UI.md`, Performance Budget). `LazyDialog` shows the dialog's title and frame meanwhile. A page near its limit loads its confirmations the same way
-  (`RoleActions`), and a part that only some users see (`PositionRoles`). Each new page goes into `pages` in `scripts/check-size.mjs`.
+  (`RoleActions`), and a part that only some users see (`PositionRoles`, `UserRoles`). Each new page goes into `pages` in `scripts/check-size.mjs`.
 - Paging, sorting and filtering happen **on the server**. Tables use TanStack Table with `manual*` options.
 - Forms use TanStack Form with a zod schema mirroring the server validator. Show ProblemDetails field errors next to their fields.
   Server errors are codes, not text: a problem's `code`, and in a `validation.failed` problem one code per field in `errors` (`ApiError.fieldErrors`).
@@ -118,8 +119,9 @@ web/
   Fill with `bg-accent` and write on it with `text-on-accent`. Text, icons and focus rings in the accent's color use `text-accent-text` and
   `outline-accent-text`, never `text-accent` or `outline-accent`. The landing page, before any organization, uses the `brand-*` tokens.
 - A form's field is a `Field` (label, hint, error) around its control: a `TextField` for a text, or `inputClass` (`src/components/input.ts`) on another input.
-  To choose a user, a position or an org unit: `UserPicker`, `PositionPicker`, `OrgUnitPicker`, built on `Picker`. Their value is an id and the label to show.
-  To choose one of a few options that can all show: `RadioField`. A `<select>` takes `selectClass`: the browser counts it as read-only, whose look `inputClass` has.
+  To choose a user, a position, an org unit or a role: `UserPicker`, `PositionPicker`, `OrgUnitPicker`, `RolePicker`, built on `Picker`. Their value is an id and the label to show.
+  To choose one of a few options that can all show: `RadioField`, with `null` until the user chooses where no option goes without saying. To agree to one thing: `CheckboxField`.
+  A field that shows only with another's value stays in the form (`form.Field` renders nothing), or its last error keeps the form from being sent (`AssignmentDialog`). A `<select>` takes `selectClass`: the browser counts it as read-only, whose look `inputClass` has.
 - A date and time is a `DateTimeField`, never `<input type="date">` or `datetime-local`: the browser writes those in its own language,
   not SGC's. Its value is an instant, `null`, or `incompleteDateTime` while it's half typed: the form's schema must refuse that one (`validation.format`),
   since the API reads `null` as "now" or "no end".
@@ -132,6 +134,7 @@ web/
 - A list that the server gives a page at a time ends with `MoreRows` (`src/components/MoreRows.tsx`): "Show more", or why the rows didn't come.
   The focus then goes on to the first new row's link; a row without one takes `tabIndex={-1}`. `UserList` and `RoleHolders` are the examples.
 - A role assignment shows with `AssignmentTerms` (`features/roles/AssignmentTerms.tsx`): where it counts, what it doesn't give there (ADR-0028, on a unit) and its dates.
+  A list of them goes in an `AssignmentsSection`, which has the button that gives a role and the dialogs, with `AssignmentButtons` in each row.
 - A permission shows by its label, never its name: `permissionGroups()` (`features/roles/permission-labels.ts`) gives a list of them by module, in one order everywhere.
   A permission of no use without another says so there, as `needs`, and the role editor shows it.
 - A page scrolls inside `main`. A part of a page that scrolls on its own and starts again at its top for another item goes in `scrollToTopSelectors`

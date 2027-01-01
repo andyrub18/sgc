@@ -26,9 +26,6 @@ import type { ImportError, InvitationsReport, OrgChartReport } from "./report";
 
 vi.mock("#/lib/navigate", () => ({ assignLocation: vi.fn() }));
 
-// The first render compiles the page's files, which can take longer than findBy's default second.
-const slow = { timeout: 5000 };
-
 const labels: Record<ImportFile, string> = {
 	units: fr.import_units,
 	positions: fr.import_positions,
@@ -110,7 +107,7 @@ function serve({
 
 async function open() {
 	const app = renderApp("/organization/import");
-	await screen.findByRole("heading", { name: fr.import_stepFiles }, slow);
+	await screen.findByRole("heading", { name: fr.import_stepFiles });
 	return app;
 }
 
@@ -132,7 +129,7 @@ const click = (name: string) => {
 	fireEvent.click(button);
 };
 const title = (name: string) =>
-	screen.findByRole("heading", { level: 2, name }, slow);
+	screen.findByRole("heading", { level: 2, name });
 /** Waits for a step, whose title then has the focus. */
 const arrived = async (name: string) => {
 	const heading = await title(name);
@@ -170,12 +167,10 @@ const errorLines = () =>
 async function check(...kinds: ImportFile[]) {
 	for (const kind of kinds) choose(kind);
 	click(fr.import_check);
-	await waitFor(
-		() =>
-			expect(
-				screen.queryByRole("button", { name: fr.import_back }),
-			).not.toBeNull(),
-		slow,
+	await waitFor(() =>
+		expect(
+			screen.queryByRole("button", { name: fr.import_back }),
+		).not.toBeNull(),
 	);
 }
 

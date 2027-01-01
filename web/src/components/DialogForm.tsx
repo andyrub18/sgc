@@ -40,7 +40,8 @@ export default function DialogForm({
 		// The button works again before it can take the focus, which it lost while it was disabled.
 		flushSync(() => setSaving(false));
 		const invalid = form.querySelector<HTMLElement>('[aria-invalid="true"]');
-		if (invalid) invalid.focus();
+		// A group of radio buttons doesn't take the focus itself.
+		if (invalid) (invalid.querySelector("input") ?? invalid).focus();
 		else if (document.activeElement === document.body) submitter?.focus();
 	}
 

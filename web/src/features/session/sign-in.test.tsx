@@ -30,9 +30,7 @@ const signedOut = () => problem(401, "http.unauthorized");
 
 // The first render compiles the route chunks, which can take longer than findByRole's default second.
 async function signInLink(name = fr.login_submit) {
-	return (
-		await screen.findByRole("link", { name }, { timeout: 5000 })
-	).getAttribute("href");
+	return (await screen.findByRole("link", { name })).getAttribute("href");
 }
 
 afterEach(() => {

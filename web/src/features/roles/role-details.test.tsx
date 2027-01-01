@@ -26,11 +26,7 @@ const serve = (answer: () => Response) =>
 const open = async (shown: Role, prefix = "") => {
 	serve(() => json(200, shown));
 	renderApp(`${prefix}/roles/${shown.id}`);
-	return screen.findByRole(
-		"heading",
-		{ level: 2, name: shown.name },
-		{ timeout: 5000 },
-	);
+	return screen.findByRole("heading", { level: 2, name: shown.name });
 };
 /** The page's text, no-break spaces included, which `getByText` would take for spaces. */
 const text = () => screen.getByRole("main").textContent;
@@ -130,10 +126,6 @@ describe("a role's page", () => {
 		serve(() => problem(404, "access.role.not_found"));
 		renderApp("/roles/lecteur");
 
-		await screen.findByText(
-			fr.err_access_role_not_found,
-			{},
-			{ timeout: 5000 },
-		);
+		await screen.findByText(fr.err_access_role_not_found);
 	});
 });

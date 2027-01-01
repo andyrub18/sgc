@@ -2,6 +2,7 @@ import { useForm } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId } from "react";
 import { fieldErrors, firstCode } from "#/api/form-errors";
+import CheckboxField from "#/components/CheckboxField";
 import ConfirmDialog from "#/components/ConfirmDialog";
 import DateTimeField from "#/components/DateTimeField";
 import DialogForm from "#/components/DialogForm";
@@ -250,19 +251,12 @@ function PrimaryHeld({
 				)}
 			</div>
 			{replaceable && mayEnd && (
-				<label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-text-col">
-					<input
-						type="checkbox"
-						checked={replaces === replaceable.id}
-						onChange={(event) =>
-							onReplace(event.target.checked ? replaceable.id : null)
-						}
-						className="size-4 shrink-0 cursor-pointer accent-accent-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
-					/>
-					<span className="min-w-0 wrap-anywhere">
-						{m.organization_replace({ position: replaceable.position.title })}
-					</span>
-				</label>
+				<CheckboxField
+					checked={replaces === replaceable.id}
+					onChange={(agreed) => onReplace(agreed ? replaceable.id : null)}
+				>
+					{m.organization_replace({ position: replaceable.position.title })}
+				</CheckboxField>
 			)}
 		</div>
 	);

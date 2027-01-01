@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "./errors";
-import { fieldErrors, firstCode } from "./form-errors";
+import { fieldErrors, firstCode, shownFieldErrors } from "./form-errors";
 
 describe("firstCode", () => {
 	it.each([
@@ -40,5 +40,26 @@ describe("fieldErrors", () => {
 		["no error", null],
 	])("gives nothing for %s", (_, error) => {
 		expect(fieldErrors(error, fieldOf)).toBeUndefined();
+	});
+});
+
+describe("shownFieldErrors", () => {
+	const fieldOf = { "access.role.not_found": "roleId" };
+	const missing = new ApiError(404, "access.role.not_found");
+	const invalid = new ApiError(400, "validation.failed", {
+		roleId: "validation.required",
+		unitId: "validation.required",
+	});
+
+	it("gives the codes of the fields that the form shows", () => {
+		expect(shownFieldErrors(missing, fieldOf, ["roleId"])).toEqual({
+			fields: { roleId: "access.role.not_found" },
+		});
+	});
+
+	it("gives nothing when a field that the user can't see has one", () => {
+		expect(shownFieldErrors(missing, fieldOf, ["unitId"])).toBeUndefined();
+		expect(shownFieldErrors(invalid, fieldOf, ["unitId"])).toBeUndefined();
+		expect(shownFieldErrors(new Error("bug"), fieldOf, [])).toBeUndefined();
 	});
 });

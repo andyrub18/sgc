@@ -71,11 +71,7 @@ function serve(
 
 // The first render compiles the route chunks, which can take longer than findBy's default second.
 const nameField = () =>
-	screen.findByLabelText<HTMLInputElement>(
-		fr.settings_displayName,
-		{},
-		{ timeout: 5000 },
-	);
+	screen.findByLabelText<HTMLInputElement>(fr.settings_displayName);
 const colorField = () =>
 	screen.getByLabelText<HTMLInputElement>(fr.settings_accentColor);
 const type = (input: HTMLInputElement, value: string) =>
@@ -238,11 +234,7 @@ describe("Settings → Branding", () => {
 		serve(admin);
 		renderApp("/en/settings");
 
-		await screen.findByLabelText(
-			en.settings_displayName,
-			{},
-			{ timeout: 5000 },
-		);
+		await screen.findByLabelText(en.settings_displayName);
 		const section = screen.getByRole("region", {
 			name: en.settings_brandingTitle,
 		});
@@ -265,7 +257,7 @@ describe("Settings → Branding", () => {
 		});
 		renderApp("/settings");
 
-		const alert = await screen.findByRole("alert", {}, { timeout: 5000 });
+		const alert = await screen.findByRole("alert");
 		expect(alert.textContent).toContain(fr.page_errorTitle);
 		expect(alert.textContent).toContain(fr.err_tenancy_tenant_not_found);
 		fireEvent.click(within(alert).getByRole("button", { name: fr.c_retry }));

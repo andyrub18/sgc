@@ -119,11 +119,7 @@ const assignments = "/api/v1/organization/positions/dir/assignments";
 
 const open = async () => {
 	renderApp("/users");
-	await screen.findByRole(
-		"button",
-		{ name: fr.users_invite },
-		{ timeout: 5000 },
-	);
+	await screen.findByRole("button", { name: fr.users_invite });
 	return openDialog(fr.users_invite);
 };
 /** Marie, as step 5 of the exit demo invites her. */
@@ -230,7 +226,7 @@ describe("inviting a user", () => {
 	it("can't be done without the permission", async () => {
 		serve({ permissions: ["identity.users.read"] });
 		renderApp("/users");
-		await screen.findByRole("searchbox", {}, { timeout: 5000 });
+		await screen.findByRole("searchbox");
 
 		expect(screen.queryByRole("button", { name: fr.users_invite })).toBeNull();
 	});

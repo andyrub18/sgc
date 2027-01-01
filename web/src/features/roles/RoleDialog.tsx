@@ -1,6 +1,6 @@
 import { useForm } from "@tanstack/react-form";
 import { useState } from "react";
-import { fieldErrors, firstCode } from "#/api/form-errors";
+import { firstCode, shownFieldErrors } from "#/api/form-errors";
 import DialogForm from "#/components/DialogForm";
 import Modal from "#/components/Modal";
 import TextField from "#/components/TextField";
@@ -97,17 +97,9 @@ function RoleForm({
 					);
 					return undefined;
 				} catch (reason) {
-					const refused = fieldErrors(reason, fieldOf);
-					if (
-						refused &&
-						Object.keys(refused.fields).every((name) =>
-							shownFields.includes(name),
-						)
-					) {
-						return refused;
-					}
-					setError(reason as Error);
-					return undefined;
+					const refused = shownFieldErrors(reason, fieldOf, shownFields);
+					if (refused === undefined) setError(reason as Error);
+					return refused;
 				}
 			},
 		},
