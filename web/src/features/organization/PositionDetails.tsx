@@ -106,7 +106,7 @@ export function PositionDetails({
 			{/* An archived position has no holder, so its roles give nothing. */}
 			{position?.status === "active" && canReadRoles && (
 				<Suspense fallback={<Skeleton className="h-24" />}>
-					<PositionRoles positionId={positionId} />
+					<PositionRoles position={position} />
 				</Suspense>
 			)}
 			{position && position.reports.length > 0 && (

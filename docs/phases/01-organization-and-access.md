@@ -831,7 +831,7 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
   - Checked on a stack made for it: the refusals above, step 6 with the role on Pétion-Ville (its holder adds a position there, sees no action in Cap-Haïtien,
     and the API answers 403 to the same requests), and a role revoked while a dialog was open.
 
-  The second:
+  *The second:
   - **Assign someone to a position:** the person, primary or acting, a start (now when it's left empty) and, if it's known, an end.
     The dialog says that they get the position's roles, and names those roles to whoever may read them.
   - **A person who already has a primary assignment:** the dialog names it, with its dates, and offers to end it when the new one starts.
@@ -889,7 +889,7 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
   - Checked on a stack made for it: the demo's 6 people imported, one with a role through their position; an invitation asked for with the mail server stopped,
     which the page followed until its email left; one past the 10 minutes; 140 users in three pages; and an Auditor, who reads both pages.
 
-  The second:
+  *The second:
   - **The invite dialog** asks for the address, the names and the language, the organization's unless another is chosen. Someone who may assign positions
     can give one too, held from now on as the primary assignment. Their page opens afterwards, and shows where the email stands.
   - **The position is checked before the email goes out.** One that was archived, or that the administrator can't assign, is refused and nobody is invited.
@@ -932,7 +932,7 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
   - Checked on a stack made for it: "Responsable d'agence" of step 4 of the exit demo; two administrators on the same role, whose changes both stay in the end;
     an administrator who takes permissions from the role they hold, down to seeing the roles; the administrator role renamed; a role deleted,
     and one refused because it had been assigned, even once revoked. The audit log has each accepted change once, and none of the refused ones.*
-- [ ] **E10 Role assignments.** On a role, a user and a position: the assign dialog and revoke.
+- [x] **E10 Role assignments.** On a role, a user and a position: the assign dialog and revoke.
   The dialog takes a user or a position, the tenant or a unit with or without its sub-units, and the dates.
   - On a unit scope, it names the role's Tenant-reach permissions that will give nothing there (C4).
   - Changing or removing an assignment's end too, as the API allows (project owner, 2026-12-29): without it, a role given until a date is extended
@@ -952,7 +952,20 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
   - **Room on the pages:** the confirmations of a user's page and of a role's now load when they open, and the dates no longer bring the date field's code.
     A user's page went from 149 to 148 KB, its new texts included.
   - Checked on a stack made for it: a role given to 57 people and positions, read by an administrator and by an Auditor; one revoked, one withdrawn before it started;
-    someone deactivated from their page, and a position archived, which the role's page then says.*
+    someone deactivated from their page, and a position archived, which the role's page then says.
+
+  *The second:
+  - **One dialog gives a role,** from the role's page (to a position or a person), or from a position's or a person's (which role).
+    It proposes a position first, since a position keeps its roles when its holder changes (ADR-0007).
+  - **Before the role is given on a unit,** the dialog names its permissions that will give nothing there. It doesn't block (ADR-0028).
+  - **Each assignment that hasn't ended has two buttons:** change its end, or remove it, and revoke. Both dialogs show who, which role, where and when.
+    On a person's page, a role that comes from their position has none: it's changed on the position, for everyone who holds it.
+  - **A refusal shows next to the field it's about,** or under the fields: the last administrator, or the same role given twice.
+  - **A user who gives up a right of their own** sees the menu follow at once, and "access denied" on a page they may no longer open.
+  - **Room on the pages:** a user's roles load on demand, for whoever may read them. The page itself is at 144 KB, and a role's page at 149 KB.
+  - Checked on a stack made for it: step 4 of the exit demo; a role given until a date, extended, left without an end, then revoked, with what the person may do
+    following at once; step 10's revoke, and an end, both refused to the last administrator; the administrator role given to someone else, then given up.
+    The audit log has each accepted change once, and none of the refused ones.*
 - [ ] **E11 The audit log names the new actions.** `actionLabels` covers §3's actions, and the detail view shows their before and after.
   - **Done when:** no action raised by this phase shows as a code.
 - [ ] **E12 (stretch) The explainer.** From a user's page: choose a permission and a unit, and read which role assignments give it (C8).
@@ -997,7 +1010,7 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
 | Inviting several hundred people is slow or stops halfway: one Keycloak call each | The dry run comes first, and a commit can be sent again (D7). 500 people take 20 seconds on a developer's machine: measure on the pilot's Keycloak |
 | A large import raises thousands of audit facts at once | 5,000 rows per file at most (B7). Measure the audit log catching up; if it lags, an ADR decides on a batched fact |
 | A CSV saved by Excel in French: semicolons, Windows-1252 | The reader finds the separator. A file that isn't UTF-8 is refused with the fix in the message. Templates to download (B7, E7) |
-| The dashboard's JavaScript is at 128 KB of 150 KB, and grows with the shell. The import is at 149 KB, and a user's page at 148 KB, before E10's dialogs | New pages load on demand, each under the budget, a form with its dialog (E3), a confirmation too where the page is near its limit (E10), and the API's error messages after the page (Follow-ups) |
+| The dashboard's JavaScript is at 129 KB of 150 KB, and grows with the shell. The import and a role's page are at 149 KB (E10) | New pages load on demand, each under the budget, a form with its dialog (E3), a confirmation too where the page is near its limit, and a part that only some users see (E10), and the API's error messages after the page (Follow-ups) |
 | Unreviewed Haitian Creole, in the first email an invitee reads | Each pull request lists it. Open question 2 |
 | Scope creep into documents, groups and notifications | The Out list in §2. Ideas go to Follow-ups |
 

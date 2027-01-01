@@ -964,7 +964,7 @@ describe("choosing the head of a unit", () => {
 			}),
 		);
 		const group = within(
-			dialog.getByRole("group", { name: fr.organization_headPosition }),
+			dialog.getByRole("radiogroup", { name: fr.organization_headPosition }),
 		);
 
 		expect(

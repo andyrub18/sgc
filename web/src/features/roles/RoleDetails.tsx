@@ -52,7 +52,7 @@ export function RoleDetails({ roleId }: { roleId: string }) {
 					</>
 				)}
 			</section>
-			<RoleHolders roleId={roleId} />
+			<RoleHolders role={role} />
 		</div>
 	);
 }

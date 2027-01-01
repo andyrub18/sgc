@@ -1,11 +1,12 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { UserCheck, UserX } from "lucide-react";
-import { lazy, useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import Avatar from "#/components/Avatar";
 import { BackLink } from "#/components/BackLink";
 import Button from "#/components/Button";
 import { ItemTitle } from "#/components/ItemTitle";
 import { LazyDialog } from "#/components/LazyDialog";
+import Skeleton from "#/components/Skeleton";
 import { can, permissions } from "#/features/session/permissions";
 import { useSignedInUser } from "#/features/session/use-signed-in-user";
 import { formatDateTime } from "#/lib/format";
@@ -15,10 +16,10 @@ import { getLocale } from "#/paraglide/runtime";
 import { type Invitation, type User, userQuery } from "./queries";
 import { ResendInvitation } from "./ResendInvitation";
 import { UserPositions } from "./UserPositions";
-import { UserRoles } from "./UserRoles";
 import { UserStatus } from "./UserStatus";
 
 const StatusDialog = lazy(() => import("./UserDialogs"));
+const UserRoles = lazy(() => import("./UserRoles"));
 
 /** A user: their status and what an administrator can do about it, their positions, and their roles for whoever may read those. */
 export function UserDetails({ userId }: { userId: string }) {
@@ -32,7 +33,11 @@ export function UserDetails({ userId }: { userId: string }) {
 				{can(signedIn, permissions.usersManage) && <Actions user={user} />}
 			</div>
 			<UserPositions userId={userId} />
-			{can(signedIn, permissions.rolesRead) && <UserRoles user={user} />}
+			{can(signedIn, permissions.rolesRead) && (
+				<Suspense fallback={<Skeleton className="h-24" />}>
+					<UserRoles user={user} />
+				</Suspense>
+			)}
 		</div>
 	);
 }

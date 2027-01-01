@@ -1,3 +1,5 @@
+import { messageForCode } from "#/api/error-messages";
+
 export type RadioOption<T extends string = string> = {
 	value: T;
 	label: string;
@@ -9,8 +11,12 @@ type RadioFieldProps<T extends string> = {
 	/** The name that the group's buttons share, and no other group of the page. */
 	name: string;
 	label: string;
+	hint?: string;
+	/** The first error's code. */
+	error?: string;
 	options: readonly RadioOption<T>[];
-	value: T;
+	/** `null` until the user chooses, where no option goes without saying. */
+	value: T | null;
 	onChange: (value: T) => void;
 };
 
@@ -18,16 +24,37 @@ type RadioFieldProps<T extends string> = {
 export default function RadioField<T extends string>({
 	name,
 	label,
+	hint,
+	error,
 	options,
 	value,
 	onChange,
 }: RadioFieldProps<T>) {
+	const describedBy = [
+		hint !== undefined && `${name}-hint`,
+		error !== undefined && `${name}-error`,
+	].filter((text) => text !== false);
 	return (
-		<fieldset className="min-w-0">
-			<legend className="mb-1.5 text-sm font-bold text-text-col">
+		// Not a `<fieldset>`: a group of radio buttons can be invalid, and a plain group can't.
+		<div
+			role="radiogroup"
+			aria-labelledby={`${name}-label`}
+			aria-describedby={describedBy.join(" ") || undefined}
+			aria-invalid={error !== undefined}
+			className="group min-w-0"
+		>
+			<p
+				id={`${name}-label`}
+				className="mb-1.5 text-sm font-bold text-text-col"
+			>
 				{label}
-			</legend>
-			<div className="divide-y divide-border rounded-lg border border-border">
+			</p>
+			{hint !== undefined && (
+				<p id={`${name}-hint`} className="mb-1.5 text-xs text-muted">
+					{hint}
+				</p>
+			)}
+			<div className="divide-y divide-border rounded-lg border border-border group-aria-invalid:border-red-text">
 				{options.map((option) => (
 					<label
 						key={option.value}
@@ -50,6 +77,14 @@ export default function RadioField<T extends string>({
 					</label>
 				))}
 			</div>
-		</fieldset>
+			{error !== undefined && (
+				<p
+					id={`${name}-error`}
+					className="mt-1.5 text-xs font-semibold text-red-text"
+				>
+					{messageForCode(error)}
+				</p>
+			)}
+		</div>
 	);
 }
