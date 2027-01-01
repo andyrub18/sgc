@@ -3,12 +3,13 @@ import { ApiError } from "./errors";
 import { loadedErrorMessages } from "./load-error-messages";
 
 /**
- * The codes the app gives itself, with no answer from the API: a server that can't be reached, and the rules a form checks before
- * it sends anything (`features/<f>/schemas.ts`). Their messages load with the page. All the others are in `server-error-messages.ts`,
- * which loads when it's needed. A code in neither shows `err_unknown`.
+ * The codes the app gives itself, with no answer from the API: a server that can't be reached, the rules a form checks before
+ * it sends anything (`features/<f>/schemas.ts`), and what a list's filter can't apply. Their messages load with the page.
+ * All the others are in `server-error-messages.ts`, which loads when it's needed. A code in neither shows `err_unknown`.
  */
 const clientErrorMessages = new Map<string, () => string>([
 	["network.unreachable", m.err_network_unreachable],
+	["period.reversed", m.err_period_reversed],
 	["validation.required", m.err_validation_required],
 	["validation.length", m.err_validation_length],
 	["validation.range", m.err_validation_range],

@@ -5,7 +5,7 @@ paths:
 
 # Web conventions (React SPA)
 
-Binding context: ADR-0012 (SPA, generated client; serving amended by ADR-0025), ADR-0006 (cookie session, CSRF header), `docs/UI.md`.
+Binding context: ADR-0012 (SPA, generated client; serving amended by ADR-0025, tables by ADR-0031), ADR-0006 (cookie session, CSRF header), `docs/UI.md`.
 
 ## Layout
 
@@ -70,7 +70,9 @@ web/
 - A form loads with its dialog: `const InviteDialog = lazy(() => import("./InviteDialog"))`, inside a `LazyDialog`. TanStack Form and zod weigh 33 KB,
   which a page can't afford up front (`docs/UI.md`, Performance Budget). `LazyDialog` shows the dialog's title and frame meanwhile. A page near its limit loads its confirmations the same way
   (`RoleActions`), and a part that only some users see (`PositionRoles`, `UserRoles`). Each new page goes into `pages` in `scripts/check-size.mjs`.
-- Paging, sorting and filtering happen **on the server**. Tables use TanStack Table with `manual*` options.
+- Paging, sorting and filtering happen **on the server**. A table is plain JSX over its rows (ADR-0031), its columns listed once in an array: `AuditLog` is the example.
+- A list's filter is in its page's address, each part applied as soon as it's chosen (`UserList`, `AuditLog`): `validateSearch` keeps what has the right form, and the page leaves out what it doesn't know,
+  so that its fields never show another filter than the one that applies. Another filter starts again at the first page.
 - Forms use TanStack Form with a zod schema mirroring the server validator. Show ProblemDetails field errors next to their fields.
   Server errors are codes, not text: a problem's `code`, and in a `validation.failed` problem one code per field in `errors` (`ApiError.fieldErrors`).
   Show the message `messages/*.json` keeps for the code, through `errorMessage(error)` or `messageForCode(code)`, never the problem's `detail`.
@@ -86,12 +88,12 @@ web/
 - No `type="email"`: Chrome rewrites the value when the domain has an accent. Use `inputMode="email"`.
 - A code's message key is `err_` and the code with its dots as underscores: `tenancy.branding.concurrent_change` → `err_tenancy_branding_concurrent_change`.
   For a new code, add its message to the three files and its line to the table in `server-error-messages.ts`; a test checks that both list the same codes.
-  A code that a form's `schemas.ts` gives itself goes in `error-messages.ts` instead, since it shows with no answer from the API (a test checks).
+  A code that a form's `schemas.ts` or a filter gives itself goes in `error-messages.ts` instead, since it shows with no answer from the API (a test checks).
   `unwrap()` loads the API's messages before it throws. A page that shows codes from an answer that succeeded (an import's report)
   awaits `loadErrorMessages()` first, or they show `err_unknown`.
   A code without a message shows `err_unknown`. A code that refuses a sign-in also goes in `features/session/sign-in-errors.ts`, the landing page's table.
 - After any backend endpoint change: `npm run api:gen` and commit `schema.d.ts`.
-- For a new audited action (`features/audit/`): its name `audit_action_` and the action with its dots as underscores, in the three files and in `actions.ts`;
+- For a new audited action (`features/audit/`): its name `audit_action_` and the action with its dots as underscores, in the three files and in `actions.ts`, with its module among the filter's areas;
   what its row says in `AuditDetails.tsx`; and a sample of its data in `src/test/audit-facts.ts`. Tests fail for a missing one.
   An entry is hashed for good, and may come from a newer server: read its data as `unknown`, and let nothing in it break the page.
 
@@ -127,7 +129,8 @@ web/
   A field that shows only with another's value stays in the form (`form.Field` renders nothing), or its last error keeps the form from being sent (`AssignmentDialog`). A `<select>` takes `selectClass`: the browser counts it as read-only, whose look `inputClass` has.
 - A date and time is a `DateTimeField`, never `<input type="date">` or `datetime-local`: the browser writes those in its own language,
   not SGC's. Its value is an instant, `null`, or `incompleteDateTime` while it's half typed: the form's schema must refuse that one (`validation.format`),
-  since the API reads `null` as "now" or "no end".
+  since the API reads `null` as "now" or "no end". A day alone is a `DateField`, for a filter: it gives a day once it's whole, and `null` for what isn't one.
+  Both are built on `DayInput`. A period's last day is included: the API's end is the start of the day after (`features/audit/filter.ts`).
 - A file is chosen with a `Button` that opens a hidden `<input type="file">`: the browser writes that control in its own language too.
 - A table that is too wide for a phone (`AuditLog`) becomes blocks when its container is narrow (`@container`), each cell with its column's title from `data-label`.
   A `display` other than a table's takes its roles away from a screen reader, so they're written out: `role="table"`, `row`, `cell`…

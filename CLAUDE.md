@@ -22,7 +22,7 @@ The prototype as it was is at tag `prototype-ts`.
 Sgc.slnx   the .NET solution (ADR-0029). Its projects are in backend/
 backend/   src/{Sgc.AppHost, Sgc.Host, Sgc.MigrationService, Sgc.ServiceDefaults, Shared/*, Modules/<Name>/*}, tests/*,
            artifacts/openapi/v1.json (the API document, written by the build)
-web/       React SPA: Vite, TanStack Router/Query/Table/Form, Tailwind v4, Paraglide (messages/{fr,ht,en}.json); scripts/ (size and license checks),
+web/       React SPA: Vite, TanStack Router/Query/Form, Tailwind v4, Paraglide (messages/{fr,ht,en}.json); scripts/ (size and license checks),
            e2e/ (Playwright: the exit demo)
 deploy/    Keycloak realm, Postgres init scripts, the images' smoke test (container/), license-waivers.json, THIRD_PARTY.md; later Compose and Helm
 Dockerfile the images sgc (Host + SPA) and sgc-migrations

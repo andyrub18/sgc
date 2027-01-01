@@ -26,8 +26,8 @@ public sealed class ErrorMessagesTests
     // without a message, show the general one (err_unknown).
     private static readonly int[] _frameworkStatuses = [400, 404, 413, 500];
 
-    // Codes only the web app uses: a call that got no answer.
-    private static readonly string[] _clientCodes = ["network.unreachable"];
+    // Codes only the web app uses: a call that got no answer, and a filter's period that ends before it starts.
+    private static readonly string[] _clientCodes = ["network.unreachable", "period.reversed"];
 
     private const string UnknownKey = "err_unknown";
 

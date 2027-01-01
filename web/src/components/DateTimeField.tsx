@@ -1,6 +1,5 @@
-import { CalendarDays } from "lucide-react";
-import { useRef, useState } from "react";
-import { type Day, localDay } from "#/lib/calendar";
+import { useState } from "react";
+import { localDay } from "#/lib/calendar";
 import {
 	incompleteDateTime,
 	parseDay,
@@ -9,10 +8,9 @@ import {
 } from "#/lib/date-time-input";
 import { dateOrder, formatDay, formatTime } from "#/lib/format";
 import { formatLongDateTime } from "#/lib/long-date";
-import { useLeave } from "#/lib/use-leave";
 import { m } from "#/paraglide/messages";
 import { getLocale } from "#/paraglide/runtime";
-import Calendar from "./Calendar";
+import DayInput from "./DayInput";
 import Field, { type FieldProps } from "./Field";
 import { inputClass } from "./input";
 
@@ -37,8 +35,6 @@ export default function DateTimeField({
 	...field
 }: DateTimeFieldProps) {
 	const locale = getLocale();
-	const openerRef = useRef<HTMLButtonElement>(null);
-	const [open, setOpen] = useState(false);
 	const [draft, setDraft] = useState<Draft | null>(null);
 
 	const instant = value === incompleteDateTime ? null : value;
@@ -48,7 +44,6 @@ export default function DateTimeField({
 	};
 	// What the user is typing stays as typed, until the form gives another value.
 	const boxes = draft !== null && draft.value === value ? draft : written;
-	const day = parseDay(boxes.date, dateOrder(locale));
 	const readbackId = `${field.id}-readback`;
 
 	const read = (date: string, time: string): string | null => {
@@ -65,63 +60,27 @@ export default function DateTimeField({
 		setDraft({ ...next, value: nextValue });
 		if (nextValue !== value) onChange(nextValue);
 	};
-	const choose = (chosen: Day) => {
-		type({ date: formatDay(chosen, locale) });
-		close();
-	};
-	const close = () => {
-		setOpen(false);
-		openerRef.current?.focus();
-	};
-	const handleBlur = useLeave(() => {
-		setOpen(false);
-		// "1/2/2027" and "8" become "01/02/2027" and "08:00". What isn't a date stays, to be corrected.
-		if (value !== incompleteDateTime) setDraft(null);
-	});
 
 	return (
 		<Field {...field}>
 			{(describedBy, invalid) => (
-				// biome-ignore lint/a11y/noStaticElementInteractions: nothing to operate here, it sees the focus leave, and Escape from the calendar.
-				<div
-					onBlur={handleBlur}
-					onKeyDown={(event) => {
-						if (event.key !== "Escape" || !open) return;
-						// Closes the calendar only, not the dialog the field is in.
-						event.preventDefault();
-						close();
-					}}
-				>
-					<div className="flex flex-wrap gap-2">
-						<div className="relative flex-1 basis-44">
-							<input
-								id={field.id}
-								value={boxes.date}
-								onChange={(event) => type({ date: event.target.value })}
-								placeholder={m.date_format()}
-								inputMode="numeric"
-								autoComplete="off"
-								aria-describedby={
-									[describedBy, instant && readbackId]
-										.filter(Boolean)
-										.join(" ") || undefined
-								}
-								aria-invalid={invalid}
-								className={`${inputClass} pe-12 placeholder:text-muted`}
-							/>
-							<button
-								ref={openerRef}
-								type="button"
-								aria-label={m.date_open({ label: field.label })}
-								aria-expanded={open}
-								// Safari takes the focus away from the calendar instead of giving it to the button: the calendar would close, then open again.
-								onMouseDown={(event) => event.preventDefault()}
-								onClick={() => (open ? close() : setOpen(true))}
-								className="absolute inset-y-0 end-0 flex w-11 cursor-pointer items-center justify-center rounded-lg text-muted hover:text-text-col"
-							>
-								<CalendarDays size={18} />
-							</button>
-						</div>
+				<div>
+					<DayInput
+						id={field.id}
+						label={field.label}
+						text={boxes.date}
+						day={parseDay(boxes.date, dateOrder(locale))}
+						onText={(date) => type({ date })}
+						onLeave={() => {
+							// "1/2/2027" and "8" become "01/02/2027" and "08:00". What isn't a date stays, to be corrected.
+							if (value !== incompleteDateTime) setDraft(null);
+						}}
+						describedBy={
+							[describedBy, instant && readbackId].filter(Boolean).join(" ") ||
+							undefined
+						}
+						invalid={invalid}
+					>
 						<input
 							value={boxes.time}
 							onChange={(event) => type({ time: event.target.value })}
@@ -132,16 +91,7 @@ export default function DateTimeField({
 							aria-invalid={invalid}
 							className={`${inputClass} max-w-28 placeholder:text-muted`}
 						/>
-					</div>
-					{open && (
-						// biome-ignore lint/a11y/noStaticElementInteractions: nothing to operate here, a press between the days leaves the focus where it is.
-						<div
-							onMouseDown={(event) => event.preventDefault()}
-							className="mt-1 rounded-lg border border-border bg-surf p-1 shadow-lg sm:max-w-88"
-						>
-							<Calendar value={day} onChange={choose} />
-						</div>
-					)}
+					</DayInput>
 					{instant !== null && (
 						<p id={readbackId} className="mt-1.5 text-xs text-muted">
 							{formatLongDateTime(instant, locale)}

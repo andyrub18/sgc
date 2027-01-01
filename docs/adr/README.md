@@ -24,7 +24,7 @@ ADR that supersedes the old one, and set the old one's status to `Superseded by 
 | [0009](0009-approval-workflow-engine.md) | Own stage-based approval workflow engine | Accepted |
 | [0010](0010-domain-events-outbox-wolverine.md) | Domain events and transactional outbox with Wolverine | Accepted |
 | [0011](0011-search-postgres-first.md) | Search: Postgres full-text first, pgvector later | Accepted |
-| [0012](0012-frontend-react-spa.md) | Frontend: React SPA (Vite + TanStack Router) with generated API client | Accepted, amended by [0025](0025-spa-pages-served-by-a-middleware.md) |
+| [0012](0012-frontend-react-spa.md) | Frontend: React SPA (Vite + TanStack Router) with generated API client | Accepted, amended by [0025](0025-spa-pages-served-by-a-middleware.md) and [0031](0031-plain-tables-instead-of-tanstack-table.md) |
 | [0013](0013-ports-and-adapters-for-deployment-parity.md) | Ports and adapters for on-prem / SaaS parity | Accepted, amended by [0027](0027-keycloak-sends-the-invitation.md) |
 | [0014](0014-tamper-evident-audit-log.md) | Tamper-evident, hash-chained audit log | Accepted, amended by [0023](0023-audit-chain-canonical-form.md) |
 | [0015](0015-dependency-licensing-policy.md) | Dependency licensing policy | Accepted, amended by [0026](0026-licenses-of-build-only-dependencies.md) |
@@ -43,3 +43,4 @@ ADR that supersedes the old one, and set the old one's status to `Superseded by 
 | [0028](0028-permission-reach-and-built-in-tenant-admin.md) | Each permission declares its reach, and Tenant Admin is built in | Accepted |
 | [0029](0029-solution-file-at-the-repository-root.md) | The solution file at the repository root | Accepted |
 | [0030](0030-published-tenant-locks.md) | A module may take another module's tenant lock, by its published name | Accepted |
+| [0031](0031-plain-tables-instead-of-tanstack-table.md) | Plain tables instead of TanStack Table | Accepted |

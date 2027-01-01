@@ -41,6 +41,21 @@ const actionLabels: Record<string, () => string> = {
 /** The actions that have a name here. */
 export const labelledActions: readonly string[] = Object.keys(actionLabels);
 
+/** The modules whose actions these are, by the name that each one's page has in the menu. */
+const areaLabels: Record<string, () => string> = {
+	organization: m.nav_organization,
+	identity: m.nav_users,
+	access: m.nav_roles,
+	tenancy: m.nav_settings,
+};
+
+/** The actions by area, for the filter. `area` is the first part of its actions' codes. */
+export const actionAreas = Object.entries(areaLabels).map(([area, label]) => ({
+	area,
+	label,
+	actions: labelledActions.filter((action) => action.startsWith(`${area}.`)),
+}));
+
 /** An action's name in the page's language, or its code for one that a newer server records and this page doesn't know yet. */
 export function actionLabel(action: string): string {
 	return actionLabels[action]?.() ?? action;
