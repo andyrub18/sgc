@@ -1,10 +1,9 @@
 import { Link, useBlocker } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { errorMessage, messageForCode } from "#/api/error-messages";
 import { ApiError } from "#/api/errors";
 import Button from "#/components/Button";
-import ConfirmDialog from "#/components/ConfirmDialog";
 import { can, permissions } from "#/features/session/permissions";
 import { useSignedInUser } from "#/features/session/use-signed-in-user";
 import { formatNumber } from "#/lib/format";
@@ -24,6 +23,11 @@ import { type CheckedFiles, useCheckFiles, useImportFiles } from "./queries";
 import { ReportStep } from "./ReportStep";
 import type { ImportError, OrgChartReport } from "./report";
 import { StepTitle } from "./StepTitle";
+
+// Loads just after the page, and not when the user leaves: a file that a deployment has removed reloads the page (`reload-on-stale-chunk.ts`),
+// which would stop an import under way.
+const loadConfirmDialog = () => import("#/components/ConfirmDialog");
+const ConfirmDialog = lazy(loadConfirmDialog);
 
 type FileErrors = Partial<Record<ImportFile, string>>;
 
@@ -330,6 +334,10 @@ function Running({ total, left }: { total: number; left: number }) {
 
 /** Asks before leaving an import under way: a link of the page, or with the browser's own dialog, the tab. */
 function LeaveGuard({ running }: { running: boolean }) {
+	useEffect(() => {
+		// The dialog tries again when it shows.
+		loadConfirmDialog().catch(() => {});
+	}, []);
 	const blocker = useBlocker({
 		shouldBlockFn: () => running,
 		enableBeforeUnload: running,
@@ -343,13 +351,15 @@ function LeaveGuard({ running }: { running: boolean }) {
 
 	if (!running || blocker.status !== "blocked") return null;
 	return (
-		<ConfirmDialog
-			title={m.import_leaveTitle()}
-			text={m.import_leaveText()}
-			submitLabel={m.import_leave()}
-			onConfirm={async () => blocker.proceed()}
-			error={null}
-			onClose={blocker.reset}
-		/>
+		<Suspense>
+			<ConfirmDialog
+				title={m.import_leaveTitle()}
+				text={m.import_leaveText()}
+				submitLabel={m.import_leave()}
+				onConfirm={async () => blocker.proceed()}
+				error={null}
+				onClose={blocker.reset}
+			/>
+		</Suspense>
 	);
 }

@@ -20,11 +20,14 @@ export const auditPageStaleTime = 5_000;
 /** The audit log page's size: the API's default. */
 export const auditPageSize = 50;
 
-/** The parameters of the audit log page's request for the page after `cursor`, or for the first page. */
-export function auditPageParams(cursor?: string): AuditEntriesParams {
+/** The parameters of the audit log page's request for the page after `cursor`, or for the first page, among the entries that `filter` keeps. */
+export function auditPageParams(
+	filter: Pick<AuditEntriesParams, "action" | "from" | "to">,
+	cursor?: string,
+): AuditEntriesParams {
 	return cursor === undefined
-		? { pageSize: auditPageSize }
-		: { pageSize: auditPageSize, cursor };
+		? { pageSize: auditPageSize, ...filter }
+		: { pageSize: auditPageSize, ...filter, cursor };
 }
 
 export const auditKeys = {

@@ -128,6 +128,8 @@ describe("the shell", () => {
 		expect(screen.getAllByRole("heading", { level: 1 })[0].textContent).toBe(
 			fr.nav_audit,
 		);
+		// The page has loaded: its request would otherwise go out during a later test.
+		await screen.findByText(fr.audit_empty);
 	});
 
 	it("hides the audit log from a user who can't read it, in the nav and the tour", async () => {

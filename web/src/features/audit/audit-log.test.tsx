@@ -5,10 +5,10 @@ import {
 	waitFor,
 	within,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CurrentUser } from "#/features/session/queries";
 import { formatDateTime, formatNumber } from "#/lib/format";
-import { renderApp } from "#/test/app";
+import { currentUrl, renderApp } from "#/test/app";
 import { entry, everyFact } from "#/test/audit-facts";
 import { json, problem, type SentRequest, stubFetch } from "#/test/fetch";
 import en from "../../../messages/en.json";
@@ -403,7 +403,273 @@ describe("Audit log", () => {
 	});
 });
 
+describe("Audit log's filter", () => {
+	const actionField = () =>
+		screen.getByRole<HTMLSelectElement>("combobox", {
+			name: fr.audit_col_action,
+		});
+	const fromField = () =>
+		screen.getByLabelText<HTMLInputElement>(fr.audit_from);
+	const toField = () => screen.getByLabelText<HTMLInputElement>(fr.audit_to);
+	const clear = () => screen.queryByRole("button", { name: fr.audit_clear });
+	const change = (field: HTMLElement, value: string) =>
+		fireEvent.change(field, { target: { value } });
+	/** The query of the last request, without the page's size. */
+	const asked = (sent: SentRequest[]) => {
+		const { searchParams } = new URL(
+			entriesRequests(sent).at(-1) ?? "",
+			"http://sgc.test",
+		);
+		searchParams.delete("pageSize");
+		return [...searchParams];
+	};
+
+	/** The server's own filter, on the entries of the two pages. */
+	const filtered = ({ path }: SentRequest) => {
+		const query = new URL(path, "http://sgc.test").searchParams;
+		const actions = query.getAll("action");
+		return json(200, {
+			items: [...firstPage.items, ...secondPage.items].filter(
+				({ action }) => actions.length === 0 || actions.includes(action),
+			),
+			nextCursor: null,
+		});
+	};
+
+	beforeEach(() => {
+		vi.stubEnv("TZ", "America/Port-au-Prince");
+	});
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
+	it("keeps one action, which the address keeps, and shows every entry again", async () => {
+		const sent = serve(admin, filtered);
+		renderApp("/audit");
+		await table();
+		expect(rows()).toHaveLength(4);
+		expect(clear()).toBeNull();
+
+		change(actionField(), "identity.user.signed_in");
+
+		await waitFor(() => expect(rows()).toHaveLength(1));
+		expect(asked(sent)).toEqual([["action", "identity.user.signed_in"]]);
+		expect(currentUrl()).toBe("/audit?action=identity.user.signed_in");
+		expect(actionField().value).toBe("identity.user.signed_in");
+
+		change(actionField(), "");
+
+		await waitFor(() => expect(rows()).toHaveLength(4));
+		expect(currentUrl()).toBe("/audit");
+	});
+
+	it("keeps a whole area's actions", async () => {
+		const sent = serve(admin, filtered);
+		renderApp("/audit");
+		await table();
+
+		fireEvent.change(actionField(), { target: { value: "access" } });
+
+		await screen.findByText(fr.audit_none);
+		expect(asked(sent)).toEqual(
+			[
+				"access.role.created",
+				"access.role.changed",
+				"access.role.deleted",
+				"access.role_assignment.granted",
+				"access.role_assignment.changed",
+				"access.role_assignment.revoked",
+			].map((action) => ["action", action]),
+		);
+	});
+
+	it("offers each action once, by area, and no whole area for a single action", async () => {
+		serve(admin, twoPages);
+		renderApp("/audit");
+		await table();
+
+		const groups = [...actionField().querySelectorAll("optgroup")];
+		expect(groups.map(({ label }) => label)).toEqual([
+			fr.nav_organization,
+			fr.nav_users,
+			fr.nav_roles,
+			fr.nav_settings,
+		]);
+		expect(groups.map((group) => group.children[0].textContent)).toEqual([
+			...[fr.nav_organization, fr.nav_users, fr.nav_roles].map((area) =>
+				fr.audit_allOf.replace("{area}", area),
+			),
+			fr.audit_action_tenancy_branding_changed,
+		]);
+		// The names as the log writes them, never a code.
+		expect(
+			[...actionField().options].filter(({ text }) =>
+				/[a-z]\.[a-z]/.test(text),
+			),
+		).toEqual([]);
+	});
+
+	it("keeps the entries from the start of the first day to the end of the last one, in the user's time zone", async () => {
+		const sent = serve(admin, filtered);
+		renderApp("/audit");
+		await table();
+
+		change(fromField(), "01/12/2026");
+		await waitFor(() =>
+			expect(asked(sent)).toEqual([["from", "2026-12-01T05:00:00.000Z"]]),
+		);
+		change(toField(), "10/12/2026");
+
+		await waitFor(() =>
+			expect(asked(sent)).toEqual([
+				["from", "2026-12-01T05:00:00.000Z"],
+				["to", "2026-12-11T05:00:00.000Z"],
+			]),
+		);
+		expect(currentUrl()).toBe("/audit?from=2026-12-01&to=2026-12-10");
+	});
+
+	it("asks for nothing while a date is half typed, nor for a period that ends before it starts", async () => {
+		const sent = serve(admin, filtered);
+		renderApp("/audit?from=2026-12-10");
+		await table();
+		const requests = entriesRequests(sent).length;
+
+		change(toField(), "09/12");
+		expect(currentUrl()).toBe("/audit?from=2026-12-10");
+
+		change(toField(), "09/12/2026");
+
+		await waitFor(() =>
+			expect(toField().getAttribute("aria-invalid")).toBe("true"),
+		);
+		screen.getByText(fr.err_period_reversed);
+		expect(entriesRequests(sent)).toHaveLength(requests);
+		expect(asked(sent)).toEqual([["from", "2026-12-10T05:00:00.000Z"]]);
+	});
+
+	it("starts from the address, which a colleague may have sent", async () => {
+		const sent = serve(admin, filtered);
+		renderApp("/audit?action=identity&from=2026-12-01&to=2026-12-31");
+		await table();
+
+		// One request: the page shows what its loader asked for.
+		expect(entriesRequests(sent)).toHaveLength(1);
+		expect(actionField().value).toBe("identity");
+		expect([fromField().value, toField().value]).toEqual([
+			"01/12/2026",
+			"31/12/2026",
+		]);
+		expect(rows()).toHaveLength(2);
+	});
+
+	it("shows every entry, and no filter, for an address that asks for what it doesn't know", async () => {
+		const sent = serve(admin, filtered);
+		renderApp(
+			"/audit?action=documents.review.reminded&from=2026-02-30&to=demain",
+		);
+		await table();
+
+		expect(asked(sent)).toEqual([]);
+		expect(actionField().value).toBe("");
+		expect([fromField().value, toField().value]).toEqual(["", ""]);
+		expect(clear()).toBeNull();
+	});
+
+	it("starts again at the first page with another filter, and keeps it from page to page", async () => {
+		const sent = serve(admin, twoPages);
+		renderApp("/audit");
+		await table();
+		fireEvent.click(screen.getByRole("button", { name: fr.audit_next }));
+		await screen.findByText("Page 2");
+
+		change(actionField(), "identity.user.signed_in");
+
+		await screen.findByText("Page 1");
+		await waitFor(() =>
+			expect(asked(sent)).toEqual([["action", "identity.user.signed_in"]]),
+		);
+		const next = screen.getByRole<HTMLButtonElement>("button", {
+			name: fr.audit_next,
+		});
+		await waitFor(() => expect(next.disabled).toBe(false));
+		fireEvent.click(next);
+		await waitFor(() =>
+			expect(asked(sent)).toEqual([
+				["action", "identity.user.signed_in"],
+				["cursor", "after-3"],
+			]),
+		);
+	});
+
+	it("keeps the entries it shows until the next ones are there", async () => {
+		let answer: (response: Response) => void = () => {};
+		serve(admin, (request) =>
+			request.path.includes("action=")
+				? new Promise<Response>((resolve) => (answer = resolve))
+				: twoPages(request),
+		);
+		renderApp("/audit");
+		await table();
+
+		change(actionField(), "identity.user.signed_out");
+
+		await waitFor(() =>
+			expect(screen.getByRole("table").getAttribute("aria-busy")).toBe("true"),
+		);
+		expect(rows()).toHaveLength(2);
+		answer(json(200, { items: [signedOut], nextCursor: null }));
+		await waitFor(() => expect(rows()).toHaveLength(1));
+	});
+
+	it("says that no entry matches, to a screen reader too, and clears the whole filter", async () => {
+		serve(admin, (request) =>
+			/action=|from=/.test(request.path)
+				? json(200, { items: [], nextCursor: null })
+				: twoPages(request),
+		);
+		renderApp("/audit?action=organization&from=2026-12-01&to=2026-12-31");
+
+		const none = await screen.findByText(fr.audit_none);
+		expect(none.closest("[role='status']")).not.toBeNull();
+		expect(screen.queryByText(fr.audit_empty)).toBeNull();
+		expect(screen.queryByRole("button", { name: fr.audit_next })).toBeNull();
+
+		fireEvent.click(screen.getByRole("button", { name: fr.audit_clear }));
+
+		// The button is gone with the filter, and had the focus.
+		expect(document.activeElement).toBe(actionField());
+		await table();
+		expect(currentUrl()).toBe("/audit");
+		expect([actionField().value, fromField().value, toField().value]).toEqual([
+			"",
+			"",
+			"",
+		]);
+		expect(clear()).toBeNull();
+	});
+
+	it("clears half a date too, which the address doesn't have", async () => {
+		serve(admin, twoPages);
+		renderApp("/audit?action=identity");
+		await table();
+		change(toField(), "31/12");
+
+		fireEvent.click(screen.getByRole("button", { name: fr.audit_clear }));
+
+		await waitFor(() => expect(currentUrl()).toBe("/audit"));
+		expect(toField().value).toBe("");
+	});
+});
+
 describe("Verify chain", () => {
+	/** What the check says, next to its button. */
+	const chainStatus = () => {
+		const button = screen.getByRole("button", {
+			name: new RegExp(`${fr.audit_verify}|${fr.audit_verifying}`),
+		});
+		return within(button.parentElement as HTMLElement).getByRole("status");
+	};
 	const intact: AuditChain = {
 		intact: true,
 		verifiedEntries: 1234,
@@ -421,7 +687,7 @@ describe("Verify chain", () => {
 
 		fireEvent.click(screen.getByRole("button", { name: fr.audit_verify }));
 
-		const status = screen.getByRole("status");
+		const status = chainStatus();
 		await waitFor(() =>
 			expect(status.textContent).toContain(
 				fr.audit_intact.replace("{count}", formatNumber(1234, "fr")),
@@ -447,7 +713,7 @@ describe("Verify chain", () => {
 
 		fireEvent.click(screen.getByRole("button", { name: fr.audit_verify }));
 
-		const status = screen.getByRole("status");
+		const status = chainStatus();
 		await waitFor(() =>
 			expect(status.textContent).toContain(
 				fr.audit_broken.replace("{seq}", "42"),
@@ -492,7 +758,7 @@ describe("Verify chain", () => {
 
 		fireEvent.click(screen.getByRole("button", { name: fr.audit_verify }));
 
-		const status = screen.getByRole("status");
+		const status = chainStatus();
 		await waitFor(() =>
 			expect(status.textContent).toContain(
 				fr.err_authorization_permission_missing,

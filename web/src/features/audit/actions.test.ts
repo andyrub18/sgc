@@ -4,7 +4,7 @@ import { factData } from "#/test/audit-facts";
 import en from "../../../messages/en.json";
 import fr from "../../../messages/fr.json";
 import ht from "../../../messages/ht.json";
-import { actionLabel, labelledActions } from "./actions";
+import { actionAreas, actionLabel, labelledActions } from "./actions";
 
 const files: Record<string, Record<string, string>> = { fr, ht, en };
 const keyOf = (action: string) => `audit_action_${action.replaceAll(".", "_")}`;
@@ -36,6 +36,21 @@ describe("the actions' names", () => {
 		expect(actionLabel("documents.review.reminded")).toBe(
 			"documents.review.reminded",
 		);
+	});
+});
+
+describe("the filter's areas", () => {
+	it("have every action, each in one", () => {
+		expect(actionAreas.flatMap(({ actions }) => actions).sort()).toEqual(
+			[...labelledActions].sort(),
+		);
+	});
+
+	it("are each small enough for one request to ask for", () => {
+		// `ListAuditEntries.MaxActions`.
+		for (const { area, actions } of actionAreas) {
+			expect(actions.length, area).toBeLessThanOrEqual(20);
+		}
 	});
 });
 

@@ -1019,7 +1019,7 @@ Every page works on a phone, in light and dark, and with the keyboard alone. Eac
 | Inviting several hundred people is slow or stops halfway: one Keycloak call each | The dry run comes first, and a commit can be sent again (D7). 500 people take 20 seconds on a developer's machine: measure on the pilot's Keycloak |
 | A large import raises thousands of audit facts at once | 5,000 rows per file at most (B7). Measure the audit log catching up; if it lags, an ADR decides on a batched fact |
 | A CSV saved by Excel in French: semicolons, Windows-1252 | The reader finds the separator. A file that isn't UTF-8 is refused with the fix in the message. Templates to download (B7, E7) |
-| The dashboard's JavaScript is at 129 KB of 150 KB, and grows with the shell. The import is at 149.7 KB, the audit log at 149 KB, and a role's page and the organization at 148 KB (E11) | New pages load on demand, each under the budget, a form with its dialog (E3), a confirmation too where the page is near its limit, and a part that only some users see (E10), and the API's error messages after the page (Follow-ups) |
+| The dashboard's JavaScript is at 129 KB of 150 KB, and grows with the shell. The organization and a role's page are at 149 KB, the import at 148 KB, and the audit log at 147 KB (2027-01-01) | New pages load on demand, each under the budget, a form with its dialog (E3), a confirmation too where the page is near its limit, and a part that only some users see (E10), and the API's error messages after the page (Follow-ups) |
 | Unreviewed Haitian Creole, in the first email an invitee reads | Each pull request lists it. Open question 2 |
 | Scope creep into documents, groups and notifications | The Out list in §2. Ideas go to Follow-ups |
 
@@ -1098,9 +1098,11 @@ Items discovered during Phase 1 that belong to later phases.
 - **Decide: tell a screen reader that the page changed.** Each page has its title (E2), but a browser announces a title only when it loads a page,
   and the router changes pages without loading. The focus stays on the link in the nav. Moving it to the new page's `h1`,
   or announcing the title in a live region, would say it (found with E2).
-- **Before the pilot: filter the audit log by action and date.** The page shows every entry, newest first. A large import adds one for each change it makes,
-  so a decision of the week before can be hundreds of entries down. `GET /audit/entries` already filters by `action`, `from` and `to`: what's missing is on the page,
-  with the filter kept in its address. A task of its own (project owner, 2027-01-01; found with E11).
+- **Done (2027-01-01): the audit log's filter.** A large import adds an entry for each change it makes, so a decision of the week before could be hundreds of entries down.
+  The page now keeps one action, or all those of an area (organization, users, roles, settings), from one day to another, both included, in the user's time zone.
+  `GET /audit/entries` did it already. The address holds the filter, so it can be kept or sent to a colleague.
+  The table is plain JSX instead of TanStack Table, whose package is gone (ADR-0031), which made the room: the page is at 147 KB with its filter (was 148.7 without).
+  The import's "leave?" dialog now loads just after its page, which is at 148 KB (was 149.7) (project owner; found with E11).
 - **Measure: the audit log catching up after a large import.** A commit of two 5,000-row files raises thousands of facts at once (§6).
   B7 doesn't measure how long the audit log takes to append them; do it with the demo files (B8), and if it lags, an ADR decides on a batched fact (found with B7).
 - **Decide: an import that moves people.** B8's import never ends or replaces an assignment: a primary line for a user who holds another primary
